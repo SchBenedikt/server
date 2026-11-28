@@ -898,8 +898,8 @@ body.app-shell {
 	margin: 0;
 }
 
-.a-feed__list,
-.a-feed--cards .a-feed__list {
+.aloha-root .a-feed__list,
+.aloha-root .a-feed--cards .a-feed__list {
 	display: grid;
 	gap: 0;
 	width: calc(100% + 48px);
@@ -1183,7 +1183,7 @@ body.app-shell {
 	margin: 22px auto 8px;
 }
 
-.a-feed__end {
+.aloha-root .a-feed__end {
 	width: calc(100% + 48px);
 	margin: 0 -24px;
 	padding: 24px;
@@ -1368,7 +1368,7 @@ body.app-shell {
 	line-height: 1.5;
 }
 
-.a-tag-list {
+.aloha-root .a-tag-list {
 	display: grid;
 	gap: 1px;
 	margin: 0 -6px;
@@ -1421,7 +1421,7 @@ body.app-shell {
 	transform: rotate(-90deg);
 }
 
-.a-people {
+.aloha-root .a-people {
 	display: grid;
 	gap: 2px;
 	margin: 0 -6px;
@@ -1926,8 +1926,8 @@ body.app-shell {
 		font-size: 12.5px;
 	}
 
-	.a-feed__list,
-	.a-feed--cards .a-feed__list {
+	.aloha-root .a-feed__list,
+	.aloha-root .a-feed--cards .a-feed__list {
 		width: calc(100% + 32px);
 		margin: 0 -16px;
 	}
@@ -1940,7 +1940,7 @@ body.app-shell {
 		border-radius: 0;
 	}
 
-	.a-feed__end {
+	.aloha-root .a-feed__end {
 		width: calc(100% + 32px);
 		margin: 0 -16px;
 	}
