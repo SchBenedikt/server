@@ -81,6 +81,14 @@ jobs:
           ALOHASOCIAL_TEST_PG_USER: postgres
           ALOHASOCIAL_TEST_PG_PASSWORD: postgres
 
+      - name: User-journey smoke on PostgreSQL
+        run: |
+          php -r '$p = new PDO("pgsql:host=127.0.0.1;port=5432;dbname=postgres", "postgres", "postgres"); $p->exec("DROP DATABASE IF EXISTS alohasocial_smoke WITH (FORCE)"); $p->exec("CREATE DATABASE alohasocial_smoke");'
+          ALOHASOCIAL_SMOKE_DB_DSN='pgsql:host=127.0.0.1;port=5432;dbname=alohasocial_smoke' \
+          ALOHASOCIAL_SMOKE_DB_USER=postgres \
+          ALOHASOCIAL_SMOKE_DB_PASSWORD=postgres \
+          php bin/user-journey-smoke.php
+
       - name: Install previous release and upgrade its database
         run: bash tools/upgrade-smoke.sh 0.12.0
 
