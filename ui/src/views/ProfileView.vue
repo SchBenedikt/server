@@ -3,7 +3,7 @@
  * SPDX-FileCopyrightText: 2026 Aloha Social contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import AppIcon from '../components/AppIcon.vue';
 import Avatar from '../components/Avatar.vue';
 import EmptyState from '../components/EmptyState.vue';
@@ -79,6 +79,8 @@ const pinnedIds = ref<string[]>([]);
 const editTags = ref('');
 const editing = ref(false);
 const editName = ref('');
+const editNameInput = ref<HTMLInputElement | null>(null);
+const connectionsPanel = ref<HTMLElement | null>(null);
 const editSaving = ref(false);
 const editError = ref('');
 const cursor = ref<string | null>(null);
@@ -586,6 +588,7 @@ async function openConnections(type: 'followers' | 'following'): Promise<void> {
 
 	const current = ++connectionGeneration.value;
 	connectionType.value = type;
+	void nextTick(() => connectionsPanel.value?.focus());
 	connectionLocal.value = !isRemoteProfile.value;
 	connectionProfiles.value = [];
 	connectionCursor.value = null;
@@ -783,6 +786,7 @@ function openEdit(): void {
 	editError.value = '';
 	editTags.value = featuredTags.value.map((tag) => tag.tag).join(', ');
 	editing.value = true;
+	void nextTick(() => editNameInput.value?.focus());
 }
 
 function closeEdit(): void {
@@ -1171,6 +1175,7 @@ onUnmounted(() => {
 				<label class="a-profile-edit__label" for="a-profile-display-name">{{ t('profile.displayNameLabel') }}</label>
 				<input
 					id="a-profile-display-name"
+					ref="editNameInput"
 					v-model="editName"
 					type="text"
 					maxlength="80"
@@ -1211,10 +1216,12 @@ onUnmounted(() => {
 			@keydown.esc="closeConnections"
 		>
 			<section
+				ref="connectionsPanel"
 				class="a-connections"
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby="a-connections-title"
+				tabindex="-1"
 			>
 				<header class="a-connections__head">
 					<div>
