@@ -1,0 +1,236 @@
+# SPDX-FileCopyrightText: 2026 Aloha Social contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Sample Prometheus alerting rules for a standalone Aloha Social instance.
+# Load with the prometheus rule_files directive, e.g.:
+#
+#   rule_files:
+#     - /etc/prometheus/aloha-social-alerts.yml
+#
+# Every series is documented in docs/operations.md ("Prometheus metrics").
+# Thresholds are starting points: tune `for` durations to the instance size.
+# Disabled pipelines simply never export their series, so per-source and
+# per-task rules only fire for pipelines that actually run.
+
+groups:
+  - name: aloha-social.availability
+    rules:
+      # /healthz answers 200 only when the database is reachable and the
+      # schema is current; anything else is 503 with the failing check named.
+      - alert: AlohaHealthzFailing
+        expr: probe_success{job="aloha-social"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Aloha Social health check is failing
+          description: >-
+            /healthz has been non-200 for 2 minutes. The body names the
+            failing check (database, schema or readiness); run
+            `php bin/doctor.php` inside the app container for the same
+            report the admin overview shows.
+
+      - alert: AlohaMetricsCollectionErrors
+        expr: aloha_metrics_collection_errors == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Aloha Social metrics scrape-time gauges are failing
+          description: >-
+            A database read behind /metrics failed, so queue/storage
+            gauges may be stale or missing. HTTP request metrics still
+            render. Check database health and slow queries
+            (aloha_db_slow_queries_total).
+
+  - name: aloha-social.workers
+    rules:
+      - alert: AlohaWorkerHeartbeatStale
+        expr: aloha_worker_heartbeat_age_seconds > 90
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Aloha Social worker heartbeat is stale
+          description: >-
+            The background worker has not heartbeated for over 90 seconds
+            (the UI's own "online" threshold). Federation delivery, mail
+            and queue drains stop while pages keep serving — check
+            `docker compose ps worker` and `php bin/worker.php` logs.
+
+      - alert: AlohaWorkerTaskFailing
+        expr: aloha_worker_task_failing == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Aloha Social worker task {{ $labels.task }} is failing"
+          description: >-
+            The last recorded outcome for task {{ $labels.task }} was a
+            failure. Maps to the admin "Background tasks" card; worker
+            logs name the exception.
+
+      - alert: AlohaWorkerTaskStale
+        expr: aloha_worker_task_last_ok_age_seconds > 600
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Aloha Social worker task {{ $labels.task }} has not succeeded recently"
+          description: >-
+            Task {{ $labels.task }} has not recorded a success for over
+            10 minutes — the same staleness threshold the admin card uses.
+            A task that never reported has no series and stays silent.
+
+  - name: aloha-social.queue
+    rules:
+      - alert: AlohaQueueDeadJobs
+        expr: aloha_queue_jobs_dead > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Aloha Social has {{ $value }} dead-lettered jobs"
+          description: >-
+            Jobs exhausted their retry budget. aloha_queue_jobs_dead_by_type
+            names the pipeline (activitypub.*, atproto.*, mail, …); inspect
+            the dead jobs in the admin queue view before purging.
+
+      - alert: AlohaQueueBacklogGrowing
+        expr: aloha_queue_oldest_pending_age_seconds > 300
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Aloha Social queue has due jobs waiting over 5 minutes
+          description: >-
+            The oldest already-due job has waited more than 5 minutes:
+            the worker is stalled or backlogged even if the pending count
+            looks small. Compare aloha_queue_jobs_pending_by_type to see
+            which pipeline is growing.
+
+      - alert: AlohaQueueBacklogLarge
+        expr: aloha_queue_jobs_pending > 1000
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Aloha Social queue backlog is {{ $value }} jobs"
+          description: >-
+            Sustained backlog above 1000 pending jobs. Check worker
+            capacity and per-type growth before it turns into dead letters.
+
+  - name: aloha-social.mail
+    rules:
+      - alert: AlohaMailOutboxFailed
+        expr: aloha_mail_outbox_failed > 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Aloha Social mail outbox has {{ $value }} failed deliveries"
+          description: >-
+            Transactional mail (verification, approvals, notifications)
+            failed past the retry budget — usually unreachable SMTP.
+            Check ALOHASOCIAL_MAIL_* settings; with the log transport this
+            series should stay at zero.
+
+  - name: aloha-social.federation
+    rules:
+      - alert: AlohaAtprotoSyncStale
+        expr: aloha_atproto_sync_stale == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Aloha Social AT Protocol sync for {{ $labels.source }} is stale"
+          description: >-
+            Cached remote content for source {{ $labels.source }} is being
+            served past its freshness window. Check the relay/PDS
+            configuration and aloha_atproto_sync_last_attempt_age_seconds.
+
+      - alert: AlohaAtprotoSyncFailing
+        expr: aloha_atproto_sync_error == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Aloha Social AT Protocol sync for {{ $labels.source }} is failing"
+          description: >-
+            The last inbound sync attempt for {{ $labels.source }}
+            recorded an error. `php bin/atproto-status.php` prints the
+            same per-source health the admin card shows.
+
+      # aloha_push_delivery_pending is a gauge (queued deliveries), not a
+      # counter: compare against its own value an hour ago instead of
+      # using increase().
+      - alert: AlohaPushDeliveryBacklog
+        expr: aloha_push_delivery_pending - aloha_push_delivery_pending offset 1h > 0
+        for: 1h
+        labels:
+          severity: info
+        annotations:
+          summary: Aloha Social Web Push deliveries are backing up
+          description: >-
+            The push delivery queue is higher than it was an hour ago.
+            Usually a sleeping worker or an unreachable push service;
+            check aloha_worker_task_failing{task="push"} first.
+
+  - name: aloha-social.storage
+    rules:
+      - alert: AlohaStorageLow
+        expr: aloha_storage_free_bytes / aloha_storage_total_bytes < 0.1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Aloha Social blob storage is below 10% free
+          description: >-
+            Local blob disk headroom is under 10%. Uploads will start
+            failing before it hits zero; expand the volume or move to the
+            S3 storage driver (which reports its own metrics instead).
+
+  - name: aloha-social.http
+    rules:
+      - alert: AlohaHttpErrorRateHigh
+        expr: |
+          sum(rate(aloha_http_requests_total{status="5xx"}[5m]))
+            / sum(rate(aloha_http_requests_total[5m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Aloha Social 5xx rate is above 5%
+          description: >-
+            More than 5% of requests returned 5xx for 10 minutes.
+            Break down by route with
+            sum by (route) (rate(aloha_http_requests_total{status="5xx"}[5m]))
+            and correlate with runtime_error entries (each carries a
+            request_id matching the X-Request-Id response header).
+
+      # Observations export as _sum/_count pairs (no histogram buckets),
+      # so latency alerts use mean latency per route window.
+      - alert: AlohaHttpLatencyHigh
+        expr: |
+          sum(rate(aloha_http_request_duration_seconds_sum[5m]))
+            / sum(rate(aloha_http_request_duration_seconds_count[5m])) > 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Aloha Social mean request latency is above 1s
+          description: >-
+            Sustained mean latency over 1 second across all routes.
+            Compare aloha_db_query_seconds_sum/count and
+            aloha_db_slow_queries_total to separate database contention
+            from application work; break down by route with
+            sum by (route) (rate(aloha_http_request_duration_seconds_sum[5m]))
+            / sum by (route) (rate(aloha_http_request_duration_seconds_count[5m])).
+
+      - record: aloha:http_requests:rate5m
+        expr: sum by (route, status) (rate(aloha_http_requests_total[5m]))
+
+      - record: aloha:http_request_duration_seconds:mean5m
+        expr: |
+          sum by (route) (rate(aloha_http_request_duration_seconds_sum[5m]))
+            / sum by (route) (rate(aloha_http_request_duration_seconds_count[5m]))
