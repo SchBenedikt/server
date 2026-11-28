@@ -627,8 +627,21 @@ minutes,
 `aloha_atproto_sync_stale == 1` or `aloha_atproto_sync_error == 1` for
 10 minutes (per source), `aloha_worker_task_failing == 1` for 10 minutes
 (per task), `aloha_push_delivery_pending` growing for an
-hour, `aloha_http_request_duration_seconds` p99 above a few seconds
-sustained.
+hour, mean `aloha_http_request_duration_seconds` (sum/count) above a
+second sustained. Latency observations export as `_sum`/`_count` pairs,
+not histogram buckets, so quantiles are not available — alert on mean
+latency per route instead.
+
+[`monitoring/prometheus/aloha-social-alerts.yml`](../monitoring/prometheus/aloha-social-alerts.yml)
+ships a ready-to-load rule file covering availability (including an
+optional `probe_success` blackbox check — configure a Prometheus probe
+against `/healthz` for `AlohaHealthzFailing` to fire), worker heartbeat
+and per-task health, queue dead letters and backlog age, mail outbox
+failures, per-source AT Protocol sync, push backlog, storage headroom and
+HTTP error/latency rates. Each annotation names the matching diagnostic:
+`php bin/doctor.php`, the admin overview "Background tasks" and queue
+cards, `php bin/atproto-status.php`, or `runtime_error` entries keyed by
+the `request_id` from the `X-Request-Id` response header.
 
 ## Verifying federation end-to-end
 
