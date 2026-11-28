@@ -46,7 +46,8 @@ test.describe('accessibility sweep (#199)', () => {
 		await statButton.click();
 		await expect(page.locator('[role="dialog"]')).toBeVisible({ timeout: 10_000 });
 		await expectNoViolations(page, 'connections-dialog');
-		await page.locator('[role="dialog"] .a-icon-btn').first().click();
+		// Keyboard dismissal: Escape must close the dialog.
+		await page.keyboard.press('Escape');
 		await expect(page.locator('[role="dialog"]')).toBeHidden({ timeout: 10_000 });
 
 		// Dialog state: composer modal.

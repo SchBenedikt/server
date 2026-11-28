@@ -91,7 +91,7 @@ function close(): void {
 <template>
 	<Teleport to="body">
 		<div v-if="open" class="a-modal-overlay" role="presentation" @click.self="close" @keydown.esc="close">
-			<article class="a-management-dialog a-sidebar-settings" role="dialog" aria-modal="true" aria-labelledby="a-sidebar-settings-title">
+			<article class="a-management-dialog a-sidebar-settings" role="dialog" aria-modal="true" aria-labelledby="a-sidebar-settings-title" tabindex="-1" v-dialog-focus>
 				<header class="a-profile-edit__head">
 					<div>
 						<p class="a-profile-edit__eyebrow">{{ t('sidebar.customize') }}</p>
