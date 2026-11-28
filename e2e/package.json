@@ -1,0 +1,14 @@
+{
+	"name": "@alohasocial/server-e2e",
+	"private": true,
+	"version": "0.1.0",
+	"type": "module",
+	"description": "Playwright release-gate journeys against a disposable instance.",
+	"scripts": {
+		"test": "playwright test"
+	},
+	"devDependencies": {
+		"@axe-core/playwright": "^4.10.2",
+		"@playwright/test": "^1.55.0"
+	}
+}

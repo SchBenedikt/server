@@ -16,7 +16,7 @@
 	--a-border-strong: rgba(255, 255, 255, 0.16);
 	--a-text: #f5f1e9;
 	--a-muted: #a2a3b3;
-	--a-faint: #74778a;
+	--a-faint: #8a94a8;
 	--a-primary: #ff816e;
 	--a-primary-strong: #ff624b;
 	--a-primary-soft: rgba(255, 129, 110, 0.14);
@@ -52,7 +52,7 @@
 	--a-border-strong: rgba(31, 28, 24, 0.2);
 	--a-text: #1d1b18;
 	--a-muted: #67635c;
-	--a-faint: #8b867d;
+	--a-faint: #6d675e;
 	--a-primary: #c9472f;
 	--a-primary-strong: #ad3823;
 	--a-primary-soft: rgba(201, 71, 47, 0.1);
@@ -123,7 +123,7 @@ body.app-shell main {
 	cursor: pointer;
 }
 
-.aloha-root a {
+.aloha-root a:not(.a-btn) {
 	color: inherit;
 	text-decoration: none;
 }
