@@ -35,12 +35,13 @@ FROM php:8.3-apache AS runtime
 # run the SQLite default and the PostgreSQL compose profile.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
+        libcurl4-openssl-dev \
         libfreetype6-dev \
         libjpeg62-turbo-dev \
         libpng-dev \
         libpq-dev \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install -j"$(nproc)" gd pdo_pgsql opcache \
+    && docker-php-ext-install -j"$(nproc)" curl gd pdo_pgsql opcache \
     && a2enmod expires headers rewrite proxy proxy_wstunnel \
     && rm -rf /var/lib/apt/lists/*
 
