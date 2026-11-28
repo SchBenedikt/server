@@ -190,7 +190,11 @@ step as blocked. `--keep` keeps the temporary directories for inspection.
 federation smoke does not: sign-in, profile edit, local search and follow,
 media upload, post, home timeline, like/reply/boost, notifications, edit,
 public timeline and search, preferences, delete and sign-out. It uses
-loopback only — no federation — so it runs anywhere `php -S` does.
+loopback only — no federation — so it runs anywhere `php -S` does. Set
+`ALOHASOCIAL_SMOKE_DB_DSN` (plus `ALOHASOCIAL_SMOKE_DB_USER` /
+`ALOHASOCIAL_SMOKE_DB_PASSWORD` when needed) to run the same gate against
+PostgreSQL instead of the default throwaway SQLite file; CI does exactly
+that against its `postgres:17` service.
 
 `php bin/seed-fixture.php` seeds a deterministic synthetic graph for
 performance and parity fixtures: `fx-actor-NNNN` accounts, posts (some
