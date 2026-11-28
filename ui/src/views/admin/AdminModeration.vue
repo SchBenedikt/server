@@ -358,6 +358,7 @@ onMounted(() => {
 							type="file"
 							accept=".txt,.csv,.json,text/plain,text/csv,application/json"
 							class="a-visually-hidden"
+							:aria-label="t('amod.importFileAria')"
 							@change="pickImportFile"
 						/>
 						<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="importBusy" @click="importFileInput?.click()">
