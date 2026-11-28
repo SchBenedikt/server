@@ -106,6 +106,8 @@ async function submit(): Promise<void> {
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby="a-report-title"
+				tabindex="-1"
+				v-dialog-focus
 				@submit.prevent="submit"
 			>
 				<header class="a-profile-edit__head">
