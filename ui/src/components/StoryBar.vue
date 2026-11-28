@@ -6,7 +6,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import AppIcon from './AppIcon.vue';
 import Avatar from './Avatar.vue';
-import { getApi } from '../lib/api';
+import { getApi, loadErrorMessage } from '../lib/api';
 import { t } from '../lib/i18n';
 import { handleLabel, relativeTime } from '../lib/format';
 import { appState, showToast } from '../lib/state';
@@ -189,7 +189,7 @@ async function submit(): Promise<void> {
 		await load();
 		showToast(t('story.saved'), 'success');
 	} catch (error) {
-		showToast(error instanceof Error ? error.message : t('story.saveFailed'), 'error');
+		showToast(loadErrorMessage(error, t('story.saveFailed')), 'error');
 	} finally {
 		saving.value = false;
 	}
@@ -208,7 +208,7 @@ async function removeActive(): Promise<void> {
 		await load();
 		showToast(t('story.deleted'), 'success');
 	} catch (error) {
-		showToast(error instanceof Error ? error.message : t('story.deleteFailed'), 'error');
+		showToast(loadErrorMessage(error, t('story.deleteFailed')), 'error');
 	} finally {
 		deleting.value = '';
 	}

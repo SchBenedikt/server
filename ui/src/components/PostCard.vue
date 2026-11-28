@@ -16,7 +16,7 @@ import RichText from './RichText.vue';
 import { accountName, absoluteTime, handleLabel, isLocalPostId, isRemoteId, postRouteId, relativeTime, visibilityLabel } from '../lib/format';
 import { t } from '../lib/i18n';
 import { hostDisplayName } from '../lib/account';
-import { getApi } from '../lib/api';
+import { getApi, loadErrorMessage } from '../lib/api';
 import { announcePostDeleted } from '../lib/events';
 import { ensureInteractions, interactionFor, rememberInteraction } from '../lib/interactions';
 import { cachedQuote, loadQuote } from '../lib/quotes';
@@ -484,7 +484,7 @@ async function submitVote(): Promise<void> {
 		}
 		showToast(t('card.voteSaved'), 'success');
 	} catch (error) {
-		pollError.value = error instanceof Error ? error.message : t('card.voteFailed');
+		pollError.value = loadErrorMessage(error, t('card.voteFailed'));
 	} finally {
 		voting.value = false;
 	}
@@ -552,7 +552,7 @@ async function toggleBoost(): Promise<void> {
 	} catch (error) {
 		boosted.value = before.reblogged;
 		rememberInteraction(id, before);
-		showToast(error instanceof Error ? error.message : t('card.boostFailed'), 'error');
+		showToast(loadErrorMessage(error, t('card.boostFailed')), 'error');
 	} finally {
 		boosting.value = false;
 	}
@@ -611,7 +611,7 @@ async function toggleLike(): Promise<void> {
 		);
 	} catch (error) {
 		rememberInteraction(id, before);
-		showToast(error instanceof Error ? error.message : t('card.likeFailed'), 'error');
+		showToast(loadErrorMessage(error, t('card.likeFailed')), 'error');
 	} finally {
 		liking.value = false;
 	}
@@ -632,7 +632,7 @@ async function retryAtprotoMirror(): Promise<void> {
 		const mirrorProblem = atprotoMirrorProblem(atprotoMirrorStatus.value);
 		showToast(mirrorProblem === null ? t('card.mirrorUpdated') : t('card.mirrorRetryFailed', { problem: mirrorProblem }), mirrorProblem === null ? 'success' : 'error');
 	} catch (error) {
-		showToast(error instanceof Error ? error.message : t('card.mirrorRetryFailedToast'), 'error');
+		showToast(loadErrorMessage(error, t('card.mirrorRetryFailedToast')), 'error');
 	} finally { retryingAtprotoMirror.value = false; }
 }
 
@@ -664,7 +664,7 @@ async function toggleBookmark(): Promise<void> {
 		}
 		emit('bookmark', bookmarked.value);
 	} catch (error) {
-		showToast(error instanceof Error ? error.message : t('card.bookmarkFailed'), 'error');
+		showToast(loadErrorMessage(error, t('card.bookmarkFailed')), 'error');
 	} finally {
 		bookmarking.value = false;
 	}
@@ -690,7 +690,7 @@ async function togglePin(): Promise<void> {
 			showToast(t('card.pinned'), 'success');
 		}
 	} catch (error) {
-		showToast(error instanceof Error ? error.message : t('card.pinFailed'), 'error');
+		showToast(loadErrorMessage(error, t('card.pinFailed')), 'error');
 	} finally {
 		pinning.value = false;
 	}
@@ -707,7 +707,7 @@ async function archive(): Promise<void> {
 		await getApi().archivePost(localId.value);
 		showToast(t('card.archived'), 'success');
 	} catch (error) {
-		showToast(error instanceof Error ? error.message : t('card.archiveFailed'), 'error');
+		showToast(loadErrorMessage(error, t('card.archiveFailed')), 'error');
 	} finally {
 		archiving.value = false;
 	}
@@ -744,7 +744,7 @@ async function sendFeedback(kind: 'less' | 'more'): Promise<void> {
 		await getApi().forYouFeedback(localId.value, kind);
 		showToast(t(kind === 'less' ? 'card.feedbackLess' : 'card.feedbackMore'), 'success');
 	} catch (error) {
-		showToast(error instanceof Error ? error.message : t('card.feedbackFailed'), 'error');
+		showToast(loadErrorMessage(error, t('card.feedbackFailed')), 'error');
 	}
 }
 
@@ -771,7 +771,7 @@ async function publishToBluesky(): Promise<void> {
 		blueskyDeliveryAttempts.value = 0;
 		showToast(t('card.bskyPublishedToast'), 'success');
 	} catch (error) {
-		showToast(error instanceof Error ? error.message : t('card.bskyPublishFailed'), 'error');
+		showToast(loadErrorMessage(error, t('card.bskyPublishFailed')), 'error');
 	} finally {
 		publishingBluesky.value = false;
 	}
@@ -808,9 +808,7 @@ async function loadBlueskyPublication(): Promise<void> {
 		}
 	} catch (error) {
 		if (lookup === blueskyPublicationLookup && menuOpen.value) {
-			blueskyPublicationError.value = error instanceof Error
-				? error.message
-				: t('card.bskyStatusFailed');
+			blueskyPublicationError.value = loadErrorMessage(error, t('card.bskyStatusFailed'));
 		}
 	} finally {
 		if (lookup === blueskyPublicationLookup) {
@@ -832,7 +830,7 @@ async function loadActivityPubDelivery(): Promise<void> {
 		if (lookup === activityPubDeliveryLookup && menuOpen.value) activityPubDelivery.value = status;
 	} catch (error) {
 		if (lookup === activityPubDeliveryLookup && menuOpen.value) {
-			activityPubDeliveryError.value = error instanceof Error ? error.message : t('card.deliveryStatusFailed');
+			activityPubDeliveryError.value = loadErrorMessage(error, t('card.deliveryStatusFailed'));
 		}
 	} finally {
 		if (lookup === activityPubDeliveryLookup) activityPubDeliveryLoading.value = false;
@@ -847,7 +845,7 @@ async function retryActivityPubDelivery(): Promise<void> {
 		activityPubDelivery.value = result;
 		showToast(result.retried > 0 ? t(result.retried === 1 ? 'card.deliveryQueuedToastOne' : 'card.deliveryQueuedToast', { count: result.retried }) : t('card.deliveryNoRetry'), result.retried > 0 ? 'success' : 'info');
 	} catch (error) {
-		showToast(error instanceof Error ? error.message : t('card.deliveryRetryFailed'), 'error');
+		showToast(loadErrorMessage(error, t('card.deliveryRetryFailed')), 'error');
 	} finally {
 		retryingActivityPubDelivery.value = false;
 	}
@@ -879,7 +877,7 @@ async function remove(): Promise<void> {
 		announcePostDeleted(localId.value);
 		showToast(t('card.postDeleted'), 'success');
 	} catch (error) {
-		showToast(error instanceof Error ? error.message : t('card.deleteFailed'), 'error');
+		showToast(loadErrorMessage(error, t('card.deleteFailed')), 'error');
 	} finally {
 		deleting.value = false;
 		confirmingDelete.value = false;
