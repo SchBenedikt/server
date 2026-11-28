@@ -2493,10 +2493,28 @@ final class FrontController
             ? null
             : $this->runtime->app->accountData?->deletionStatus($account->id)->blockedStatus();
 
-        $valid = $account !== null
-            && !$account->isDisabled()
+        $passwordValid = $account !== null
             && $deletionStatus === null
             && $this->runtime->passwordHasher->verify($password, $account->passwordHash);
+
+        // A correct password on a disabled account earns the reason —
+        // verification, approval or suspension — instead of the generic
+        // credential error. Wrong passwords still get one answer for every
+        // account state, so the message cannot enumerate accounts. Verifying
+        // before the disabled check also removes the timing difference a
+        // disabled account used to have.
+        if ($account !== null && $account->isDisabled() && $passwordValid) {
+            return $this->loginResponse(
+                $session,
+                $this->disabledAccountMessage($account->disabledReason),
+                403,
+                null,
+                null,
+                $returnTo,
+            );
+        }
+
+        $valid = $passwordValid && !$account?->isDisabled();
 
         if (!$valid) {
             $this->runtime->throttle->recordFailure($handle, $ip);
@@ -2906,6 +2924,15 @@ final class FrontController
         ], 'App', 200, null, [
             'Content-Security-Policy' => "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
         ]);
+    }
+
+    private function disabledAccountMessage(?string $reason): string
+    {
+        return match ($reason) {
+            'verification' => 'Your account is still waiting for email verification. Open the link we sent you, then sign in again.',
+            'approval' => 'Your account is waiting for approval by an administrator. You can sign in once it is approved.',
+            default => 'This account has been suspended. If you believe this is a mistake, contact an administrator.',
+        };
     }
 
     private function loginResponse(
