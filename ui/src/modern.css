@@ -2123,6 +2123,23 @@ body.app-shell {
 	box-shadow: var(--a-shadow-soft);
 }
 
+.a-about-hero {
+	color: var(--a-text);
+}
+
+.a-about-hero h2 {
+	color: var(--a-text-strong);
+}
+
+.a-about-hero__host,
+.a-about-hero .a-welcome__eyebrow {
+	color: var(--a-primary);
+}
+
+.a-about-hero p {
+	color: var(--a-muted);
+}
+
 .a-explore-section,
 .a-settings__section {
 	margin-bottom: 12px;

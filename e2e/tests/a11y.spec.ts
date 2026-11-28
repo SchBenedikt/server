@@ -23,14 +23,19 @@ async function expectNoViolations(page: Page, label: string): Promise<void> {
 
 test.describe('accessibility sweep (#199)', () => {
 	test('signed-in views pass axe', async ({ page }) => {
+		test.setTimeout(120_000);
 		await signIn(page);
 
 		await expect(page.locator('main, [role="main"], #app').first()).toBeVisible({ timeout: 15_000 });
 		await expectNoViolations(page, 'feed');
 
-		for (const route of ['explore', 'notifications', 'messages', 'settings']) {
+		for (const route of [
+			'explore', 'notifications', 'messages', 'settings',
+			'u/alice', 'bookmarks', 'drafts', 'archived', 'scheduled',
+			'collections', 'starter-packs', 'memories', 'lists',
+			'filters', 'muted', 'blocked', 'follow-requests', 'search', 'about',
+		]) {
 			await page.goto(`/app#/${route}`);
-			await page.waitForTimeout(800);
 			await expectNoViolations(page, route);
 		}
 	});
