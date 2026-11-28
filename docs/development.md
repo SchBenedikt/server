@@ -201,7 +201,9 @@ so re-running with the same arguments never duplicates rows. Fixture accounts
 sign in with password `Fixture!Passw0rd-<seed>`; `--dry-run` prints the plan
 without writing. `--bench` additionally times the home and public timeline
 reads (warmup plus best of three) so fixture runs produce reproducible
-numbers for #187.
+numbers for #187. `--bench-out=FILE` writes those timings as a JSON artifact
+recording the pinned Core reference, PHP version, database driver and dataset
+parameters, so results from different runs or hosts can be compared.
 
 The PostgreSQL path is exercised separately: migrations twice, account
 creation, login, post write/read, media upload/serve and WebFinger against a
