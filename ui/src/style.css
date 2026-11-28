@@ -2767,13 +2767,31 @@ dialog.a-lightbox::backdrop {
 }
 
 .a-profile__stat--button {
+	position: relative;
 	cursor: pointer;
 	border-radius: 7px;
 	transition: color 0.15s ease, background 0.15s ease;
 }
 
+.a-profile__stat-hit {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	border-radius: inherit;
+	background: none;
+	cursor: pointer;
+}
+
+.a-profile__stat-hit:focus-visible {
+	outline: 2px solid var(--a-accent);
+	outline-offset: 2px;
+}
+
 .a-profile__stat--button:hover,
-.a-profile__stat--button:focus-visible {
+.a-profile__stat--button:focus-within {
 	background: var(--a-surface-hover);
 	color: var(--a-text);
 	outline: none;
