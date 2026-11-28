@@ -3,7 +3,7 @@
  * SPDX-FileCopyrightText: 2026 Aloha Social contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import AppIcon from './AppIcon.vue';
 import EmptyState from './EmptyState.vue';
 import PostCard from './PostCard.vue';
@@ -64,8 +64,61 @@ onUnmounted(() => {
 	sentinelObserver = null;
 });
 
+// A refresh replaces the whole list, so the browser loses its scroll anchor
+// and the reader lands somewhere else. Capture the first visible card before
+// the reload and put it back at the same viewport offset afterwards; a card
+// that disappeared (deleted, filtered out) leaves the scroll position alone.
+interface ScrollAnchor {
+	id: string;
+	top: number;
+	scrollY: number;
+}
+
+function captureScrollAnchor(): ScrollAnchor | null {
+	const list = section.value?.querySelector('.a-feed__list');
+	if (list === null || list === undefined) {
+		return null;
+	}
+
+	for (const item of list.querySelectorAll<HTMLElement>('li[data-feed-post-id]')) {
+		const rect = item.getBoundingClientRect();
+		if (rect.bottom > 0 && item.dataset.feedPostId !== undefined && item.dataset.feedPostId !== '') {
+			return {
+				id: item.dataset.feedPostId,
+				top: rect.top + window.scrollY,
+				scrollY: window.scrollY,
+			};
+		}
+	}
+
+	return null;
+}
+
+function restoreScrollAnchor(anchor: ScrollAnchor | null): void {
+	if (anchor === null) {
+		return;
+	}
+
+	const element = section.value?.querySelector<HTMLElement>(
+		`[data-feed-post-id="${CSS.escape(anchor.id)}"]`,
+	);
+	if (element === null || element === undefined) {
+		return;
+	}
+
+	const top = element.getBoundingClientRect().top + window.scrollY;
+	window.scrollTo({ top: top - (anchor.top - anchor.scrollY) });
+}
+
+async function refreshWithAnchor(): Promise<void> {
+	const anchor = captureScrollAnchor();
+	await timeline.refresh();
+	await nextTick();
+	restoreScrollAnchor(anchor);
+}
+
 defineExpose({
-	refresh: timeline.refresh,
+	refresh: refreshWithAnchor,
 });
 </script>
 
