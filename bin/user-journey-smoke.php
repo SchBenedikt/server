@@ -181,10 +181,13 @@ function freePort(): int
 /** @return array<string, string> */
 function instanceEnvironment(string $directory, int $port): array
 {
-    return [
+    // ALOHASOCIAL_SMOKE_DB_* lets the same gate run against PostgreSQL; the
+    // default stays a throwaway SQLite file next to the other smoke state.
+    $dsn = (string) getenv('ALOHASOCIAL_SMOKE_DB_DSN');
+    $environment = [
         'ALOHASOCIAL_INSTANCE_URL' => 'http://127.0.0.1:' . $port,
         'ALOHASOCIAL_INSTANCE_NAME' => 'User journey smoke',
-        'ALOHASOCIAL_DB_DSN' => 'sqlite:' . $directory . '/server.sqlite',
+        'ALOHASOCIAL_DB_DSN' => $dsn !== '' ? $dsn : 'sqlite:' . $directory . '/server.sqlite',
         'ALOHASOCIAL_VAR_DIRECTORY' => $directory,
         'ALOHASOCIAL_BLOB_DIRECTORY' => $directory . '/blobs',
         'ALOHASOCIAL_SECRET_KEY_FILE' => $directory . '/secret.key',
@@ -194,6 +197,14 @@ function instanceEnvironment(string $directory, int $port): array
         'ALOHASOCIAL_DEBUG' => 'true',
         'PHP_CLI_SERVER_WORKERS' => '4',
     ];
+
+    $user = (string) getenv('ALOHASOCIAL_SMOKE_DB_USER');
+    if ($user !== '') {
+        $environment['ALOHASOCIAL_DB_USER'] = $user;
+        $environment['ALOHASOCIAL_DB_PASSWORD'] = (string) getenv('ALOHASOCIAL_SMOKE_DB_PASSWORD');
+    }
+
+    return $environment;
 }
 
 function runPhp(string $root, array $arguments, array $environment, ?string &$output = null): int
