@@ -110,7 +110,9 @@ and backs off for six hours after a failure. Until a profile is cached the card
 shows the handle derived from the actor URL, so the feed never waits on a peer.
 A hashtag page lists the local posts first and then the same tag from the
 federated cache, so `#photography` is not limited to what was written here. Opening either view is public; liking and boosting still need an
-account.
+account. The "Show boosts in the feed" preference under Settings removes
+boost entries from the home timeline for every client; the host rewrites the
+request with the core `hide_boosts` flag before dispatch.
 
 Ranked feed snapshots are stored for at most 30 minutes and scoped to the
 account for **For You** or shared for **Trending**. They contain only post
