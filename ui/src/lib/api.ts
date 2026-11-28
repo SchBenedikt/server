@@ -1215,6 +1215,9 @@ function normalizeBlueskyAccount(value: unknown): BlueskyAccountStatus {
 		pds_url: typeof value.pds_url === 'string' ? value.pds_url : undefined,
 		connected_at: typeof value.connected_at === 'string' ? value.connected_at : undefined,
 		updated_at: typeof value.updated_at === 'string' ? value.updated_at : undefined,
+		auth_method: value.auth_method === 'app_password' || value.auth_method === 'oauth'
+			? value.auth_method
+			: undefined,
 	};
 }
 

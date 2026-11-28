@@ -1121,7 +1121,7 @@ watch(signedIn, (value) => {
 						<AppIcon name="check" :size="18" />
 						<span>
 							<strong>@{{ bluesky.handle }}</strong>
-							<small>{{ t('settings.connectedTo', { url: bluesky.pds_url }) }}</small>
+							<small>{{ t('settings.connectedTo', { url: bluesky.pds_url }) }}<template v-if="bluesky.auth_method"> · {{ t(bluesky.auth_method === 'oauth' ? 'settings.bskyViaOAuth' : 'settings.bskyViaAppPassword') }}</template></small>
 						</span>
 					</div>
 					<p v-if="blueskyPublishEnabled" class="a-settings__hint">
