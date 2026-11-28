@@ -19,7 +19,8 @@ declare(strict_types=1);
  *
  * Usage:
  *   php bin/seed-fixture.php [--accounts=N] [--posts=N] [--follows=K]
- *                            [--likes] [--boosts] [--seed=S] [--dry-run]
+ *                            [--likes] [--boosts] [--bench] [--bench-out=FILE]
+ *                            [--seed=S] [--dry-run]
  *
  * Fixture accounts sign in with the handle as the local part of
  * fx-actor-NNNN@fixture.invalid and the password printed at the end.
@@ -41,9 +42,9 @@ if (PHP_SAPI !== 'cli') {
     exit(2);
 }
 
-$options = getopt('', ['accounts::', 'posts::', 'follows::', 'likes', 'boosts', 'bench', 'seed::', 'dry-run', 'help']);
+$options = getopt('', ['accounts::', 'posts::', 'follows::', 'likes', 'boosts', 'bench', 'bench-out::', 'seed::', 'dry-run', 'help']);
 if (isset($options['help'])) {
-    fwrite(STDOUT, "Usage: php bin/seed-fixture.php [--accounts=N] [--posts=N] [--follows=K] [--likes] [--boosts] [--bench] [--seed=S] [--dry-run]\n");
+    fwrite(STDOUT, "Usage: php bin/seed-fixture.php [--accounts=N] [--posts=N] [--follows=K] [--likes] [--boosts] [--bench] [--bench-out=FILE] [--seed=S] [--dry-run]\n");
     exit(0);
 }
 
@@ -53,7 +54,9 @@ $followsWanted = max(0, (int) ($options['follows'] ?? 3));
 $likes = array_key_exists('likes', $options);
 $boosts = array_key_exists('boosts', $options);
 $bench = array_key_exists('bench', $options);
-$seed = (int) ($options['seed'] ?? 187);
+$benchOut = isset($options['bench-out']) && is_string($options['bench-out']) ? $options['bench-out'] : null;
+$seedOption = (int) ($options['seed'] ?? 187);
+$seed = $seedOption;
 $dryRun = array_key_exists('dry-run', $options);
 
 $failures = 0;
@@ -256,6 +259,7 @@ if ($likes || $boosts) {
 if ($bench && $realActors !== [] && !$dryRun) {
     // Reproducible read-path timings: one warmup, then the best of three
     // runs so scheduler noise does not dominate the number.
+    $benchResults = [];
     $viewer = $realActors[0]->id;
     $queries = [
         'home' => static fn (): int => count($runtime->app->timelines->home($viewer, 20)),
@@ -270,7 +274,46 @@ if ($bench && $realActors !== [] && !$dryRun) {
             $entries = $query();
             $best = min($best, (microtime(true) - $start) * 1000);
         }
+        $benchResults[] = ['name' => $name, 'best_ms' => round($best, 3), 'entries' => $entries, 'runs' => 3];
         fwrite(STDOUT, sprintf("bench %-6s %8.1f ms  (%d entries)\n", $name, $best, $entries));
+    }
+
+    if ($benchOut !== null) {
+        // Pinned versions let a later run prove it measured the same code
+        // and dataset; without them a number cannot be compared across runs.
+        $installed = json_decode((string) file_get_contents($root . '/vendor/composer/installed.json'), true);
+        $core = null;
+        foreach (($installed['packages'] ?? []) as $package) {
+            if (($package['name'] ?? null) === 'alohasocial/core') {
+                $core = [
+                    'version' => $package['version'] ?? null,
+                    'reference' => $package['dist']['reference'] ?? $package['source']['reference'] ?? null,
+                ];
+                break;
+            }
+        }
+        $driver = explode(':', $config->databaseDsn, 2)[0];
+        $artifact = [
+            'tool' => 'bin/seed-fixture.php',
+            'created_at' => gmdate('c'),
+            'php' => PHP_VERSION,
+            'core' => $core,
+            'database' => ['driver' => $driver],
+            'dataset' => [
+                'seed' => $seedOption,
+                'accounts' => count($realActors),
+                'posts' => $postCount,
+                'follows' => $followCount,
+                'likes' => $likes ? $likeCount : 0,
+                'boosts' => $boosts ? $boostCount : 0,
+            ],
+            'benchmarks' => $benchResults,
+        ];
+        if (file_put_contents($benchOut, json_encode($artifact, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n") === false) {
+            fwrite(STDERR, "Cannot write benchmark artifact to {$benchOut}\n");
+            exit(2);
+        }
+        fwrite(STDOUT, "bench artifact written to {$benchOut}\n");
     }
 }
 
