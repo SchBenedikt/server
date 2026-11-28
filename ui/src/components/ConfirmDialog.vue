@@ -31,7 +31,7 @@ const emit = defineEmits<{ confirm: []; cancel: [] }>();
 			@click.self="emit('cancel')"
 			@keydown.esc="emit('cancel')"
 		>
-			<div class="a-management-dialog a-admin-confirm" role="dialog" aria-modal="true" :aria-label="title">
+			<div class="a-management-dialog a-admin-confirm" role="dialog" aria-modal="true" :aria-label="title" tabindex="-1" v-dialog-focus>
 				<header class="a-profile-edit__head">
 					<div>
 						<p class="a-profile-edit__eyebrow">{{ t('common.confirmation') }}</p>
