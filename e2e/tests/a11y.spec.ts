@@ -38,5 +38,13 @@ test.describe('accessibility sweep (#199)', () => {
 			await page.goto(`/app#/${route}`);
 			await expectNoViolations(page, route);
 		}
+
+		// Dialog state: profile connections modal.
+		await page.goto('/app#/u/alice');
+		const statButton = page.locator('.a-profile__stat-hit').nth(1);
+		await expect(statButton).toBeVisible({ timeout: 15_000 });
+		await statButton.click();
+		await expect(page.locator('[role="dialog"]')).toBeVisible({ timeout: 10_000 });
+		await expectNoViolations(page, 'connections-dialog');
 	});
 });
