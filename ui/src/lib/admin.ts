@@ -537,7 +537,7 @@ function isRecord(value: unknown): value is JsonRecord {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function errorMessage(body: string, status: number): { code: string; message: string; fields: Record<string, string> } {
+function errorMessage(body: string, status: number): { code: string; message: string; fields: Record<string, string>; requestId: string | null } {
 	try {
 		const parsed: unknown = JSON.parse(body);
 		if (isRecord(parsed) && isRecord(parsed.error)) {
@@ -556,6 +556,9 @@ function errorMessage(body: string, status: number): { code: string; message: st
 					? parsed.error.message
 					: `The request failed (HTTP ${status}).`,
 				fields,
+				requestId: typeof parsed.error.request_id === 'string' && parsed.error.request_id !== ''
+					? parsed.error.request_id
+					: null,
 			};
 		}
 	} catch {
@@ -566,6 +569,7 @@ function errorMessage(body: string, status: number): { code: string; message: st
 		code: 'http_error',
 		message: `The request failed (HTTP ${status}).`,
 		fields: {},
+		requestId: null,
 	};
 }
 
@@ -596,7 +600,7 @@ export function createAdminApi(bridge: HostBridge): AdminApi {
 
 		if (response.status < 200 || response.status >= 300) {
 			const error = errorMessage(response.body, response.status);
-			throw new ApiError(response.status, error.code, error.message, error.fields);
+			throw new ApiError(response.status, error.code, error.message, error.fields, error.requestId);
 		}
 
 		return parsed as T;
