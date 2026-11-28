@@ -125,6 +125,7 @@ export interface BlueskyAccountStatus {
 	pds_url?: string;
 	connected_at?: string;
 	updated_at?: string;
+	auth_method?: 'app_password' | 'oauth';
 }
 
 export interface BlueskyData {
