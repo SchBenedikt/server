@@ -8,7 +8,7 @@ import AppIcon from '../components/AppIcon.vue';
 import PageHeader from '../components/PageHeader.vue';
 import PostCard from '../components/PostCard.vue';
 import TimelineFeed from '../components/TimelineFeed.vue';
-import { getApi } from '../lib/api';
+import { getApi, loadErrorMessage } from '../lib/api';
 import { route } from '../lib/router';
 import { t } from '../lib/i18n';
 import { appState, showToast } from '../lib/state';
@@ -86,7 +86,7 @@ async function loadRemote(more = false): Promise<void> {
 		remoteLoaded.value = true;
 	} catch (error) {
 		if (current === remoteGeneration) {
-			remoteError.value = error instanceof Error ? error.message : t('tag.loadFailed');
+			remoteError.value = loadErrorMessage(error, t('tag.loadFailed'));
 		}
 	} finally {
 		if (current === remoteGeneration) {
@@ -131,7 +131,7 @@ async function toggleFollow(): Promise<void> {
 			showToast(t('tag.followed', { tag: tag.value }), 'success');
 		}
 	} catch (error) {
-		showToast(error instanceof Error ? error.message : t('tag.followFailed'), 'error');
+		showToast(loadErrorMessage(error, t('tag.followFailed')), 'error');
 	} finally {
 		busy.value = false;
 	}
