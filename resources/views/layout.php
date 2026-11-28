@@ -278,7 +278,7 @@ $appShell = $appShell ?? false;
 <body<?= $appShell ? ' class="app-shell"' : '' ?>>
     <?php if (!$appShell): ?>
         <header>
-            <a class="brand" href="/" aria-label="<?= $escape($instance) ?> — Home">
+            <a class="brand" href="/">
                 <img src="/ui/brand/aloha-mark.svg" alt="">
                 <span class="brand-copy">
                     <strong><?= $escape($instance) ?></strong>
