@@ -163,6 +163,19 @@ export interface AtprotoSessionEntry {
 	refresh_expires_at: string;
 }
 
+export interface AtprotoHandleCheck {
+	method: string;
+	ok: boolean;
+	detail: string;
+}
+
+export interface AtprotoHandleVerification {
+	handle: string;
+	did: string;
+	verified: boolean;
+	checks: AtprotoHandleCheck[];
+}
+
 export interface AtprotoPublicationStatus {
 	postId: string;
 	accountDid: string;
@@ -451,6 +464,7 @@ export interface Api {
 	retryActivityPubDelivery(postId: string): Promise<ActivityPubDeliveryLookup & { retried: number }>;
 	atprotoIdentity(): Promise<AtprotoIdentityData>;
 	atprotoSessions(): Promise<AtprotoSessionEntry[]>;
+	verifyAtprotoHandle(): Promise<AtprotoHandleVerification>;
 	revokeAtprotoSession(id: string): Promise<boolean>;
 	createAtprotoIdentity(handle?: string): Promise<{ did: string; handle: string }>;
 	rotateAtprotoKeys(): Promise<void>;
@@ -3663,6 +3677,22 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 				access_expires_at: typeof entry.access_expires_at === 'string' ? entry.access_expires_at : '',
 				refresh_expires_at: typeof entry.refresh_expires_at === 'string' ? entry.refresh_expires_at : '',
 			})).filter((entry) => entry.id !== '');
+		},
+
+		async verifyAtprotoHandle(): Promise<AtprotoHandleVerification> {
+			const data = await request<Record<string, unknown>>('GET', '/api/v1/host/atproto/identity/verify');
+			const checks = Array.isArray(data?.checks) ? data.checks : [];
+
+			return {
+				handle: typeof data?.handle === 'string' ? data.handle : '',
+				did: typeof data?.did === 'string' ? data.did : '',
+				verified: data?.verified === true,
+				checks: checks.filter(isRecord).map((check) => ({
+					method: typeof check.method === 'string' ? check.method : '',
+					ok: check.ok === true,
+					detail: typeof check.detail === 'string' ? check.detail : '',
+				})).filter((check) => check.method !== ''),
+			};
 		},
 
 		async revokeAtprotoSession(id: string): Promise<boolean> {
