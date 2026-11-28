@@ -189,7 +189,10 @@ CI proves the template end to end: `compose-smoke.yml` parses both Compose
 profiles on pull requests and, on every main push, builds the image,
 `docker compose up -d`, waits for the app healthcheck, curls `/healthz`,
 `/readyz`, `/login` and WebFinger, verifies the worker and firehose
-containers are running, signs in through the real login form and tears the
+containers are running, signs in through the real login form, runs
+`bin/user-journey-smoke.php` inside the production container (an isolated
+instance with its own database exercising sign-in, posts, reactions,
+notifications, preferences and sign-out) and tears the
 stack down again. A green run means the checked-in template deploys from a
 clean checkout with only the variables below.
 

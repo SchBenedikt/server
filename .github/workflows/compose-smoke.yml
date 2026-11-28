@@ -97,6 +97,12 @@ jobs:
             --data-urlencode 'password=compose-smoke-password'
           curl -fsS -b /tmp/cookies.txt -o /dev/null -w 'signed-in home: %{http_code}\n' http://localhost:3000/
 
+      - name: Run the user-journey smoke inside the production image
+        # The script boots its own isolated instance (own sqlite DB, port and
+        # var dir) inside the shipped container, so the release gate exercises
+        # the real image rather than the CI checkout.
+        run: docker compose exec -T app php bin/user-journey-smoke.php
+
       - name: Tear down
         if: always()
         run: docker compose down -v
