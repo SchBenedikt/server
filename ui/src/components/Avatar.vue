@@ -59,6 +59,6 @@ const label = computed(() => props.name !== '' ? props.name : `@${props.id}`);
 			referrerpolicy="no-referrer"
 			@error="imageFailed = true"
 		/>
-		<span v-else>{{ initials }}</span>
+		<span v-else aria-hidden="true">{{ initials }}</span>
 	</span>
 </template>
