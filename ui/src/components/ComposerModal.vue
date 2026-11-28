@@ -1266,6 +1266,7 @@ async function submit(): Promise<void> {
 						class="a-visually-hidden"
 						type="file"
 						accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,audio/mpeg,audio/mp4,audio/ogg,audio/wav"
+						:aria-label="t('composer.addMediaAria')"
 						multiple
 						:disabled="!canUploadMedia"
 						@change="addFiles"
