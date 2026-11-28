@@ -206,8 +206,8 @@ export function useTimeline(source: () => TimelineSource) {
 		}
 	}
 
-	function refresh(): void {
-		void load(true);
+	function refresh(): Promise<void> {
+		return load(true);
 	}
 
 	function showNewPosts(): void {
