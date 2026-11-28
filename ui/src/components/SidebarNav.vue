@@ -282,9 +282,9 @@ onUnmounted(() => {
 				class="a-profile-menu__trigger"
 				:aria-expanded="menuOpen"
 				aria-haspopup="menu"
-				:aria-label="t('common.accountMenuFor', { name: displayName })"
 				@click="menuOpen = !menuOpen"
 			>
+				<span class="a-visually-hidden">{{ t('common.accountMenu') }}</span>
 				<Avatar :id="handle" :name="displayName" :size="40" />
 				<span class="a-profile-menu__copy">
 					<strong>{{ displayName }}</strong>

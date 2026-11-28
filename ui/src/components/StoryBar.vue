@@ -276,7 +276,7 @@ onUnmounted(() => {
 				v-if="signedIn"
 				type="button"
 				class="a-story a-story--add"
-				:aria-label="t('story.writeNew')"
+				:aria-label="(ownGroupIndex >= 0 ? t('story.addToYours') : t('story.yours')) + ' — ' + t('story.writeNew')"
 				@click="composing = true"
 			>
 				<span class="a-story__add">
