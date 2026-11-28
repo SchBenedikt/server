@@ -13,7 +13,11 @@ import './design.css';
 import App from './App.vue';
 import { bridge, initialLocale } from './bridge';
 import { setLocale } from './lib/i18n';
+import { dialogFocus } from './lib/dialogFocus';
 
 setLocale(initialLocale === '' ? null : initialLocale);
 
-createApp(App).use(createAlohaUi({ bridge })).mount('#aloha-social');
+createApp(App)
+	.directive('dialog-focus', dialogFocus)
+	.use(createAlohaUi({ bridge }))
+	.mount('#aloha-social');
