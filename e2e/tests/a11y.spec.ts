@@ -53,5 +53,23 @@ test.describe('accessibility sweep (#199)', () => {
 		await page.locator('.a-sidebar__compose').click();
 		await expect(page.locator('dialog.a-composer')).toBeVisible({ timeout: 10_000 });
 		await expectNoViolations(page, 'composer-dialog');
+		await page.keyboard.press('Escape');
+	});
+
+	test('dark theme and narrow viewport stay clean', async ({ page }) => {
+		test.setTimeout(60_000);
+		await signIn(page);
+
+		await page.evaluate(() => localStorage.setItem('aloha.theme', 'dark'));
+		await page.goto('/app#/explore');
+		await expectNoViolations(page, 'explore-dark');
+		await page.goto('/app#/settings');
+		await expectNoViolations(page, 'settings-dark');
+
+		await page.setViewportSize({ width: 320, height: 720 });
+		await page.goto('/app#/');
+		await page.waitForTimeout(800);
+		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		expect(overflow, 'app shell must not scroll horizontally at 320px').toBeLessThanOrEqual(1);
 	});
 });
