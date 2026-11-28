@@ -67,6 +67,62 @@ final class AuthTest extends TestCase
         self::assertStringContainsString('incorrect', $response->body);
     }
 
+    public function testSuspendedAccountWithCorrectPasswordLearnsTheReason(): void
+    {
+        $this->server->runtime->accounts->disable('alice', 'admin');
+
+        $form = $this->server->send('GET', '/login');
+        $cookies = $this->server->cookiesFrom($form);
+        $csrf = $this->server->csrfFrom($form->body);
+
+        $response = $this->server->form('/login', [
+            '_csrf' => $csrf,
+            'handle' => 'alice',
+            'password' => TestServer::PASSWORD,
+        ], $cookies);
+
+        self::assertSame(403, $response->status);
+        self::assertStringContainsString('suspended', $response->body);
+        self::assertStringContainsString('administrator', $response->body);
+    }
+
+    public function testPendingApprovalAccountWithCorrectPasswordLearnsTheReason(): void
+    {
+        $this->server->runtime->accounts->disable('alice', 'approval');
+
+        $form = $this->server->send('GET', '/login');
+        $cookies = $this->server->cookiesFrom($form);
+        $csrf = $this->server->csrfFrom($form->body);
+
+        $response = $this->server->form('/login', [
+            '_csrf' => $csrf,
+            'handle' => 'alice',
+            'password' => TestServer::PASSWORD,
+        ], $cookies);
+
+        self::assertSame(403, $response->status);
+        self::assertStringContainsString('approval', $response->body);
+    }
+
+    public function testDisabledAccountWithWrongPasswordGetsTheGenericError(): void
+    {
+        $this->server->runtime->accounts->disable('alice', 'admin');
+
+        $form = $this->server->send('GET', '/login');
+        $cookies = $this->server->cookiesFrom($form);
+        $csrf = $this->server->csrfFrom($form->body);
+
+        $response = $this->server->form('/login', [
+            '_csrf' => $csrf,
+            'handle' => 'alice',
+            'password' => 'wrong-password',
+        ], $cookies);
+
+        self::assertSame(401, $response->status);
+        self::assertStringContainsString('incorrect', $response->body);
+        self::assertStringNotContainsString('suspended', $response->body);
+    }
+
     public function testLoginRotatesTheSessionId(): void
     {
         $form = $this->server->send('GET', '/login');
@@ -125,7 +181,8 @@ final class AuthTest extends TestCase
 
         $login = $this->server->login('bob', TestServer::PASSWORD);
 
-        self::assertSame(401, $login['response']->status);
+        self::assertSame(403, $login['response']->status);
+        self::assertStringContainsString('suspended', $login['response']->body);
     }
 
     public function testLoginIsThrottledAfterRepeatedFailures(): void
