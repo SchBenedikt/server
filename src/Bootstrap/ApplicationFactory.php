@@ -43,6 +43,7 @@ use AlohaSocial\Core\Service\NotificationService;
 use AlohaSocial\Core\Support\RandomIdGenerator;
 use AlohaSocial\Server\Federation\Atproto\AtprotoBackoff;
 use AlohaSocial\Server\Federation\Atproto\AtprotoReconciler;
+use AlohaSocial\Server\Federation\Atproto\HandleVerifier;
 use AlohaSocial\Server\Federation\Atproto\JetstreamEventSource;
 use AlohaSocial\Server\Federation\ActivityPubRequestSigner;
 use AlohaSocial\Server\Federation\Atproto\RemoteInteractionTargetPolicy;
@@ -499,6 +500,7 @@ final class ApplicationFactory
                 $atprotoTargetPolicy,
                 $atprotoJetstream?->name() ?? JetstreamEventSource::NAME,
             ),
+            atprotoHandleVerifier: new HandleVerifier($httpClient, $targetGuard),
         );
     }
 

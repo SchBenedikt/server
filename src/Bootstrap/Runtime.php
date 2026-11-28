@@ -54,6 +54,7 @@ use AlohaSocial\Server\Push\PushService;
 use AlohaSocial\Server\Config\HostConfig;
 use AlohaSocial\Server\Federation\Atproto\AtprotoBackoff;
 use AlohaSocial\Server\Federation\Atproto\AtprotoReconciler;
+use AlohaSocial\Server\Federation\Atproto\HandleVerifier;
 use AlohaSocial\Server\Federation\BlueskyAccounts;
 use AlohaSocial\Server\Federation\AtprotoOAuthService;
 use AlohaSocial\Server\Federation\RemoteActorProfiles;
@@ -143,6 +144,7 @@ final readonly class Runtime
         public ?AtprotoReconciler $atprotoReconciler = null,
         public ?AtprotoBackoff $atprotoBackoff = null,
         public ?AtprotoRemoteInteractions $atprotoRemoteInteractions = null,
+        public ?HandleVerifier $atprotoHandleVerifier = null,
     ) {
     }
 }

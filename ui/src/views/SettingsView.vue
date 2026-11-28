@@ -6,7 +6,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import AppIcon from '../components/AppIcon.vue';
 import PageHeader from '../components/PageHeader.vue';
-import { getApi, type AccountMoveStatus, type AtprotoIdentityData, type AtprotoSessionEntry, type EmailChangeStatus, type HostSession, type ImportPreview, type ImportResult, type MfaEnrollment, type MfaStatus, loadErrorMessage } from '../lib/api';
+import { getApi, type AccountMoveStatus, type AtprotoHandleVerification, type AtprotoIdentityData, type AtprotoSessionEntry, type EmailChangeStatus, type HostSession, type ImportPreview, type ImportResult, type MfaEnrollment, type MfaStatus, loadErrorMessage } from '../lib/api';
 import { absoluteTime, relativeTime } from '../lib/format';
 import { applyDensity } from '../lib/density';
 import { setLocale, t } from '../lib/i18n';
@@ -48,6 +48,8 @@ const atprotoHandle = ref('');
 const atprotoBusy = ref(false);
 const atprotoSessions = ref<AtprotoSessionEntry[]>([]);
 const atprotoSessionBusy = ref('');
+const handleVerification = ref<AtprotoHandleVerification | null>(null);
+const handleVerifyBusy = ref(false);
 
 async function copyHandleVerification(field: 'dns_name' | 'dns_value'): Promise<void> {
 	const verification = atproto.value?.identity?.verification ?? null;
@@ -273,6 +275,22 @@ async function revokeAtprotoSession(id: string): Promise<void> {
 		showToast(loadErrorMessage(caught, t('settings.appRevokeFailed')), 'error');
 	} finally {
 		atprotoSessionBusy.value = '';
+	}
+}
+
+async function verifyHandle(): Promise<void> {
+	if (handleVerifyBusy.value) {
+		return;
+	}
+
+	handleVerifyBusy.value = true;
+	try {
+		handleVerification.value = await getApi().verifyAtprotoHandle();
+	} catch (caught) {
+		handleVerification.value = null;
+		showToast(loadErrorMessage(caught, t('settings.verifyFailed')), 'error');
+	} finally {
+		handleVerifyBusy.value = false;
 	}
 }
 
@@ -1028,6 +1046,22 @@ watch(signedIn, (value) => {
 						<p class="a-settings__hint">
 							{{ t('settings.alternative') }} <a :href="atproto.identity.verification.well_known_url" target="_blank" rel="noopener noreferrer">{{ atproto.identity.verification.well_known_url }}</a>
 						</p>
+						<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="handleVerifyBusy" @click="verifyHandle">
+							<AppIcon name="refresh" :size="15" :class="{ 'a-spin': handleVerifyBusy }" />
+							{{ handleVerifyBusy ? t('settings.verifyChecking') : t('settings.verifyNow') }}
+						</button>
+						<div v-if="handleVerification" class="a-settings__verify-result">
+							<strong>{{ handleVerification.verified ? t('settings.verifyOk') : t('settings.verifyNotOk') }}</strong>
+							<ul class="a-settings__session-list">
+								<li v-for="check in handleVerification.checks" :key="check.method" class="a-settings__session">
+									<span class="a-settings__session-id">
+										<AppIcon :name="check.ok ? 'check' : 'x'" :size="14" />
+										{{ check.method === 'dns_txt' ? t('settings.verifyDns') : t('settings.verifyWellKnown') }}
+									</span>
+									<span class="a-settings__hint">{{ check.detail }}</span>
+								</li>
+							</ul>
+						</div>
 					</div>
 
 					<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="atprotoBusy" @click="rotateIdentityKeys">

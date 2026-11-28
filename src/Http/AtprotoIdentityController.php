@@ -62,6 +62,10 @@ final class AtprotoIdentityController
                 return $this->rotate($userId);
             }
 
+            if ($request->method === 'GET' && $request->path === self::PREFIX . '/identity/verify') {
+                return $this->verifyHandle($userId);
+            }
+
             if ($request->method === 'GET' && $request->path === self::PREFIX . '/sessions') {
                 return Response::json([
                     'sessions' => $this->atprotoSessions->listForAccount(
@@ -120,6 +124,28 @@ final class AtprotoIdentityController
             ],
             'external' => $external,
         ];
+    }
+
+    private function verifyHandle(string $userId): Response
+    {
+        $identity = $this->runtime->pdsRepository->identityForUser($userId);
+        if ($identity === null) {
+            return Response::json([
+                'error' => ['code' => 'not_found', 'message' => 'This account has no AT Protocol identity.'],
+            ], 404);
+        }
+
+        $verifier = $this->runtime->atprotoHandleVerifier;
+        if ($verifier === null) {
+            return Response::json([
+                'error' => ['code' => 'atproto_verify_unavailable', 'message' => 'Handle verification is not available on this host.'],
+            ], 503);
+        }
+
+        return Response::json([
+            'handle' => $identity->handle,
+            'did' => $identity->did,
+        ] + $verifier->verify($identity->handle, $identity->did));
     }
 
     private function createIdentity(Request $request, string $userId): Response
