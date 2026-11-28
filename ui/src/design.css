@@ -24,7 +24,7 @@
 	--a-text: #202a27;
 	--a-text-strong: #14211d;
 	--a-muted: #5f6b65;
-	--a-faint: #8a938d;
+	--a-faint: #606e67;
 	--a-primary: #1f6b59;
 	--a-primary-strong: #175446;
 	--a-primary-soft: #e3efe9;
@@ -79,7 +79,7 @@
 	--a-text: #e8efe9;
 	--a-text-strong: #f5faf6;
 	--a-muted: #a0ada6;
-	--a-faint: #7d8c85;
+	--a-faint: #8a9994;
 	--a-primary: #7fd1ba;
 	--a-primary-strong: #9fe3cf;
 	--a-primary-soft: rgba(127, 209, 186, 0.12);
@@ -151,7 +151,7 @@ body.app-shell {
 	letter-spacing: -0.03em;
 }
 
-.aloha-root a {
+.aloha-root a:not(.a-btn) {
 	color: inherit;
 	text-decoration: none;
 }

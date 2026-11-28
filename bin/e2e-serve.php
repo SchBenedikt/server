@@ -1,0 +1,126 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Aloha Social contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+/**
+ * Boot a disposable instance for the Playwright suite and serve it.
+ *
+ * Creates a throwaway SQLite instance under the system temp dir, applies
+ * migrations, seeds two accounts and then runs `php -S` in the foreground so
+ * Playwright's `webServer` can treat this script as the server command.
+ *
+ * Usage: php bin/e2e-serve.php [port]
+ * Env:   ALOHASOCIAL_E2E_PORT (default 4173), ALOHASOCIAL_E2E_KEEP=1 keeps the
+ *        instance directory for inspection.
+ */
+
+$root = dirname(__DIR__);
+
+if (PHP_SAPI !== 'cli') {
+    fwrite(STDERR, "Run this from the command line.\n");
+    exit(2);
+}
+
+$port = (int) ($argv[1] ?? getenv('ALOHASOCIAL_E2E_PORT') ?: 4173);
+$work = sys_get_temp_dir() . '/aloha-e2e-' . getmypid();
+$dir = $work . '/instance';
+if (!mkdir($dir, 0o770, true) && !is_dir($dir)) {
+    fwrite(STDERR, 'Cannot create ' . $dir . "\n");
+    exit(2);
+}
+
+$env = [
+    'ALOHASOCIAL_INSTANCE_URL' => 'http://127.0.0.1:' . $port,
+    'ALOHASOCIAL_INSTANCE_NAME' => 'E2E smoke',
+    'ALOHASOCIAL_DB_DSN' => 'sqlite:' . $dir . '/server.sqlite',
+    'ALOHASOCIAL_VAR_DIRECTORY' => $dir,
+    'ALOHASOCIAL_BLOB_DIRECTORY' => $dir . '/blobs',
+    'ALOHASOCIAL_SECRET_KEY_FILE' => $dir . '/secret.key',
+    'ALOHASOCIAL_MAIL_TRANSPORT' => 'log',
+    'ALOHASOCIAL_MAIL_FROM' => 'no-reply@example.test',
+    'ALOHASOCIAL_MAIL_LOG_DIR' => $dir . '/mail',
+    'ALOHASOCIAL_DEBUG' => 'true',
+    'PHP_CLI_SERVER_WORKERS' => '4',
+];
+
+$run = static function (array $arguments) use ($root, $env): int {
+    $process = proc_open(
+        array_merge([PHP_BINARY], $arguments),
+        [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $pipes,
+        $root,
+        array_merge((array) getenv(), $env),
+    );
+    if (!is_resource($process)) {
+        fwrite(STDERR, 'Cannot start ' . implode(' ', $arguments) . "\n");
+
+        return 1;
+    }
+    $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+    foreach ($pipes as $pipe) {
+        fclose($pipe);
+    }
+    $code = proc_close($process);
+    if ($code !== 0) {
+        fwrite(STDERR, $output);
+    }
+
+    return $code;
+};
+
+if ($run(['bin/migrate.php']) !== 0) {
+    fwrite(STDERR, 'Migrations failed.\n');
+    exit(1);
+}
+
+$password = 'e2e-smoke-password';
+foreach ([['alice', 'alice@example.test'], ['bob', 'bob@example.test']] as [$handle, $email]) {
+    if ($run(['bin/create-account.php', $handle, $email, '--password=' . $password]) !== 0) {
+        fwrite(STDERR, 'Account creation failed for ' . $handle . ".\n");
+        exit(1);
+    }
+}
+
+fwrite(STDOUT, 'E2E instance ready on http://127.0.0.1:' . $port . ' (alice / ' . $password . ")\n");
+fwrite(STDOUT, 'Instance dir: ' . $dir . "\n");
+
+$serverEnv = array_merge((array) getenv(), $env);
+$process = proc_open(
+    [PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', 'public', 'public/index.php'],
+    [0 => ['file', '/dev/null', 'r'], 1 => STDOUT, 2 => STDERR],
+    $pipes,
+    $root,
+    $serverEnv,
+);
+
+if (!is_resource($process)) {
+    fwrite(STDERR, 'Cannot start the PHP server.\n');
+    exit(1);
+}
+
+register_shutdown_function(static function () use ($process, $work): void {
+    if (is_resource($process)) {
+        proc_terminate($process);
+        proc_close($process);
+    }
+    if (getenv('ALOHASOCIAL_E2E_KEEP') !== '1') {
+        // Best-effort cleanup of the throwaway instance.
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($work, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST,
+        );
+        foreach ($iterator as $item) {
+            $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+        }
+        @rmdir($work);
+    }
+});
+
+// proc_close blocks until the PHP server exits (Playwright stops the
+// webServer command with SIGTERM, which runs the shutdown cleanup above).
+exit(proc_close($process));

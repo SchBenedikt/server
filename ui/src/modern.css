@@ -33,7 +33,7 @@
 	--a-text: #1d1b18;
 	--a-text-strong: #14120f;
 	--a-muted: #67635c;
-	--a-faint: #8b867d;
+	--a-faint: #6d675e;
 	--a-primary: #c9472f;
 	--a-primary-strong: #ad3823;
 	--a-primary-soft: rgba(201, 71, 47, 0.1);
@@ -160,7 +160,7 @@ body.app-shell {
 	letter-spacing: -0.025em;
 }
 
-.aloha-root a {
+.aloha-root a:not(.a-btn) {
 	color: inherit;
 }
 
