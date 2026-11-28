@@ -6,7 +6,7 @@
 import { computed, ref, watch } from 'vue';
 import AppIcon from './AppIcon.vue';
 import { applyRelationship } from '../lib/account';
-import { getApi } from '../lib/api';
+import { getApi, loadErrorMessage } from '../lib/api';
 import { appState, showToast } from '../lib/state';
 import type { Account } from '../lib/types';
 
@@ -72,7 +72,7 @@ async function toggle(): Promise<void> {
 			'success',
 		);
 	} catch (error) {
-		showToast(error instanceof Error ? error.message : 'The action failed.', 'error');
+		showToast(loadErrorMessage(error, 'The action failed.'), 'error');
 	} finally {
 		busy.value = false;
 	}

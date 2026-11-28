@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { computed, reactive } from 'vue';
-import { getApi } from './api';
+import { getApi, loadErrorMessage } from './api';
 import { extractTags } from './format';
 import { onPostCreated, onPostDeleted, onPostUpdated } from './events';
 import { appState } from './state';
@@ -64,7 +64,7 @@ export async function loadDiscover(force = false): Promise<void> {
 			discover.posts = collected;
 			discover.loaded = true;
 		} catch (error) {
-			discover.error = error instanceof Error ? error.message : 'Public posts could not be loaded.';
+			discover.error = loadErrorMessage(error, 'Public posts could not be loaded.');
 		} finally {
 			discover.loading = false;
 			inFlight = null;
