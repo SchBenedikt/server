@@ -1028,29 +1028,29 @@ onUnmounted(() => {
 					</p>
 
 					<dl class="a-profile__stats">
-						<div
-							class="a-profile__stat--button"
-							role="button"
-							tabindex="0"
-							:aria-label="t('profile.showFollowing', { name: displayName })"
-							@click="openConnections('following')"
-							@keydown.enter.prevent="openConnections('following')"
-							@keydown.space.prevent="openConnections('following')"
-						>
+						<div class="a-profile__stat--button">
 							<dt>{{ formatCount(account.following_count) }}</dt>
-							<dd>{{ t('profile.statFollowing') }}</dd>
+							<dd>
+								{{ t('profile.statFollowing') }}
+								<button
+									type="button"
+									class="a-profile__stat-hit"
+									:aria-label="t('profile.showFollowing', { name: displayName })"
+									@click="openConnections('following')"
+								/>
+							</dd>
 						</div>
-						<div
-							class="a-profile__stat--button"
-							role="button"
-							tabindex="0"
-							:aria-label="t('profile.showFollowers', { name: displayName })"
-							@click="openConnections('followers')"
-							@keydown.enter.prevent="openConnections('followers')"
-							@keydown.space.prevent="openConnections('followers')"
-						>
+						<div class="a-profile__stat--button">
 							<dt>{{ formatCount(account.followers_count) }}</dt>
-							<dd>{{ t('profile.statFollowers') }}</dd>
+							<dd>
+								{{ t('profile.statFollowers') }}
+								<button
+									type="button"
+									class="a-profile__stat-hit"
+									:aria-label="t('profile.showFollowers', { name: displayName })"
+									@click="openConnections('followers')"
+								/>
+							</dd>
 						</div>
 						<div v-if="isRemoteProfile && account.posts_count !== null && account.posts_count !== undefined">
 							<dt>{{ formatCount(account.posts_count) }}</dt>

@@ -1363,6 +1363,7 @@ watch(signedIn, (value) => {
 					type="file"
 					accept="application/json,.json"
 					class="a-visually-hidden"
+					:aria-label="t('settings.importData')"
 					@change="pickImportFile"
 				/>
 				<button

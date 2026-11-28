@@ -937,7 +937,7 @@ onUnmounted(() => {
 		</p>
 
 		<header class="a-post__header">
-			<a :href="profileHref" class="a-post__avatar-link" :aria-label="t('card.profileOf', { name: displayName })">
+			<a :href="profileHref" class="a-post__avatar-link">
 				<Avatar :id="authorId" :name="displayName" :src="post.author_avatar" :size="detail ? 52 : 44" />
 			</a>
 
@@ -1309,7 +1309,7 @@ onUnmounted(() => {
 				v-if="canReplyHere"
 				type="button"
 				class="a-post__action"
-				:aria-label="replyCount > 0 ? `${t('card.replies')} (${replyCount})` : t('card.replies')"
+				:aria-label="replyCount > 0 ? `${t('card.replies')} ${replyCount}` : t('card.replies')"
 				:title="replyCount > 0 ? `${t('card.replies')} (${replyCount})` : t('card.replies')"
 				@click="reply"
 			>
@@ -1322,7 +1322,7 @@ onUnmounted(() => {
 				target="_blank"
 				rel="noopener noreferrer"
 				class="a-post__action"
-				:aria-label="replyCount > 0 ? `${t('card.replyOriginal')} (${replyCount})` : t('card.replyOriginal')"
+				:aria-label="replyCount > 0 ? `${t('card.replyOriginal')} ${replyCount}` : t('card.replyOriginal')"
 				:title="replyCount > 0 ? `${t('card.replyOriginal')} (${replyCount})` : t('card.replyOriginal')"
 			>
 				<AppIcon name="reply" :size="18" />
@@ -1338,7 +1338,7 @@ onUnmounted(() => {
 				type="button"
 				class="a-post__action"
 				:class="{ 'a-post__action--active': boosted }"
-				:aria-label="t(boosted ? 'card.unrepost' : 'card.repost')"
+				:aria-label="boostCount > 0 ? `${t(boosted ? 'card.unrepost' : 'card.repost')} ${boostCount}` : t(boosted ? 'card.unrepost' : 'card.repost')"
 				:title="t(boosted ? 'card.unboost' : 'card.boost')"
 				:disabled="boosting"
 				@click="toggleBoost"
@@ -1371,7 +1371,7 @@ onUnmounted(() => {
 				type="button"
 				class="a-post__action a-post__action--like"
 				:class="{ 'a-post__action--liked': liked }"
-				:aria-label="t(liked ? 'card.unlike' : 'card.like')"
+				:aria-label="likeCount > 0 ? `${t(liked ? 'card.unlike' : 'card.like')} ${likeCount}` : t(liked ? 'card.unlike' : 'card.like')"
 				:aria-pressed="liked"
 				:title="t(liked ? 'card.unlike' : 'card.like')"
 				:disabled="liking"
