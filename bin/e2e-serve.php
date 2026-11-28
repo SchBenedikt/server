@@ -79,8 +79,12 @@ if ($run(['bin/migrate.php']) !== 0) {
 }
 
 $password = 'e2e-smoke-password';
-foreach ([['alice', 'alice@example.test'], ['bob', 'bob@example.test']] as [$handle, $email]) {
-    if ($run(['bin/create-account.php', $handle, $email, '--password=' . $password]) !== 0) {
+foreach ([['alice', 'alice@example.test', ''], ['bob', 'bob@example.test', ''], ['admin', 'admin@example.test', '--admin']] as [$handle, $email, $role]) {
+    $arguments = ['bin/create-account.php', $handle, $email, '--password=' . $password];
+    if ($role !== '') {
+        $arguments[] = $role;
+    }
+    if ($run($arguments) !== 0) {
         fwrite(STDERR, 'Account creation failed for ' . $handle . ".\n");
         exit(1);
     }

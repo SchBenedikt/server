@@ -4,9 +4,9 @@ import { AxeBuilder } from '@axe-core/playwright';
 const PASSWORD = 'e2e-smoke-password';
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
-async function signIn(page: Page): Promise<void> {
+async function signIn(page: Page, handle = 'alice'): Promise<void> {
 	await page.goto('/login');
-	await page.locator('input[name="handle"]').fill('alice');
+	await page.locator('input[name="handle"]').fill(handle);
 	await page.locator('input[name="password"]').fill(PASSWORD);
 	await page.locator('button[type="submit"], button:has-text("Sign in")').first().click();
 	await page.waitForURL(/\/app/, { timeout: 15_000 });
@@ -72,5 +72,19 @@ test.describe('accessibility sweep (#199)', () => {
 		await page.waitForTimeout(800);
 		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		expect(overflow, 'app shell must not scroll horizontally at 320px').toBeLessThanOrEqual(1);
+	});
+
+	test('admin sections pass axe', async ({ page }) => {
+		test.setTimeout(120_000);
+		await signIn(page, 'admin');
+
+		for (const section of [
+			'overview', 'users', 'reports', 'moderation', 'federation',
+			'communications', 'queue', 'settings', 'announcements',
+			'pages', 'invitations', 'audit',
+		]) {
+			await page.goto(`/app#/admin/${section}`);
+			await expectNoViolations(page, `admin-${section}`);
+		}
 	});
 });
