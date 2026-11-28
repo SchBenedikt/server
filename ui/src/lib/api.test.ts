@@ -308,6 +308,50 @@ describe('network failures', () => {
 	});
 });
 
+describe('blueskyAccount', () => {
+	function blueskyBridge(account: unknown): HostBridge {
+		return {
+			apiBase: '/api/v1',
+			currentUser: async () => null,
+			request: async (): Promise<UiResponse> => ({
+				status: 200,
+				headers: {},
+				body: JSON.stringify({ account, publish_enabled: true }),
+			}),
+			loginUrl: (returnTo: string) => `/login?next=${encodeURIComponent(returnTo)}`,
+			logout: async () => {},
+			navigate: () => {},
+			capabilities: () => ({ media: false, atproto: false }),
+		} as unknown as HostBridge;
+	}
+
+	it('preserves the auth method so the UI can distinguish app passwords from OAuth', async () => {
+		const api = createApi(blueskyBridge({
+			connected: true,
+			handle: 'alice.bsky.social',
+			auth_method: 'app_password',
+		}), async () => {
+			throw new Error('unused');
+		});
+
+		const data = await api.blueskyAccount();
+		expect(data.account.auth_method).toBe('app_password');
+	});
+
+	it('drops an unrecognized auth method instead of passing it through', async () => {
+		const api = createApi(blueskyBridge({
+			connected: true,
+			handle: 'alice.bsky.social',
+			auth_method: 'carrier_pigeon',
+		}), async () => {
+			throw new Error('unused');
+		});
+
+		const data = await api.blueskyAccount();
+		expect(data.account.auth_method).toBeUndefined();
+	});
+});
+
 describe('loadErrorMessage', () => {
 	it('gives network failures offline-specific copy', async () => {
 		const { loadErrorMessage } = await import('./api');
