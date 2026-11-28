@@ -643,6 +643,12 @@ HTTP error/latency rates. Each annotation names the matching diagnostic:
 cards, `php bin/atproto-status.php`, or `runtime_error` entries keyed by
 the `request_id` from the `X-Request-Id` response header.
 
+[`monitoring/grafana/aloha-social-dashboard.json`](../monitoring/grafana/aloha-social-dashboard.json)
+is a ready-to-import Grafana dashboard covering the same series: request
+rate, 5xx ratio, per-route mean latency, queue depth and backlog age,
+worker heartbeat and per-task health, mail/push/engagement backlog,
+AT Protocol sync state, database contention and scrape/probe health.
+
 ## Verifying federation end-to-end
 
 When a remote Like, reply, follow or boost fails, work through this
