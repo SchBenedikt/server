@@ -234,6 +234,13 @@ defineExpose({
 					<span class="a-feed__unread-label">
 						{{ t(timeline.unreadCount.value === 1 ? 'feed.newPostOne' : 'feed.newPosts', { count: timeline.unreadCount.value }) }}
 					</span>
+					<button
+						type="button"
+						class="a-feed__unread-mark"
+						@click="timeline.markRead"
+					>
+						{{ t('feed.markRead') }}
+					</button>
 					<span class="a-feed__unread-line" aria-hidden="true" />
 				</div>
 				<PostCard v-else-if="row.post !== undefined" :post="row.post" :for-you="kind === 'for-you'" />
