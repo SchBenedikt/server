@@ -1,0 +1,89 @@
+# Release gate
+
+Issue #198 asks for an end-to-end release gate over the essential user
+journeys — evidence that the product works, not just that routes exist.
+This page is the capability matrix: what the gate covers today, where it
+runs, and — just as important — what it does **not** yet prove.
+
+## What runs where
+
+| Layer | Command / job | When it runs |
+| --- | --- | --- |
+| Unit + integration | `composer test` (`vendor/bin/phpunit`) | every PR and push to `main` (CI `test` job) |
+| Federation smoke | `composer smoke:federation` | inside `composer check` in CI; the delivery leg skips only when the runner has no globally routable address (`ALOHASOCIAL_SMOKE_ALLOW_SKIP`) |
+| User-journey smoke | `composer smoke:user-journey` | CI `test` job on SQLite **and** on PostgreSQL (`ALOHASOCIAL_SMOKE_DB_DSN`) |
+| Browser journeys | `cd e2e && npm test` | CI `e2e` job, matrix `sqlite` × `postgres` |
+| Failure canary | `E2E_GATE_CANARY=1 npx playwright test gate-canary` | CI `e2e` job, must exit non-zero |
+| Production image | `docker compose build` + `user-journey-smoke.php` inside the container | `compose-smoke` workflow on `main` pushes and `workflow_dispatch`, not on PRs |
+
+## Journey coverage matrix
+
+| Journey | Evidence |
+| --- | --- |
+| Setup wizard | `e2e/tests/setup.spec.ts` (fresh instance, one-time token) |
+| Login / sign-out | `e2e/tests/smoke.spec.ts`, `release-gate.spec.ts`, `sessions.spec.ts`, `bin/user-journey-smoke.php` |
+| Profile edit | `release-gate.spec.ts`, `bin/user-journey-smoke.php`, `ProfileUpdate` PHP tests |
+| Local post (composer UI) | `release-gate.spec.ts`, `bin/user-journey-smoke.php` |
+| Media upload + attachment | `release-gate.spec.ts`, `e2e/tests/media.spec.ts`, `MediaTest` |
+| Follow | `social-journey.spec.ts`, `release-gate.spec.ts`, federation smoke (cross-host) |
+| Discovery / search | `release-gate.spec.ts` (`/api/v1/search`), `user-journey-smoke.php`, `e2e/tests/shorts.spec.ts` media discovery |
+| Like / Reply / Boost (local) | `social-journey.spec.ts`, `release-gate.spec.ts`, `user-journey-smoke.php` |
+| Like / Reply / Boost (remote, second local host) | `bin/federation-smoke.php` — signed delivery both directions, worker ticks, visible state on the peer asserted |
+| Delete (local + remote propagation) | `release-gate.spec.ts`, `user-journey-smoke.php`, federation smoke (remote delete tombstones the peer copy) |
+| Notifications | `social-journey.spec.ts`, `release-gate.spec.ts` (polled until the rows exist), `user-journey-smoke.php` |
+| Settings / preferences | `release-gate.spec.ts`, `domain-hides.spec.ts`, `composer-preferences.spec.ts`, `user-journey-smoke.php` |
+| Worker queue health | `release-gate.spec.ts` polls `/readyz` until `pending === 0` and `dead === 0` |
+| Accessibility / overflow | `a11y.spec.ts`, `smoke.spec.ts` (320 px overflow check), `mobile` Playwright project (`mobile.spec.ts`) |
+
+## Environment matrix
+
+| Dimension | Status |
+| --- | --- |
+| SQLite | covered — e2e matrix leg, phpunit, both smokes |
+| PostgreSQL | covered — e2e matrix leg (`postgres:17` service), `Postgres*Test`s, user-journey smoke on PG |
+| Desktop viewport | covered — `chromium` project runs the full suite |
+| Mobile viewport | partial — `mobile` project runs `mobile.spec.ts` (login, shell, overflow) at 390×844; the full suite is desktop-only. A first run surfaced an axe `label-content-name-mismatch` on the topbar profile link at phone width — a real UI gap tracked here, not asserted away |
+| Encoded URI paths | partial — ids are `encodeURIComponent`-ed on reads/writes in the journey specs and `rawurlencode`-d remote-post reads in the federation smoke; there is no dedicated percent-encoding edge-case spec |
+| Proxy / TLS termination | **not covered** — all harnesses use plain `php -S` HTTP; TLS is deployment-specific and only exercised implicitly by the compose smoke's HTTP health checks |
+| Real Mastodon peer | **not covered in CI** — federation smoke uses two local hosts of this codebase; a pinned real-Mastodon-peer leg is planned as a separate, non-PR-blocking workflow (see Gaps) |
+
+## Failure evidence and hygiene
+
+- Playwright keeps `trace: 'retain-on-failure'`; on failure CI uploads
+  `playwright-report-*` and `playwright-test-results-*` (7-day retention).
+- `scripts/release-context.mjs` writes `test-results/release-context.json`
+  with the server git SHA/ref, the pinned `alohasocial/core` commit from
+  `composer.lock`, PHP/Node/Playwright versions and the database driver —
+  uploaded as `e2e-release-context-*` on every run, pass or fail.
+- Artifacts are sanitized by construction: the instance is disposable, the
+  only credentials are the published fixture passwords, and traces retain
+  only on failure. The context file records driver names, never DSNs,
+  hosts or secrets.
+- Retries are bounded: `retries: 1` on CI, `workers: 1`, per-test and
+  per-suite timeouts; every cross-service wait uses `expect.poll` or an
+  explicit health/state loop — no fixed `sleep` calls in the specs.
+
+## The canary
+
+`e2e/tests/gate-canary.spec.ts` is skipped unless `E2E_GATE_CANARY=1`. The
+CI step runs it alone and *requires* a non-zero Playwright exit: the spec
+injects a 500 on `POST /api/v1/posts` and then asserts the creation
+succeeds, so a gate that stopped propagating API errors would go green and
+fail the build. It runs before the journey suite because each Playwright
+invocation cleans `test-results`.
+
+## Known gaps (honest list)
+
+- **Real Mastodon peer**: no CI leg federates against pinned
+  `masto.dev`/`mastodon.social` or a pinned Mastodon container yet. The
+  two-local-host smoke proves the signed ActivityPub path but not
+  interoperability with the reference implementation. Until that leg
+  exists, this gate makes **no claim of full Mastodon compatibility**.
+- **TLS / reverse proxy**: nothing terminates TLS in the harness; proxy
+  header handling is covered only by unit tests (`TrustedProxyClientAddressTest`).
+- **Mobile coverage** is `mobile.spec.ts` only, not the full journey list;
+  the phone-width axe sweep is pending the topbar accessible-name fix.
+- **Encoded URI edge cases** are exercised incidentally, not exhaustively.
+- The production-image journeys run the PHP smoke inside the container on
+  `main`/dispatch only; PRs gate on the `php -S` harness, which is the same
+  front controller but not the shipped image.
