@@ -155,6 +155,9 @@ will the server use `X-Forwarded-For` for login, AT Protocol login, and API thro
 the header is ignored when the connecting peer is not on this list. Configure
 the proxy to replace or append this header correctly, and never trust a broad
 public range. The default is empty, which uses the direct peer address.
+`php bin/doctor.php`, the admin preflight and the setup wizard's readiness
+section flag a `/0` trusted range, an undeclared proxy that still forwards
+`X-Forwarded-For`, and a forwarding peer missing from the list.
 
 ## Uploads and federation
 

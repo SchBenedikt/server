@@ -252,7 +252,8 @@ final class SetupService
         }
 
         [$mailSettings, $mailSecrets, $mailErrors] = $this->mailSettings($input);
-        $fields += $mailErrors;
+        [$atprotoSettings, $atprotoErrors] = $this->atprotoSettings($input, $url);
+        $fields += $mailErrors + $atprotoErrors;
 
         if ($fields !== []) {
             throw new SetupException('Please check the highlighted fields.', $fields);
@@ -267,7 +268,7 @@ final class SetupService
         ];
         // The journal records every non-secret setting for diagnostics; the
         // SMTP password is written to the env file but never journaled.
-        $journalSettings = $settings + $mailSettings;
+        $journalSettings = $settings + $mailSettings + $atprotoSettings;
         $envWrites = $journalSettings + $mailSecrets;
         $now = $this->clock->now();
         $passwordHash = $this->hasher->hash($password);
@@ -515,6 +516,70 @@ final class SetupService
         }
 
         return [$settings, $secrets, []];
+    }
+
+    /**
+     * Optional native AT Protocol PDS collected by the wizard. Returns the
+     * env-file settings and per-field errors. An unchecked box writes nothing:
+     * the compiled default keeps the PDS disabled and members can still link
+     * an existing Bluesky account later in Settings.
+     *
+     * @param array<string, mixed> $input
+     * @return array{0: array<string, string>, 1: array<string, string>}
+     */
+    private function atprotoSettings(array $input, string $url): array
+    {
+        $enabled = in_array(
+            strtolower($this->text($input, 'atproto_pds')),
+            ['1', 'true', 'yes', 'on'],
+            true,
+        );
+        if (!$enabled) {
+            return [[], []];
+        }
+
+        $errors = [];
+
+        $handleDomain = $this->text($input, 'atproto_pds_handle_domain');
+        if ($handleDomain === '') {
+            $host = parse_url($url, PHP_URL_HOST);
+            $handleDomain = is_string($host) ? $host : '';
+        }
+        $handleDomain = HostConfig::normalizeHandleDomain($handleDomain);
+        if ($handleDomain === '') {
+            $errors['atproto_pds_handle_domain'] = 'Enter the domain under which member handles are issued.';
+        }
+
+        $pdsUrl = rtrim($this->text($input, 'atproto_pds_url'), '/');
+        if ($pdsUrl === '') {
+            $pdsUrl = rtrim($url, '/');
+        }
+        if (preg_match('#^https?://[^/]+#', $pdsUrl) !== 1) {
+            $errors['atproto_pds_url'] = 'The PDS URL must be an absolute http(s) origin such as https://social.example.';
+        } elseif (parse_url($pdsUrl, PHP_URL_SCHEME) !== 'https' && !$this->isLocalHost($pdsUrl)) {
+            $errors['atproto_pds_url'] = 'The native PDS needs a public HTTPS URL.';
+        }
+
+        $plcUrl = rtrim($this->text($input, 'atproto_plc_url'), '/');
+        if ($plcUrl === '') {
+            $plcUrl = 'https://plc.directory';
+        }
+        if (preg_match('#^https?://[^/]+#', $plcUrl) !== 1) {
+            $errors['atproto_plc_url'] = 'The PLC directory must be an absolute http(s) URL.';
+        } elseif (parse_url($plcUrl, PHP_URL_SCHEME) !== 'https') {
+            $errors['atproto_plc_url'] = 'The PLC directory must use HTTPS.';
+        }
+
+        if ($errors !== []) {
+            return [[], $errors];
+        }
+
+        return [[
+            'ALOHASOCIAL_ATPROTO_PDS' => 'true',
+            'ALOHASOCIAL_ATPROTO_PDS_URL' => $pdsUrl,
+            'ALOHASOCIAL_ATPROTO_PDS_HANDLE_DOMAIN' => $handleDomain,
+            'ALOHASOCIAL_ATPROTO_PLC_URL' => $plcUrl,
+        ], []];
     }
 
     /**
