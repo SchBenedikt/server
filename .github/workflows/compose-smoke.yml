@@ -105,7 +105,7 @@ jobs:
           echo
           curl -fsS -o /dev/null -w 'login: %{http_code}\n' http://localhost:3000/login
           curl -fsS -o /dev/null -w 'webfinger: %{http_code}\n' \
-            'http://localhost:3000/.well-known/webfinger?resource=acct:admin@localhost'
+            'http://localhost:3000/.well-known/webfinger?resource=acct:admin@127.0.0.1'
 
       - name: Verify worker and firehose are running
         run: |
