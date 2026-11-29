@@ -9,6 +9,7 @@ import type {
 	AccountList,
 	Attachment,
 	BlockEntry,
+	DomainHide,
 	CreatePostPayload,
 	CreateStatusPayload,
 	FilterPayload,
@@ -441,6 +442,9 @@ export interface Api {
 	muteAccount(id: string, notifications?: boolean): Promise<void>;
 	unmuteAccount(id: string): Promise<void>;
 	blocks(): Promise<BlockEntry[]>;
+	domainHides(): Promise<DomainHide[]>;
+	hideDomain(domain: string): Promise<void>;
+	unhideDomain(domain: string): Promise<void>;
 	blockActor(actor: string): Promise<void>;
 	unblockActor(id: string): Promise<void>;
 	filters(): Promise<FilterRule[]>;
@@ -2447,6 +2451,38 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 
 		async unblockActor(id: string): Promise<void> {
 			await request<unknown>('DELETE', `/api/v1/blocks/${encodeURIComponent(id)}`);
+		},
+
+		async domainHides(): Promise<DomainHide[]> {
+			const data = await request<{ hides?: unknown }>('GET', '/api/v1/domain_hides');
+			if (!Array.isArray(data?.hides)) {
+				return [];
+			}
+
+			return data.hides
+				.map((value) => {
+					if (typeof value !== 'object' || value === null) {
+						return null;
+					}
+					const hide = value as { domain?: unknown; created_at?: unknown };
+					if (typeof hide.domain !== 'string' || hide.domain === '') {
+						return null;
+					}
+
+					return {
+						domain: hide.domain,
+						created_at: typeof hide.created_at === 'string' ? hide.created_at : '',
+					};
+				})
+				.filter((hide): hide is DomainHide => hide !== null);
+		},
+
+		async hideDomain(domain: string): Promise<void> {
+			await request<unknown>('POST', '/api/v1/domain_hides', undefined, { domain });
+		},
+
+		async unhideDomain(domain: string): Promise<void> {
+			await request<unknown>('DELETE', `/api/v1/domain_hides/${encodeURIComponent(domain)}`);
 		},
 
 		async filters(): Promise<FilterRule[]> {
