@@ -69,6 +69,7 @@ final class PreferencesTest extends TestCase
         self::assertFalse($preferences['mirror_likes_to_atproto']);
         self::assertFalse($preferences['mirror_boosts_to_atproto']);
         self::assertFalse($preferences['show_replies']);
+        self::assertFalse($preferences['grouped_conversations']);
         self::assertNull($preferences['mirror_atproto_account_did']);
         self::assertNull($preferences['updated_at']);
 
@@ -78,6 +79,7 @@ final class PreferencesTest extends TestCase
             'dm_policy' => 'followers',
             'show_boosts' => false,
             'show_replies' => true,
+            'grouped_conversations' => true,
             'discoverable' => false,
             'notify_favourites' => false,
             'mirror_likes_to_atproto' => true,
@@ -92,6 +94,7 @@ final class PreferencesTest extends TestCase
         self::assertSame('followers', $saved['dm_policy']);
         self::assertFalse($saved['show_boosts']);
         self::assertTrue($saved['show_replies']);
+        self::assertTrue($saved['grouped_conversations']);
         self::assertFalse($saved['discoverable']);
         self::assertFalse($saved['notify_favourites']);
         self::assertTrue($saved['mirror_likes_to_atproto']);
@@ -105,6 +108,7 @@ final class PreferencesTest extends TestCase
         )['preferences'];
         self::assertSame('unlisted', $reloaded['default_visibility']);
         self::assertTrue($reloaded['mirror_likes_to_atproto']);
+        self::assertTrue($reloaded['grouped_conversations']);
         self::assertTrue($reloaded['mirror_boosts_to_atproto']);
         self::assertSame('did:plc:alice123', $reloaded['mirror_atproto_account_did']);
 

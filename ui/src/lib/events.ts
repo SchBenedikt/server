@@ -12,6 +12,7 @@ const createdListeners = new Set<PostListener>();
 const updatedListeners = new Set<PostListener>();
 const deletedListeners = new Set<DeleteListener>();
 const engagementListeners = new Set<EngagementListener>();
+const resyncListeners = new Set<() => void>();
 
 export function onPostCreated(listener: PostListener): () => void {
 	createdListeners.add(listener);
@@ -54,5 +55,21 @@ export function onEngagement(listener: EngagementListener): () => void {
 export function announceEngagement(update: RemoteEngagementUpdate): void {
 	for (const listener of engagementListeners) {
 		listener(update);
+	}
+}
+
+/**
+ * The server clamped an update cursor older than its lookback window, so
+ * events between the client's cursor and the window floor were dropped.
+ * Listeners must resync from scratch instead of trusting incremental ids.
+ */
+export function onFeedResync(listener: () => void): () => void {
+	resyncListeners.add(listener);
+	return () => resyncListeners.delete(listener);
+}
+
+export function announceFeedResync(): void {
+	for (const listener of resyncListeners) {
+		listener();
 	}
 }
