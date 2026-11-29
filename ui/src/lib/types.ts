@@ -149,6 +149,25 @@ export interface BlueskyAccountStatus {
 	auth_method?: 'app_password' | 'oauth';
 }
 
+export interface BlueskyDiagnosticsCheck {
+	ok: boolean;
+	code?: string;
+	detail?: string;
+}
+
+export interface BlueskyDiagnostics {
+	connected: boolean;
+	did?: string;
+	handle?: string;
+	pds_url?: string;
+	auth_method?: 'app_password' | 'oauth';
+	checks?: {
+		handle?: BlueskyDiagnosticsCheck;
+		pds?: BlueskyDiagnosticsCheck;
+	};
+	healthy?: boolean;
+}
+
 export interface BlueskyData {
 	account: BlueskyAccountStatus;
 	publish_enabled: boolean;

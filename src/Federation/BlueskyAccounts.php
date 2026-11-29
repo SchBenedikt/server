@@ -155,6 +155,56 @@ final class BlueskyAccounts implements AtprotoAccountCollectionResolver
         ];
     }
 
+    /**
+     * Read-only identity diagnostics: re-resolves the stored handle and DID
+     * document against the public AT Protocol endpoints and reports drift —
+     * a changed handle, a moved PDS or a DID that no longer matches — without
+     * touching the stored credential. Safe to call on demand; never returns
+     * tokens.
+     *
+     * @return array{connected: bool, did?: string, handle?: string, pds_url?: string, checks?: array<string, mixed>}
+     */
+    public function diagnose(string $localUserId): array
+    {
+        $status = $this->status($localUserId);
+        if (($status['connected'] ?? false) !== true) {
+            return ['connected' => false];
+        }
+
+        $did = (string) $status['did'];
+        $handle = (string) $status['handle'];
+        $pdsUrl = (string) $status['pds_url'];
+        $checks = [];
+
+        try {
+            $resolvedDid = $this->resolveHandle($handle);
+            $checks['handle'] = $resolvedDid === $did
+                ? ['ok' => true, 'detail' => 'Handle still resolves to the connected DID.']
+                : ['ok' => false, 'code' => 'bluesky_did_mismatch', 'detail' => 'The handle now resolves to a different DID; reconnect the account.'];
+        } catch (BlueskyException $exception) {
+            $checks['handle'] = ['ok' => false, 'code' => $exception->errorCode, 'detail' => $exception->getMessage()];
+        }
+
+        try {
+            $resolvedPds = $this->resolvePds($did);
+            $checks['pds'] = $resolvedPds === $pdsUrl
+                ? ['ok' => true, 'detail' => 'The DID document still names the connected PDS.']
+                : ['ok' => false, 'code' => 'bluesky_pds_changed', 'detail' => 'The DID document names a different PDS (' . $resolvedPds . '); reconnect the account.'];
+        } catch (BlueskyException $exception) {
+            $checks['pds'] = ['ok' => false, 'code' => $exception->errorCode, 'detail' => $exception->getMessage()];
+        }
+
+        return [
+            'connected' => true,
+            'did' => $did,
+            'handle' => $handle,
+            'pds_url' => $pdsUrl,
+            'auth_method' => $status['auth_method'],
+            'checks' => $checks,
+            'healthy' => ($checks['handle']['ok'] ?? false) === true && ($checks['pds']['ok'] ?? false) === true,
+        ];
+    }
+
     /** @return array{did: string, handle: string, pds_url: string} */
     public function resolveIdentity(string $handle): array
     {

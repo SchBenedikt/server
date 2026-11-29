@@ -6907,6 +6907,39 @@ dialog.a-modal::backdrop {
 	font-size: 12px;
 }
 
+.a-settings__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.a-settings__diagnostics {
+	display: grid;
+	gap: 6px;
+	width: 100%;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: 13px;
+}
+
+.a-settings__diagnostics li {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	color: var(--a-muted);
+}
+
+.a-settings__diagnostics li > :first-child {
+	flex-shrink: 0;
+	margin-top: 2px;
+	color: var(--a-accent);
+}
+
+.a-settings__diagnostics--failed > :first-child {
+	color: var(--a-danger);
+}
+
 .a-settings__field {
 	display: grid;
 	gap: 4px;
