@@ -33,7 +33,7 @@ test.describe('accessibility sweep (#199)', () => {
 		await expectNoViolations(page, 'feed');
 
 		for (const route of [
-			'explore', 'notifications', 'messages', 'settings',
+			'explore', 'media', 'media/videos', 'notifications', 'messages', 'settings',
 			'u/alice', 'bookmarks', 'drafts', 'archived', 'scheduled',
 			'collections', 'starter-packs', 'memories', 'lists',
 			'filters', 'muted', 'blocked', 'follow-requests', 'search', 'about',
