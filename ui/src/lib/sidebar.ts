@@ -37,6 +37,7 @@ export const SIDEBAR_CATALOG: SidebarItem[] = [
 	{ id: 'filters', label: 'Filters', labelKey: 'nav.filters', icon: 'filter', href: '#/filters', group: 'moderation', requiresAuth: true },
 	{ id: 'muted', label: 'Muted', labelKey: 'nav.muted', icon: 'bellOff', href: '#/muted', group: 'moderation', requiresAuth: true },
 	{ id: 'blocked', label: 'Blocked', labelKey: 'nav.blocked', icon: 'ban', href: '#/blocked', group: 'moderation', requiresAuth: true },
+	{ id: 'reports', label: 'My reports', labelKey: 'nav.myReports', icon: 'flag', href: '#/reports', group: 'moderation', requiresAuth: true },
 	{ id: 'about', label: 'About this instance', labelKey: 'nav.about', icon: 'info', href: '#/about', group: 'instance' },
 	{ id: 'admin', label: 'Administration', labelKey: 'nav.administration', icon: 'shield', href: '/admin', group: 'instance', adminOnly: true },
 	{ id: 'dashboard', label: 'Server dashboard', labelKey: 'nav.dashboard', icon: 'server', href: '/', group: 'instance' },

@@ -9,13 +9,17 @@ declare(strict_types=1);
 
 namespace AlohaSocial\Server\Community;
 
+use AlohaSocial\Core\Domain\Moderation\ModerationPolicy;
 use AlohaSocial\Core\Platform\Clock\Clock;
 use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Support\Time;
 
 use function arsort;
+use function array_keys;
+use function array_map;
 use function array_slice;
 use function count;
+use function implode;
 use function max;
 use function min;
 use function parse_url;
@@ -29,12 +33,18 @@ use function strtolower;
  * The core already indexes hashtags per post; aggregating them needs no
  * second index and no remote call. Links are extracted from the post text at
  * read time because a link preview is cosmetic, not a stored relation.
+ *
+ * Posts by actors the moderation policy refuses — suspended, silenced or
+ * behind a blocked domain — never reach the aggregates, matching how the
+ * core timelines hide the same content.
  */
 final class Trends
 {
     public function __construct(
         private readonly Connection $db,
         private readonly Clock $clock,
+        private readonly ?ModerationPolicy $moderation = null,
+        private readonly ?SocialGraph $graph = null,
     ) {
     }
 
@@ -63,17 +73,21 @@ final class Trends
         $days = max(1, min(30, $days));
         $limit = max(1, min(25, $limit));
 
+        $since = $this->since($days);
+        [$authorExclusion, $exclusionParams] = $this->authorExclusion($since);
+
         $rows = $this->db->fetchAll(
             'SELECT h.hashtag AS tag, COUNT(DISTINCT p.id) AS posts, COUNT(DISTINCT p.author_id) AS accounts'
             . ' FROM social_post_hashtag h'
             . ' JOIN social_post p ON p.id = h.post_id'
             . " WHERE p.deleted_at IS NULL AND p.visibility = 'public' AND p.published_at >= :since"
+            . $authorExclusion
             . ' AND NOT EXISTS ('
             . ' SELECT 1 FROM account_preference ap'
             . ' WHERE ap.account_id = p.author_id AND ap.discoverable = 0)'
             . ' GROUP BY h.hashtag'
             . ' ORDER BY posts DESC, accounts DESC, h.hashtag ASC LIMIT ' . $limit,
-            ['since' => $this->since($days)],
+            ['since' => $since] + $exclusionParams,
         );
 
         return array_map(
@@ -94,14 +108,18 @@ final class Trends
         $days = max(1, min(30, $days));
         $limit = max(1, min(25, $limit));
 
+        $since = $this->since($days);
+        [$authorExclusion, $exclusionParams] = $this->authorExclusion($since);
+
         $rows = $this->db->fetchAll(
             'SELECT p.content FROM social_post p'
             . " WHERE p.deleted_at IS NULL AND p.visibility = 'public' AND p.published_at >= :since"
+            . $authorExclusion
             . ' AND NOT EXISTS ('
             . ' SELECT 1 FROM account_preference ap'
             . ' WHERE ap.account_id = p.author_id AND ap.discoverable = 0)'
             . ' ORDER BY p.published_at DESC LIMIT 500',
-            ['since' => $this->since($days)],
+            ['since' => $since] + $exclusionParams,
         );
 
         $counts = [];
@@ -132,5 +150,56 @@ final class Trends
     private function since(int $days): string
     {
         return Time::format($this->clock->now()->modify('-' . $days . ' days'));
+    }
+
+    /**
+     * SQL fragment and bound parameters excluding posts by actors the
+     * moderation policy refuses, mirroring how core timelines filter entries
+     * through `ModerationPolicy::allowsActor()`.
+     *
+     * Post rows store the local account id (the handle), while suspend and
+     * silence actions target the canonical actor URL, so each author is
+     * checked in both forms when the social graph can resolve it.
+     *
+     * @return array{0: string, 1: array<string, string>}
+     */
+    private function authorExclusion(string $since): array
+    {
+        if ($this->moderation === null) {
+            return ['', []];
+        }
+
+        $rows = $this->db->fetchAll(
+            'SELECT DISTINCT p.author_id FROM social_post p'
+            . " WHERE p.deleted_at IS NULL AND p.visibility = 'public' AND p.published_at >= :since",
+            ['since' => $since],
+        );
+
+        $denied = [];
+        foreach ($rows as $row) {
+            $author = (string) $row['author_id'];
+            if ($this->moderation->allowsActor($author)) {
+                $actorId = $this->graph?->actorId($author) ?? '';
+                if ($actorId === '' || $actorId === $author || $this->moderation->allowsActor($actorId)) {
+                    continue;
+                }
+            }
+            $denied[] = $author;
+        }
+
+        if ($denied === []) {
+            return ['', []];
+        }
+
+        $placeholders = implode(', ', array_map(
+            static fn (int $index): string => ':excluded_author_' . $index,
+            array_keys($denied),
+        ));
+        $params = [];
+        foreach ($denied as $index => $author) {
+            $params['excluded_author_' . $index] = $author;
+        }
+
+        return [' AND p.author_id NOT IN (' . $placeholders . ')', $params];
     }
 }

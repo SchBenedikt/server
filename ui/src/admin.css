@@ -968,6 +968,15 @@
 	letter-spacing: 0.04em;
 }
 
+.a-admin-report__appeal {
+	display: grid;
+	gap: 7px;
+	padding: 10px;
+	border: 1px solid var(--a-border);
+	border-radius: 10px;
+	background: var(--a-bg-soft);
+}
+
 .a-admin-empty-panel {
 	display: flex;
 	align-items: center;

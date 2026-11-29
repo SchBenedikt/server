@@ -42,6 +42,7 @@ import PageView from './views/PageView.vue';
 import PostView from './views/PostView.vue';
 import ProfileView from './views/ProfileView.vue';
 import ScheduledView from './views/ScheduledView.vue';
+import ReportsView from './views/ReportsView.vue';
 import SearchView from './views/SearchView.vue';
 import SettingsView from './views/SettingsView.vue';
 import TagView from './views/TagView.vue';
@@ -160,6 +161,8 @@ const currentView = computed(() => {
 			return ArchivedView;
 		case 'settings':
 			return SettingsView;
+		case 'reports':
+			return ReportsView;
 		case 'follow-requests':
 			return FollowRequestsView;
 		case 'admin':
