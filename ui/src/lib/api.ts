@@ -64,8 +64,13 @@ import type {
 	FollowRequestData,
 	BlueskyData,
 	BlueskyAccountStatus,
+	BlueskyAppPassword,
+	BlueskyAppPasswordCreated,
+	BlueskyAppPasswordList,
 	BlueskyDiagnostics,
 	BlueskyDiagnosticsCheck,
+	BlueskyPdsSession,
+	BlueskyPdsSessionList,
 	AtprotoMirrorStatus,
 	KokuaCategory,
 	KokuaCreatePayload,
@@ -148,6 +153,7 @@ export interface AtprotoIdentityData {
 	identity: {
 		did: string;
 		handle: string;
+		kind?: 'native';
 		pds_url: string;
 		created_at: string;
 		verification: {
@@ -498,6 +504,10 @@ export interface Api {
 	startBlueskyOAuth(handle: string): Promise<string>;
 	disconnectBluesky(): Promise<boolean>;
 	blueskyDiagnostics(): Promise<BlueskyDiagnostics>;
+	blueskyAppPasswords(): Promise<BlueskyAppPasswordList>;
+	createBlueskyAppPassword(name: string): Promise<BlueskyAppPasswordCreated>;
+	revokeBlueskyAppPassword(name: string): Promise<BlueskyAppPasswordList>;
+	blueskySessions(): Promise<BlueskyPdsSessionList>;
 	publishToBluesky(postId: string, accountDid?: string): Promise<AtprotoPublicationStatus>;
 	atprotoPublication(postId: string, accountDid: string): Promise<AtprotoPublicationLookup>;
 	activityPubDelivery(postId: string): Promise<ActivityPubDeliveryLookup>;
@@ -1283,6 +1293,7 @@ function normalizeBlueskyAccount(value: unknown): BlueskyAccountStatus {
 
 	return {
 		connected: value.connected === true,
+		kind: value.kind === 'linked' ? 'linked' : undefined,
 		did: typeof value.did === 'string' ? value.did : undefined,
 		handle: typeof value.handle === 'string' ? value.handle : undefined,
 		pds_url: typeof value.pds_url === 'string' ? value.pds_url : undefined,
@@ -1291,7 +1302,60 @@ function normalizeBlueskyAccount(value: unknown): BlueskyAccountStatus {
 		auth_method: value.auth_method === 'app_password' || value.auth_method === 'oauth'
 			? value.auth_method
 			: undefined,
+		scopes: Array.isArray(value.scopes)
+			? value.scopes.filter((scope): scope is string => typeof scope === 'string')
+			: undefined,
 	};
+}
+
+function normalizeBlueskyAppPassword(value: unknown): BlueskyAppPassword | null {
+	if (!isRecord(value) || typeof value.name !== 'string' || value.name === '') {
+		return null;
+	}
+
+	return {
+		name: value.name,
+		created_at: typeof value.created_at === 'string' ? value.created_at : '',
+		privileged: value.privileged === true,
+	};
+}
+
+function normalizeBlueskyAppPasswordList(value: unknown): BlueskyAppPasswordList {
+	if (!isRecord(value)) {
+		return { supported: false, passwords: [] };
+	}
+
+	return {
+		supported: value.supported === true,
+		passwords: Array.isArray(value.passwords)
+			? value.passwords.map(normalizeBlueskyAppPassword).filter((entry): entry is BlueskyAppPassword => entry !== null)
+			: [],
+	};
+}
+
+function normalizeBlueskyPdsSessionList(value: unknown): BlueskyPdsSessionList {
+	if (!isRecord(value)) {
+		return { supported: false, sessions: [] };
+	}
+
+	const sessions = Array.isArray(value.sessions)
+		? value.sessions
+			.filter(isRecord)
+			.map((entry) => ({
+				did: typeof entry.did === 'string' ? entry.did : null,
+				handle: typeof entry.handle === 'string' ? entry.handle : null,
+				email: typeof entry.email === 'string' ? entry.email : null,
+				email_confirmed: entry.email_confirmed === true,
+				active: entry.active !== false,
+				created_at: typeof entry.created_at === 'string' ? entry.created_at : null,
+				expires_at: typeof entry.expires_at === 'string' ? entry.expires_at : null,
+				last_seen_at: typeof entry.last_seen_at === 'string' ? entry.last_seen_at : null,
+				current: entry.current === true,
+			}))
+			.filter((entry) => entry.handle !== null || entry.did !== null)
+		: [];
+
+	return { supported: value.supported === true, sessions };
 }
 
 function normalizeAtprotoPublication(value: unknown): AtprotoPublicationStatus | null {
@@ -3875,6 +3939,7 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 				identity: identity === null ? null : {
 					did: typeof identity.did === 'string' ? identity.did : '',
 					handle: typeof identity.handle === 'string' ? identity.handle : '',
+					kind: identity.kind === 'native' ? 'native' : undefined,
 					pds_url: typeof identity.pds_url === 'string' ? identity.pds_url : '',
 					created_at: typeof identity.created_at === 'string' ? identity.created_at : '',
 					verification: isRecord(identity.verification) ? {
@@ -4023,7 +4088,46 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 					}
 					: {}),
 				...(typeof value.healthy === 'boolean' ? { healthy: value.healthy } : {}),
+				...(typeof value.handle_verified === 'boolean' ? { handle_verified: value.handle_verified } : {}),
 			};
+		},
+
+		async blueskyAppPasswords(): Promise<BlueskyAppPasswordList> {
+			const data = await request<unknown>('GET', '/api/v1/host/bluesky/app-passwords');
+
+			return normalizeBlueskyAppPasswordList(data);
+		},
+
+		async createBlueskyAppPassword(name: string): Promise<BlueskyAppPasswordCreated> {
+			const data = await request<Record<string, unknown>>(
+				'POST',
+				'/api/v1/host/bluesky/app-passwords',
+				undefined,
+				{ name },
+			);
+			const password = isRecord(data?.password) ? data.password : null;
+			const created = password === null ? null : normalizeBlueskyAppPassword(password);
+
+			if (created === null || typeof password?.password !== 'string' || password.password === '') {
+				throw new ApiError(502, 'invalid_response', 'The app password was not returned.');
+			}
+
+			return { ...created, password: password.password };
+		},
+
+		async revokeBlueskyAppPassword(name: string): Promise<BlueskyAppPasswordList> {
+			const data = await request<unknown>(
+				'DELETE',
+				`/api/v1/host/bluesky/app-passwords/${encodeURIComponent(name)}`,
+			);
+
+			return normalizeBlueskyAppPasswordList(data);
+		},
+
+		async blueskySessions(): Promise<BlueskyPdsSessionList> {
+			const data = await request<unknown>('GET', '/api/v1/host/bluesky/sessions');
+
+			return normalizeBlueskyPdsSessionList(data);
 		},
 
 		async publishToBluesky(postId: string, accountDid?: string): Promise<AtprotoPublicationStatus> {
