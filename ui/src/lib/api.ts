@@ -469,7 +469,7 @@ export interface Api {
 	createAtprotoIdentity(handle?: string): Promise<{ did: string; handle: string }>;
 	rotateAtprotoKeys(): Promise<void>;
 	forYouImpressions(items: { post_id: string; dwell_ms: number }[]): Promise<void>;
-	updates(since: string): Promise<{ cursor: string; created: string[]; deleted: string[]; engagement: RemoteEngagementUpdate[] }>;
+	updates(since: string): Promise<{ cursor: string; created: string[]; edited: string[]; deleted: string[]; engagement: RemoteEngagementUpdate[] }>;
 	logout(): Promise<void>;
 }
 
@@ -3426,8 +3426,8 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 			});
 		},
 
-		async updates(since: string): Promise<{ cursor: string; created: string[]; deleted: string[]; engagement: RemoteEngagementUpdate[] }> {
-			const data = await request<{ cursor?: unknown; created?: unknown; deleted?: unknown; engagement?: unknown }>(
+		async updates(since: string): Promise<{ cursor: string; created: string[]; edited: string[]; deleted: string[]; engagement: RemoteEngagementUpdate[] }> {
+			const data = await request<{ cursor?: unknown; created?: unknown; edited?: unknown; deleted?: unknown; engagement?: unknown }>(
 				'GET',
 				'/api/v1/host/updates',
 				{ since },
@@ -3452,6 +3452,7 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 			return {
 				cursor: typeof data?.cursor === 'string' && data.cursor !== '' ? data.cursor : new Date().toISOString(),
 				created: ids(data?.created),
+				edited: ids(data?.edited),
 				deleted: ids(data?.deleted),
 				engagement,
 			};
