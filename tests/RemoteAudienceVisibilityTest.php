@@ -14,10 +14,11 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The remote-post store legitimately holds followers-only and unknown
- * audience rows. Discovery listings (trending, federated, for-you) and the
- * batch hydration endpoint must apply the same rule RemotePostAccess does:
- * verified public content is open, restricted content needs a follow of the
- * content author, and unlisted stays out of listings entirely.
+ * audience rows. Discovery listings (trending, federated) and the batch
+ * hydration endpoint apply the same rule RemotePostAccess does: verified
+ * public content is open, restricted content needs a follow of the content
+ * author, and unlisted stays out of listings entirely. For You is stricter:
+ * the recommendation candidate pool only ever holds verified public rows.
  */
 final class RemoteAudienceVisibilityTest extends TestCase
 {
@@ -50,15 +51,18 @@ final class RemoteAudienceVisibilityTest extends TestCase
         self::assertNotContains('https://peer.example/activities/unlisted', $body['posts']);
     }
 
-    public function testForYouKeepsFollowersPostsOfFollowedAuthorsOnly(): void
+    public function testForYouListsOnlyVerifiedPublicRemotePosts(): void
     {
         $author = 'https://peer.example/users/carol';
         $this->follow('alice', $author);
 
-        // Followers-only post by the followed author: visible to alice.
+        // Verified public remote posts are candidates for every reader,
+        // followed author or not.
+        $this->remotePost('https://peer.example/activities/public', 'public', $author);
+        $this->remotePost('https://peer.example/activities/public-other', 'public', 'https://peer.example/users/dave');
+        // Followers-only content never enters the ranked candidate pool,
+        // even for a follower of the author.
         $this->remotePost('https://peer.example/activities/followed-f', 'followers', $author);
-        // Same audience, but the content author is somebody alice does not
-        // follow even though the delivering actor is followed.
         $this->remotePost(
             'https://peer.example/activities/boosted-f',
             'followers',
@@ -72,7 +76,9 @@ final class RemoteAudienceVisibilityTest extends TestCase
         self::assertSame(200, $response->status, $response->body);
         $body = json_decode($response->body, true, 512, JSON_THROW_ON_ERROR);
 
-        self::assertContains('https://peer.example/activities/followed-f', $body['posts']);
+        self::assertContains('https://peer.example/activities/public', $body['posts']);
+        self::assertContains('https://peer.example/activities/public-other', $body['posts']);
+        self::assertNotContains('https://peer.example/activities/followed-f', $body['posts']);
         self::assertNotContains('https://peer.example/activities/boosted-f', $body['posts']);
         self::assertNotContains('https://peer.example/activities/unlisted', $body['posts']);
     }

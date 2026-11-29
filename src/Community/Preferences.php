@@ -12,6 +12,7 @@ namespace AlohaSocial\Server\Community;
 use AlohaSocial\Core\Platform\Clock\Clock;
 use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Support\Time;
+use AlohaSocial\Server\Recommendation\RecommendationConsent;
 
 use function array_filter;
 use function array_key_exists;
@@ -53,6 +54,7 @@ final class Preferences
     public function __construct(
         private readonly Connection $db,
         private readonly Clock $clock,
+        private readonly ?RecommendationConsent $recommendationConsent = null,
     ) {
     }
 
@@ -301,6 +303,15 @@ final class Preferences
                     ['account_id' => $accountId],
                 );
             }
+        }
+
+        // Mirror the flag onto the core consent store whenever it was written
+        // (or already holds the opted-out state), so the core routes enforce
+        // the same choice.
+        if ($this->recommendationConsent !== null
+            && (array_key_exists('recommendations_opt_out', $payload) || $next['recommendations_opt_out'])
+        ) {
+            $this->recommendationConsent->syncOptOut($accountId, $next['recommendations_opt_out']);
         }
 
         return $this->forAccount($accountId);

@@ -21,6 +21,7 @@ use AlohaSocial\Core\Http\HttpException;
 use AlohaSocial\Core\Http\Request;
 use AlohaSocial\Core\Http\Response;
 use AlohaSocial\Core\Service\Recommendation\RecommendationService;
+use AlohaSocial\Server\Recommendation\RecommendationConsent;
 use Throwable;
 
 /**
@@ -36,9 +37,10 @@ use Throwable;
  *
  * Consent note (step 2 of the unification): the core
  * `social_recommendation_preference` row is authoritative for these routes.
- * The legacy `account_preference.recommendations_opt_out` flag still governs
- * only the host `/api/v1/host/for-you*` endpoints; mapping the two onto each
- * other is the pending dual-write of the next migration step.
+ * `RecommendationConsent` mirrors `enabled` back onto the legacy
+ * `account_preference.recommendations_opt_out` flag after every preferences
+ * write, and mirrors host opt-out writes onto the core row, so the two
+ * surfaces can never disagree about whether the feed is on.
  */
 final class RecommendationApiController
 {
@@ -57,6 +59,7 @@ final class RecommendationApiController
 
     public function __construct(
         private readonly RecommendationService $recommendations,
+        private readonly ?RecommendationConsent $consent = null,
     ) {
     }
 
@@ -68,7 +71,7 @@ final class RecommendationApiController
         }
 
         try {
-            return $this->handler($handler)->handle($request);
+            $response = $this->handler($handler)->handle($request);
         } catch (HttpException $exception) {
             return $exception->toResponse();
         } catch (Throwable $exception) {
@@ -83,6 +86,23 @@ final class RecommendationApiController
                 500,
             );
         }
+
+        // A core preferences write is authoritative for `enabled`; keep the
+        // legacy host flag in step so the settings page and the host feed
+        // report the same on/off state.
+        if ($this->consent !== null
+            && $request->method === 'PATCH'
+            && $request->path === '/api/v1/recommendations/preferences'
+            && $response->status === 200
+            && $request->userId !== null
+        ) {
+            $this->consent->syncLegacyFlag(
+                $request->userId,
+                $this->recommendations->preferences($request->userId)->enabled,
+            );
+        }
+
+        return $response;
     }
 
     /**

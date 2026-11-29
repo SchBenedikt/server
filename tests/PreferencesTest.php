@@ -14,7 +14,7 @@ use AlohaSocial\Core\Domain\Federation\RemotePost;
 use AlohaSocial\Core\Domain\Federation\RemotePostKind;
 use AlohaSocial\Core\Domain\Post\Visibility;
 use AlohaSocial\Core\Service\CreatePost;
-use AlohaSocial\Core\Support\Time;
+use AlohaSocial\Server\Migrations\Version202611300002CoreRecommendationConsent;
 use AlohaSocial\Server\Tests\Support\TestServer;
 use PHPUnit\Framework\TestCase;
 
@@ -467,16 +467,18 @@ final class PreferencesTest extends TestCase
         self::assertNotContains($more, $second['posts']);
     }
 
-    public function testForYouIncludesOnlyRemotePostsFromActiveAtprotoFollows(): void
+    public function testForYouIncludesPublicRemotePostsRegardlessOfFollow(): void
     {
         $now = $this->server->runtime->clock->now();
         $repository = new PdoRemotePostRepository($this->server->runtime->database);
         $followedPost = 'at://did:plc:followed/app.bsky.feed.post/3kfollowed';
         $unfollowedPost = 'at://did:plc:unfollowed/app.bsky.feed.post/3kunfollowed';
+        $restrictedPost = 'at://did:plc:restricted/app.bsky.feed.post/3krestricted';
         foreach ([
-            [$followedPost, 'did:plc:followed', 'From an ATProto account you follow'],
-            [$unfollowedPost, 'did:plc:unfollowed', 'From an ATProto account you do not follow'],
-        ] as [$uri, $did, $content]) {
+            [$followedPost, 'did:plc:followed', 'From an ATProto account you follow', Visibility::Public],
+            [$unfollowedPost, 'did:plc:unfollowed', 'From an ATProto account you do not follow', Visibility::Public],
+            [$restrictedPost, 'did:plc:restricted', 'Followers-only remote post', Visibility::Followers],
+        ] as [$uri, $did, $content, $audience]) {
             $repository->insert(new RemotePost(
                 activityId: $uri,
                 objectId: $uri,
@@ -486,52 +488,32 @@ final class PreferencesTest extends TestCase
                 contentWarning: null,
                 publishedAt: $now,
                 objectAuthorId: $did,
+                audience: $audience,
             ));
         }
-        $this->server->runtime->database->execute(
-            'INSERT INTO social_atproto_follow'
-            . ' (local_user_id, account_did, subject_did, rkey, uri, cid, state, followed_at)'
-            . ' VALUES (:user, :account_did, :subject_did, :rkey, :uri, :cid, :state, :followed_at)',
-            [
-                'user' => 'alice',
-                'account_did' => 'did:plc:alice',
-                'subject_did' => 'did:plc:followed',
-                'rkey' => '3kfollow',
-                'uri' => 'at://did:plc:alice/app.bsky.graph.follow/3kfollow',
-                'cid' => 'bafyfollow',
-                'state' => 'active',
-                'followed_at' => Time::format($now),
-            ],
-        );
-        $this->server->runtime->database->execute(
-            'INSERT INTO social_atproto_follow'
-            . ' (local_user_id, account_did, subject_did, rkey, uri, cid, state, followed_at)'
-            . ' VALUES (:user, :account_did, :subject_did, :rkey, NULL, NULL, :state, :followed_at)',
-            [
-                'user' => 'alice',
-                'account_did' => 'did:plc:alice',
-                'subject_did' => 'did:plc:unfollowed',
-                'rkey' => '3kunfollowed',
-                'state' => 'pending',
-                'followed_at' => Time::format($now),
-            ],
-        );
 
+        // The core candidate source lists verified public remote posts for
+        // every reader; follows and pending requests no longer gate the feed.
         $feed = $this->server->send('GET', '/api/v1/host/for-you', ['cookies' => $this->aliceCookies]);
         self::assertSame(200, $feed->status, $feed->body);
         $body = $this->decoded($feed);
         self::assertContains($followedPost, $body['posts']);
-        self::assertNotContains($unfollowedPost, $body['posts']);
-        self::assertSame('Because you follow this account', $body['reasons'][$followedPost]);
+        self::assertContains($unfollowedPost, $body['posts']);
+        self::assertNotContains($restrictedPost, $body['posts']);
+        self::assertSame('Recent', $body['reasons'][$followedPost]);
     }
 
     public function testUndiscoverableAuthorLeavesRecommendationSurfaces(): void
     {
+        $this->server->createAccount('carol', 'carol@example.test');
         $post = $this->server->runtime->app->posts->create(
             new CreatePost('bob', 'Verborgen #secret', Visibility::Public),
         )->id;
         $mine = $this->server->runtime->app->posts->create(
-            new CreatePost('alice', 'Sichtbar #open', Visibility::Public),
+            new CreatePost('alice', 'Sichtbar #own', Visibility::Public),
+        )->id;
+        $control = $this->server->runtime->app->posts->create(
+            new CreatePost('carol', 'Sichtbar #open', Visibility::Public),
         )->id;
 
         $bob = $this->server->signIn('bob');
@@ -539,23 +521,27 @@ final class PreferencesTest extends TestCase
             'discoverable' => false,
         ], $bob['cookies'], $bob['csrf']);
 
-        // Another reader's For You drops the post; the author's own feed
-        // still shows it.
+        // Another reader's For You drops the post; the reader's own posts
+        // never enter their own feed, so Carol's post is the control.
         $aliceFeed = $this->decoded(
             $this->server->send('GET', '/api/v1/host/for-you', ['cookies' => $this->aliceCookies]),
         );
         self::assertNotContains($post, $aliceFeed['posts']);
-        self::assertContains($mine, $aliceFeed['posts']);
+        self::assertNotContains($mine, $aliceFeed['posts']);
+        self::assertContains($control, $aliceFeed['posts']);
 
+        // The author's own feed does not list their own post either; the
+        // discoverable flag only gates other readers.
         $bobFeed = $this->decoded(
             $this->server->send('GET', '/api/v1/host/for-you', ['cookies' => $bob['cookies']]),
         );
-        self::assertContains($post, $bobFeed['posts']);
+        self::assertNotContains($post, $bobFeed['posts']);
+        self::assertContains($control, $bobFeed['posts']);
 
         // Anonymous trending and the hashtag trends drop it too.
         $trending = $this->decoded($this->server->send('GET', '/api/v1/host/trending'));
         self::assertNotContains($post, $trending['posts']);
-        self::assertContains($mine, $trending['posts']);
+        self::assertContains($control, $trending['posts']);
 
         $tags = array_column(
             $this->decoded($this->server->send('GET', '/api/v1/host/trends'))['tags'],
@@ -617,13 +603,35 @@ final class PreferencesTest extends TestCase
             );
         }
 
+        // The opt-out is mirrored onto the core consent store: the feed is
+        // disabled, behavioral consent is withdrawn and no derived core
+        // state survives.
+        $corePreference = $db->fetchOne(
+            'SELECT enabled, behavioral_consent FROM social_recommendation_preference WHERE user_id = :account',
+            ['account' => 'alice'],
+        );
+        self::assertNotNull($corePreference);
+        self::assertSame(0, (int) $corePreference['enabled']);
+        self::assertSame(0, (int) $corePreference['behavioral_consent']);
+        foreach (['social_recommendation_signal', 'social_recommendation_feedback'] as $table) {
+            self::assertSame(
+                0,
+                (int) $db->fetchValue('SELECT COUNT(*) FROM ' . $table . ' WHERE user_id = :account', ['account' => 'alice']),
+                $table . ' must be cleared on opt-out',
+            );
+        }
+        self::assertSame(
+            0,
+            (int) $db->fetchValue('SELECT COUNT(*) FROM core_recommendation_snapshot WHERE user_id = :account', ['account' => 'alice']),
+        );
+
         $feed = $this->server->send('GET', '/api/v1/host/for-you', ['cookies' => $this->aliceCookies]);
         self::assertSame(200, $feed->status, $feed->body);
         $body = $this->decoded($feed);
         self::assertSame([], $body['posts'] ?? null);
 
         $impressions = $this->server->json('POST', '/api/v1/host/for-you/impressions', [
-            'items' => [['post_id' => 'post-9', 'dwell_ms' => 1000]],
+            'impressions' => [['post_id' => 'post-9', 'dwell_ms' => 1000]],
         ], $this->aliceCookies, $this->aliceCsrf);
         self::assertSame(202, $impressions->status, $impressions->body);
         self::assertSame(0, $this->decoded($impressions)['recorded']);
@@ -636,5 +644,118 @@ final class PreferencesTest extends TestCase
             'recommendations_opt_out' => false,
         ], $this->aliceCookies, $this->aliceCsrf);
         self::assertFalse($this->decoded($reenabled)['preferences']['recommendations_opt_out']);
+    }
+
+    public function testRecommendationConsentMigrationBackfillsAndMovesLegacyRows(): void
+    {
+        $db = $this->server->runtime->database;
+        $bob = $this->server->signIn('bob');
+
+        $localPost = $this->server->runtime->app->posts->create(
+            new CreatePost('bob', 'Lokaler Beitrag', Visibility::Public),
+        )->id;
+        $remoteActivity = 'https://remote.test/activities/migrated';
+        (new PdoRemotePostRepository($db))->insert(new RemotePost(
+            activityId: $remoteActivity,
+            objectId: 'https://remote.test/objects/migrated',
+            actorId: 'https://remote.test/users/carol',
+            kind: RemotePostKind::Post,
+            content: 'Remote Beitrag',
+            contentWarning: null,
+            publishedAt: $this->server->runtime->clock->now(),
+            objectAuthorId: 'https://remote.test/users/carol',
+            audience: Visibility::Public,
+        ));
+
+        // Legacy rows the migration must move: feedback for a local and a
+        // remote post, an impression for each, and one feedback row whose
+        // post no longer exists.
+        $db->execute(
+            'INSERT INTO recommendation_feedback (account_id, post_id, kind, created_at) VALUES'
+            . " ('bob', :local, 'less', '2026-11-28T10:00:00Z'),"
+            . " ('bob', :remote, 'more', '2026-11-28T10:01:00Z'),"
+            . " ('bob', 'ghost-post', 'more', '2026-11-28T10:02:00Z')",
+            ['local' => $localPost, 'remote' => $remoteActivity],
+        );
+        $db->execute(
+            'INSERT INTO recommendation_impression (account_id, post_id, author_id, seen_at, dwell_ms, times) VALUES'
+            . " ('bob', :local, 'acct-bob', '2026-11-28T10:00:00Z', 1200, 2),"
+            . " ('bob', :remote, 'https://remote.test/users/carol', '2026-11-28T10:01:00Z', 800, 1)",
+            ['local' => $localPost, 'remote' => $remoteActivity],
+        );
+
+        // Alice opted out before the migration ran; Bob already withdrew
+        // behavioral consent through the core API, which the backfill must
+        // not overwrite.
+        $db->execute(
+            'INSERT INTO account_preference (account_id, recommendations_opt_out, updated_at)'
+            . " VALUES ('alice', 1, '2026-11-28T09:00:00Z')"
+            . ' ON CONFLICT (account_id) DO UPDATE SET recommendations_opt_out = 1',
+        );
+        $db->execute(
+            'INSERT INTO social_recommendation_preference'
+            . ' (user_id, enabled, behavioral_consent, interests_json, languages_json, updated_at)'
+            . " VALUES ('bob', 1, 0, '[]', '[]', '2026-11-28T09:00:00Z')",
+        );
+
+        (new Version202611300002CoreRecommendationConsent())->up($db);
+
+        $alicePreference = $db->fetchOne(
+            'SELECT enabled, behavioral_consent FROM social_recommendation_preference WHERE user_id = :account',
+            ['account' => 'alice'],
+        );
+        self::assertSame(0, (int) $alicePreference['enabled']);
+        self::assertSame(0, (int) $alicePreference['behavioral_consent']);
+
+        $bobPreference = $db->fetchOne(
+            'SELECT enabled, behavioral_consent FROM social_recommendation_preference WHERE user_id = :account',
+            ['account' => 'bob'],
+        );
+        self::assertSame(1, (int) $bobPreference['enabled']);
+        // A stored core row wins over the backfill default.
+        self::assertSame(0, (int) $bobPreference['behavioral_consent']);
+
+        $feedback = $db->fetchAll(
+            'SELECT candidate_id, action FROM social_recommendation_feedback WHERE user_id = :account',
+            ['account' => 'bob'],
+        );
+        $feedbackMap = [];
+        foreach ($feedback as $row) {
+            $feedbackMap[(string) $row['candidate_id']] = (string) $row['action'];
+        }
+        self::assertSame('hide', $feedbackMap['local:' . $localPost] ?? null);
+        self::assertSame('more', $feedbackMap['remote:' . $remoteActivity] ?? null);
+        self::assertArrayNotHasKey('local:ghost-post', $feedbackMap);
+        self::assertArrayNotHasKey('remote:ghost-post', $feedbackMap);
+
+        $signals = $db->fetchAll(
+            "SELECT candidate_id FROM social_recommendation_signal WHERE user_id = :account AND kind = 'impression'",
+            ['account' => 'bob'],
+        );
+        $signalCandidates = array_column($signals, 'candidate_id');
+        sort($signalCandidates);
+        self::assertSame(['local:' . $localPost, 'remote:' . $remoteActivity], $signalCandidates);
+
+        // The legacy tables stay untouched: they still feed the interest
+        // model, the export and the erasure coverage.
+        self::assertSame(
+            3,
+            (int) $db->fetchValue('SELECT COUNT(*) FROM recommendation_feedback WHERE account_id = :account', ['account' => 'bob']),
+        );
+        self::assertSame(
+            2,
+            (int) $db->fetchValue('SELECT COUNT(*) FROM recommendation_impression WHERE account_id = :account', ['account' => 'bob']),
+        );
+
+        // An account with no stored row gets the implicit consent the
+        // legacy feed implied: enabled with behavioral consent.
+        $this->server->createAccount('carol', 'carol@example.test');
+        (new Version202611300002CoreRecommendationConsent())->up($db);
+        $carolPreference = $db->fetchOne(
+            'SELECT enabled, behavioral_consent FROM social_recommendation_preference WHERE user_id = :account',
+            ['account' => 'carol'],
+        );
+        self::assertSame(1, (int) $carolPreference['enabled']);
+        self::assertSame(1, (int) $carolPreference['behavioral_consent']);
     }
 }

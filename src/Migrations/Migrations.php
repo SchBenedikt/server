@@ -113,6 +113,7 @@ final class Migrations
             new Version202611290011CoreSchemaTables(),
             new Version202611290012CoreSchemaColumns(),
             new Version202611300001CoreRecommendationSnapshots(),
+            new Version202611300002CoreRecommendationConsent(),
         ];
     }
 }

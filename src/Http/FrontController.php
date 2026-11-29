@@ -94,7 +94,10 @@ final class FrontController
         $this->mastodonStreaming = new MastodonStreamingController($runtime);
         $this->clientApiCors = new ClientApiCors($runtime->config->mastodonPrefix);
         $this->mastodonInstance = new MastodonInstanceController($runtime);
-        $this->recommendationApi = new RecommendationApiController($runtime->recommendations);
+        $this->recommendationApi = new RecommendationApiController(
+            $runtime->recommendations,
+            $runtime->recommendationConsent,
+        );
     }
 
     private ?string $requestId = null;

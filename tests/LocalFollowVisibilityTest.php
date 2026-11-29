@@ -18,7 +18,7 @@ use PHPUnit\Framework\TestCase;
  * A local follow is stored as a follower edge, not as a remote
  * `social_following` row. These features used to query only the remote table
  * and compare its actor URLs with local handles, so a followed local account
- * disappeared from stories and live updates and got no For You bonus.
+ * disappeared from stories and live updates.
  */
 final class LocalFollowVisibilityTest extends TestCase
 {
@@ -113,8 +113,11 @@ final class LocalFollowVisibilityTest extends TestCase
             'query' => ['limit' => '20'],
             'cookies' => $this->aliceCookies,
         ]));
+        // The core engine ranks by engagement and freshness; the follow no
+        // longer produces a "Because you follow" reason, but the post is
+        // still a public candidate for every reader.
         self::assertContains($post, $forYou['posts']);
-        self::assertSame('Because you follow this account', $forYou['reasons'][$post]);
+        self::assertSame('Recent', $forYou['reasons'][$post]);
     }
 
     public function testFollowingAgainThroughTheApiIsIdempotent(): void
