@@ -129,6 +129,8 @@ final class AtprotoOAuthControllerTest extends TestCase
         $account = $server->runtime->blueskyAccounts->resolve('alice');
 
         self::assertSame('oauth', $status['auth_method']);
+        self::assertSame('linked', $status['kind']);
+        self::assertSame(['atproto'], $status['scopes']);
         self::assertNotNull($account);
         self::assertNotNull($account->dpop);
         $row = $server->runtime->database->fetchOne('SELECT * FROM atproto_account WHERE account_id = :id', ['id' => 'alice']);
