@@ -28,6 +28,19 @@ const primaryItems = [
 	{ name: 'messages', label: 'Messages', labelKey: 'nav.messages', icon: 'message', href: '#/messages' },
 ];
 
+// The unread badge is visible text, so the accessible name must carry the
+// same count or axe's label-content-name-mismatch fires whenever unread > 0.
+const unreadBadge = computed(() => (appState.unread > 9 ? '9+' : appState.unread));
+
+function navLabel(item: { name: string; label: string; labelKey?: string }): string {
+	const base = labelFor(item);
+	if (item.name === 'notifications' && appState.unread > 0) {
+		return `${base} — ${t('notif.unreadCount', { count: unreadBadge.value })}`;
+	}
+
+	return base;
+}
+
 const sheetGroups = computed(() => {
 	const groups: Array<{
 		title: string;
@@ -156,7 +169,7 @@ watch(route, () => {
 			:href="item.href"
 			class="a-mobile-nav__item"
 			:class="{ 'a-mobile-nav__item--active': isActive(item.name) }"
-			:aria-label="labelFor(item)"
+			:aria-label="navLabel(item)"
 			:aria-current="isActive(item.name) ? 'page' : undefined"
 		>
 			<span class="a-mobile-nav__icon">
