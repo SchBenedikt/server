@@ -3,7 +3,7 @@
  * SPDX-FileCopyrightText: 2026 Aloha Social contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { reactive } from 'vue';
+import { computed, reactive } from 'vue';
 import AppIcon from './AppIcon.vue';
 import { mediaUrl } from '../lib/format';
 import { t } from '../lib/i18n';
@@ -36,6 +36,23 @@ function isAudio(attachment: Attachment): boolean {
 function open(index: number): void {
 	openLightbox(props.attachments, index);
 }
+
+// A lone image gets its intrinsic ratio so the card reserves the right
+// height before the bytes arrive; without it the feed jumps on every load.
+const singleImage = computed(() => {
+	const only = props.attachments.length === 1 ? props.attachments[0] : undefined;
+	if (only === undefined || isVideo(only) || isAudio(only) || only.width <= 0 || only.height <= 0) {
+		return undefined;
+	}
+
+	return only;
+});
+const singleImageStyle = computed(() => {
+	const only = singleImage.value;
+	return only === undefined
+		? undefined
+		: { aspectRatio: `${only.width} / ${only.height}`, height: 'auto' };
+});
 </script>
 
 <template>
@@ -92,6 +109,7 @@ function open(index: number): void {
 					v-if="!broken.has(attachment.id)"
 					:src="mediaUrl(attachment.thumbnail_url ?? attachment.url)"
 					:alt="attachment.alt_text ?? t('mediagrid.imgAltFallback', { author: authorHandle })"
+					:style="attachment === singleImage ? singleImageStyle : undefined"
 					loading="lazy"
 					decoding="async"
 					@error="markBroken(attachment.id)"
