@@ -246,7 +246,59 @@ declare(strict_types=1);
                 <p class="error" role="alert"><?= $escape($errors['mail_from']) ?></p>
             <?php endif; ?>
 
-            <h2><span class="setup-step" aria-hidden="true">3</span> First administrator</h2>
+            <h2><span class="setup-step" aria-hidden="true">3</span> Bluesky &amp; AT Protocol (optional)</h2>
+            <p class="muted">
+                Members can link an existing Bluesky account at any time in
+                Settings — no decision is needed now. Enable the built-in
+                AT Protocol PDS only if this instance should issue its own
+                identities; that needs a wildcard DNS record for the handle
+                domain and cannot be undone without breaking those identities.
+            </p>
+            <label for="setup-atproto-pds">
+                <input
+                    id="setup-atproto-pds"
+                    name="atproto_pds"
+                    type="checkbox"
+                    value="1"
+                    <?= ($values['atproto_pds'] ?? '') !== '' ? 'checked' : '' ?>
+                >
+                Host the native AT Protocol PDS on this instance
+            </label>
+            <?php if (isset($errors['atproto_pds'])): ?>
+                <p class="error" role="alert"><?= $escape($errors['atproto_pds']) ?></p>
+            <?php endif; ?>
+
+            <label for="setup-atproto-handle-domain">Handle domain</label>
+            <input
+                id="setup-atproto-handle-domain"
+                name="atproto_pds_handle_domain"
+                type="text"
+                maxlength="253"
+                placeholder="<?= $escape((string) (parse_url($values['url'], PHP_URL_HOST) ?: 'localhost')) ?>"
+                value="<?= $escape($values['atproto_pds_handle_domain']) ?>"
+                autocomplete="off"
+            >
+            <p class="muted">Defaults to the instance domain; member handles are issued as name@handle-domain.</p>
+            <?php if (isset($errors['atproto_pds_handle_domain'])): ?>
+                <p class="error" role="alert"><?= $escape($errors['atproto_pds_handle_domain']) ?></p>
+            <?php endif; ?>
+
+            <label for="setup-atproto-plc">PLC directory</label>
+            <input
+                id="setup-atproto-plc"
+                name="atproto_plc_url"
+                type="url"
+                maxlength="255"
+                placeholder="https://plc.directory"
+                value="<?= $escape($values['atproto_plc_url']) ?>"
+                autocomplete="off"
+            >
+            <p class="muted">Leave empty to use the public PLC directory.</p>
+            <?php if (isset($errors['atproto_plc_url'])): ?>
+                <p class="error" role="alert"><?= $escape($errors['atproto_plc_url']) ?></p>
+            <?php endif; ?>
+
+            <h2><span class="setup-step" aria-hidden="true">4</span> First administrator</h2>
             <label for="setup-handle">Handle</label>
             <input
                 id="setup-handle"
@@ -318,12 +370,15 @@ declare(strict_types=1);
                 <p class="error" role="alert"><?= $escape($errors['password_confirm']) ?></p>
             <?php endif; ?>
 
-            <h2><span class="setup-step" aria-hidden="true">4</span> Review</h2>
+            <h2><span class="setup-step" aria-hidden="true">5</span> Review</h2>
             <dl class="setup-review">
                 <dt>Public URL</dt><dd><?= $escape($values['url']) ?></dd>
                 <dt>Instance name</dt><dd><?= $escape($values['name']) ?></dd>
                 <dt>Handle</dt><dd><?= $escape($values['handle']) ?>@<?= $escape((string) (parse_url($values['url'], PHP_URL_HOST) ?: 'localhost')) ?></dd>
                 <dt>Email delivery</dt><dd><?= ($values['mail_transport'] ?? 'log') === 'smtp' ? 'SMTP' : 'Log (no emails sent)' ?></dd>
+                <dt>Bluesky / AT Protocol</dt><dd><?= ($values['atproto_pds'] ?? '') !== ''
+                    ? 'Native PDS — member handles under ' . $escape($values['atproto_pds_handle_domain'] !== '' ? $values['atproto_pds_handle_domain'] : (string) (parse_url($values['url'], PHP_URL_HOST) ?: 'localhost'))
+                    : 'Not configured — members link a Bluesky account later in Settings' ?></dd>
             </dl>
             <p class="muted">
                 The public URL becomes part of every actor ID and federation

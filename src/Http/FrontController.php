@@ -2349,6 +2349,9 @@ final class FrontController
             'smtp_encryption' => 'starttls',
             'smtp_user' => '',
             'mail_from' => '',
+            'atproto_pds' => '',
+            'atproto_pds_handle_domain' => '',
+            'atproto_plc_url' => '',
         ];
 
         foreach ($defaults as $key => $default) {
