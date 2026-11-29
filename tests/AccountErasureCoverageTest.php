@@ -71,6 +71,7 @@ final class AccountErasureCoverageTest extends TestCase
         'instance_page' => 'instance-owned public pages, not account data',
         'login_attempt' => 'bucketed throttle counters without an account reference',
         'mastodon_oauth_app' => 'registered OAuth clients are instance configuration',
+        'moderation_domain_allow' => 'instance federation policy; created_by is an audit reference',
         'moderation_report' => 'moderation accountability record',
         'push_vapid' => 'instance push identity key, not account data',
         'rate_limit' => 'ephemeral per-bucket counters',
