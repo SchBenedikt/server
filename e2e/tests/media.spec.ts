@@ -111,5 +111,17 @@ test.describe('media and transient states (#199)', () => {
 
 		await page.getByRole('tab', { name: 'Local' }).click();
 		await expect(feed.getByText(marker)).toBeVisible({ timeout: 15_000 });
+
+		// The grid flattens the same filtered page into thumbnail cells that
+		// open the post.
+		await page.getByRole('tab', { name: 'Grid view' }).click();
+		const cell = page.locator('.a-mediagrid__cell').first();
+		await expect(cell).toBeVisible({ timeout: 15_000 });
+		const gridResults = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+		expect(
+			gridResults.violations.map((v) => `grid: ${v.id} (${v.impact}) ${v.help} — ${v.nodes.length} node(s)`),
+		).toEqual([]);
+		await cell.click();
+		await expect(page.locator('.a-post', { hasText: marker }).first()).toBeVisible({ timeout: 15_000 });
 	});
 });
