@@ -44,6 +44,26 @@ final class AtprotoHandleVerifierTest extends TestCase
         self::assertFalse($result['checks'][1]['ok']);
     }
 
+    public function testDidWebDidVerifiesThroughTheSameProofs(): void
+    {
+        // did:web identities prove handle ownership with the exact same DNS
+        // TXT / well-known documents as did:plc; the verifier compares the
+        // DID as an opaque string, so no method-specific branch exists.
+        $did = 'did:web:alice.example.test';
+        $verifier = new HandleVerifier(
+            new FailingVerifierHttpClient(),
+            null,
+            static fn (string $host, int $type): array => $host === '_atproto.' . self::HANDLE && $type === DNS_TXT
+                ? [['txt' => $did]]
+                : [],
+        );
+
+        $result = $verifier->verify(self::HANDLE, $did);
+
+        self::assertTrue($result['verified']);
+        self::assertTrue($result['checks'][0]['ok']);
+    }
+
     public function testWellKnownMatchVerifiesWhenDnsHasNoRecord(): void
     {
         $http = new ScriptedVerifierHttpClient([
