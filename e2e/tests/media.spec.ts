@@ -96,6 +96,7 @@ test.describe('media and transient states (#199)', () => {
 			data: {
 				content: marker,
 				visibility: 'public',
+				content_warning: 'Fixture warning',
 				attachment_ids: [attachment!.id],
 			},
 		});
@@ -110,18 +111,28 @@ test.describe('media and transient states (#199)', () => {
 		await expect(feed.getByText(marker)).toHaveCount(0);
 
 		await page.getByRole('tab', { name: 'Local' }).click();
-		await expect(feed.getByText(marker)).toBeVisible({ timeout: 15_000 });
+		// The post sits behind its content warning, so the card's body text
+		// stays collapsed; assert the warning surface instead of raw text.
+		await expect(
+			feed.locator('.a-post', { hasText: marker }).locator('.a-post__cw'),
+		).toBeVisible({ timeout: 15_000 });
 
 		// The grid flattens the same filtered page into thumbnail cells that
-		// open the post.
+		// open the post; a post behind a content warning carries a visible
+		// chip and an accessible label so the warning is not silently dropped.
 		await page.getByRole('tab', { name: 'Grid view' }).click();
 		const cell = page.locator('.a-mediagrid__cell').first();
 		await expect(cell).toBeVisible({ timeout: 15_000 });
+		const cwCell = page.getByRole('button', { name: /Content warning/ });
+		await expect(cwCell).toBeVisible({ timeout: 15_000 });
+		await expect(cwCell.locator('.a-mediagrid__cw')).toBeVisible();
 		const gridResults = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
 		expect(
 			gridResults.violations.map((v) => `grid: ${v.id} (${v.impact}) ${v.help} — ${v.nodes.length} node(s)`),
 		).toEqual([]);
 		await cell.click();
-		await expect(page.locator('.a-post', { hasText: marker }).first()).toBeVisible({ timeout: 15_000 });
+		await expect(
+			page.locator('.a-post', { hasText: marker }).first().locator('.a-post__cw'),
+		).toBeVisible({ timeout: 15_000 });
 	});
 });
