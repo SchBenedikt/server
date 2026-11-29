@@ -177,6 +177,11 @@ final class HostExtensionTest extends TestCase
             ['object_id' => $objectId, 'actor' => $actor],
         );
 
+        // Engagement counts are hidden unless the reader opts out; this test
+        // exercises the counts themselves, so alice shows them first.
+        $shown = $server->json('PUT', '/api/v1/preferences', ['hide_counts' => false], $alice['cookies'], $alice['csrf']);
+        self::assertSame(200, $shown->status, $shown->body);
+
         $path = '/api/v1/posts/' . rawurlencode($objectId) . '/like';
         $liked = $server->json('POST', $path, [], $alice['cookies'], $alice['csrf']);
         self::assertSame(200, $liked->status, $liked->body);

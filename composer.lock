@@ -12,12 +12,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/SchBenedikt/core",
-                "reference": "ec4d43b6fb2c64ca757e529fbe769fefef2fe21f"
+                "reference": "b72ca45c6db6a103a571a77e0e4b492bf39803dd"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/SchBenedikt/core/zipball/ec4d43b6fb2c64ca757e529fbe769fefef2fe21f",
-                "reference": "ec4d43b6fb2c64ca757e529fbe769fefef2fe21f",
+                "url": "https://api.github.com/repos/SchBenedikt/core/zipball/b72ca45c6db6a103a571a77e0e4b492bf39803dd",
+                "reference": "b72ca45c6db6a103a571a77e0e4b492bf39803dd",
                 "shasum": ""
             },
             "require": {
@@ -93,11 +93,21 @@
                 "openapi:export": [
                     "@php bin/export-openapi"
                 ],
+                "benchmark:feed": [
+                    "@php bin/benchmark-feed"
+                ],
+                "parity:inventory": [
+                    "@php bin/parity-inventory"
+                ],
+                "parity:check": [
+                    "@php bin/parity-inventory --check"
+                ],
                 "check": [
                     "@lint",
                     "@check:boundary",
                     "@check:attribution",
                     "@check:links",
+                    "@parity:check",
                     "@test"
                 ]
             },
@@ -111,7 +121,7 @@
                 "at-protocol",
                 "fediverse"
             ],
-            "time": "2026-11-29T11:19:50+00:00"
+            "time": "2026-11-29T18:31:14+00:00"
         },
         {
             "name": "aws/aws-crt-php",
