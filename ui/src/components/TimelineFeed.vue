@@ -15,6 +15,7 @@ import { useTimeline, type FeedKind } from '../lib/timelines';
 const props = withDefaults(defineProps<{
 	kind: FeedKind;
 	tag?: string;
+	media?: 'image' | 'video';
 	emptyIcon?: string;
 	emptyTitle?: string;
 	emptyText?: string;
@@ -27,7 +28,7 @@ const props = withDefaults(defineProps<{
 	emptyText: 'As soon as someone posts, it appears here.',
 });
 
-const timeline = useTimeline(() => ({ kind: props.kind, tag: props.tag }));
+const timeline = useTimeline(() => ({ kind: props.kind, tag: props.tag, media: props.media }));
 
 const section = ref<HTMLElement | null>(null);
 const sentinel = ref<HTMLElement | null>(null);

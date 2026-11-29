@@ -162,6 +162,61 @@ final class FederatedTimelineTest extends TestCase
         self::assertSame([], $body['posts']);
     }
 
+    public function testFederatedTimelineFiltersByMediaKind(): void
+    {
+        $this->seed('https://peer.example/activities/text', 'https://peer.example/notes/t', 'Text only', '2026-11-20T10:00:00Z');
+        $this->seed('https://peer.example/activities/photo', 'https://peer.example/notes/p', 'Photo post', '2026-11-21T10:00:00Z');
+        $this->seed('https://peer.example/activities/clip', 'https://peer.example/notes/v', 'Video post', '2026-11-22T10:00:00Z');
+        $this->attach('att-img', 'https://peer.example/activities/photo', 'image', 'image/png');
+        $this->attach('att-vid', 'https://peer.example/activities/clip', 'video', 'video/mp4');
+
+        $images = $this->server->send('GET', '/api/v1/host/federated', [
+            'query' => ['media' => 'image'],
+        ]);
+        self::assertSame(200, $images->status, $images->body);
+        /** @var array{posts: list<array<string, mixed>>} $imageBody */
+        $imageBody = json_decode($images->body, true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(['https://peer.example/activities/photo'], array_column($imageBody['posts'], 'id'));
+
+        $videos = $this->server->send('GET', '/api/v1/host/federated', [
+            'query' => ['media' => 'video'],
+        ]);
+        /** @var array{posts: list<array<string, mixed>>} $videoBody */
+        $videoBody = json_decode($videos->body, true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(['https://peer.example/activities/clip'], array_column($videoBody['posts'], 'id'));
+
+        // Media and tag filters compose, and an unknown kind is refused
+        // instead of silently returning the unfiltered page.
+        $bogus = $this->server->send('GET', '/api/v1/host/federated', [
+            'query' => ['media' => 'audio'],
+        ]);
+        self::assertSame(422, $bogus->status);
+    }
+
+    private function attach(string $attachmentId, string $activityId, string $mediaKind, string $mime): void
+    {
+        $db = $this->server->runtime->database;
+        $db->execute(
+            'INSERT INTO social_attachment'
+            . ' (id, owner_id, storage_key, thumbnail_key, mime_type, width, height, byte_size,'
+            . ' alt_text, created_at, media_kind, duration_seconds, animated, focus_x, focus_y, source_url)'
+            . " VALUES (:id, 'https://peer.example/users/bob', :key, :thumb, :mime, 640, 480, 1024,"
+            . " NULL, '2026-11-21T10:00:00Z', :kind, 0, 0, NULL, NULL, NULL)",
+            [
+                'id' => $attachmentId,
+                'key' => 'remote/' . $attachmentId,
+                'thumb' => 'remote/' . $attachmentId . '-thumb',
+                'mime' => $mime,
+                'kind' => $mediaKind,
+            ],
+        );
+        $db->execute(
+            'INSERT INTO social_remote_post_attachment (activity_id, attachment_id, position)'
+            . ' VALUES (:activity_id, :attachment_id, 0)',
+            ['activity_id' => $activityId, 'attachment_id' => $attachmentId],
+        );
+    }
+
     private function seed(
         string $activityId,
         string $objectId,
