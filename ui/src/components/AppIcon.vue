@@ -72,6 +72,8 @@ const paths: Record<string, string> = {
 	music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
 	handHeart: '<path d="M12 20.5S4 15.8 4 9.7A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 8 2.7c0 6.1-8 10.8-8 10.8z"/><path d="M9.5 11h5M12 8.5v5"/>',
 	code: '<path d="m8 6-6 6 6 6"/><path d="m16 6 6 6-6 6"/>',
+	volume: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>',
+	mute: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="m16 9 6 6M22 9l-6 6"/>',
 };
 
 const markup = computed(() => paths[props.name] ?? paths.info);
