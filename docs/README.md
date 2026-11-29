@@ -19,6 +19,7 @@ delivery and cleanup; the social behaviour lives in the Composer package
 | Register Mastodon-compatible clients | [Mastodon OAuth](mastodon-oauth.md) |
 | Connect Mastodon streaming clients | [Mastodon streaming](mastodon-streaming.md) |
 | Understand the architecture, core checkout and test gates | [Development](development.md) |
+| See what the end-to-end release gate covers and its gaps | [Release gate](release-gate.md) |
 | Understand where the frontend lives and how it is built | [Frontend hosting decision](frontend.md) |
 | Compare standalone UI against the shared `@alohasocial/ui` package | [UI parity matrix](ui-parity.md) |
 | Run cross-host fixture seeds, digests and benchmarks | [Parity fixtures](parity-fixtures.md) |
