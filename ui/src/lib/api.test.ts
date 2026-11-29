@@ -132,6 +132,39 @@ describe('request retry', () => {
 	});
 });
 
+describe('homeTimelinePage boost preference', () => {
+	function captureBridge(): { bridge: HostBridge; queries: Record<string, string>[] } {
+		const queries: Record<string, string>[] = [];
+		const bridge = {
+			apiBase: '/api/v1',
+			currentUser: async () => null,
+			request: async (req: { query?: Record<string, string> }): Promise<UiResponse> => {
+				queries.push(req.query ?? {});
+				return { status: 200, headers: {}, body: JSON.stringify({ posts: [], has_more: false }) };
+			},
+			loginUrl: (returnTo: string) => `/login?next=${encodeURIComponent(returnTo)}`,
+			logout: async () => {},
+			navigate: () => {},
+			capabilities: () => ({ media: false, atproto: false }),
+		} as unknown as HostBridge;
+
+		return { bridge, queries };
+	}
+
+	it('sends hide_boosts only when the account disabled boosts', async () => {
+		const { bridge, queries } = captureBridge();
+		const api = createApi(bridge, async () => {
+			throw new Error('unused');
+		});
+
+		await api.homeTimelinePage(20, null, null, false);
+		expect(queries[0]).not.toHaveProperty('hide_boosts');
+
+		await api.homeTimelinePage(20, null, null, true);
+		expect(queries[1]?.hide_boosts).toBe('true');
+	});
+});
+
 describe('scheduled posts', () => {
 	function scheduledBridge(captured: { body?: unknown }) {
 		const bridge = {
