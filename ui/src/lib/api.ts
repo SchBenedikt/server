@@ -297,7 +297,7 @@ export interface Api {
 	instance(): Promise<InstanceInfo>;
 	publicTimeline(limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelineItem[]>;
 	publicTimelinePage(limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelinePageData>;
-	federatedTimelinePage(limit?: number, before?: string | null, beforeId?: string | null, tag?: string): Promise<TimelinePageData>;
+	federatedTimelinePage(limit?: number, before?: string | null, beforeId?: string | null, tag?: string, media?: string): Promise<TimelinePageData>;
 	homeTimeline(limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelineItem[]>;
 	homeTimelinePage(limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelinePageData>;
 	directTimelinePage(limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelinePageData>;
@@ -1493,13 +1493,21 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 
 		// Public posts this instance has received from other servers. The
 		// server-side store is the source, so the page needs no peer request.
-		federatedTimelinePage(limit = 20, before = null, beforeId = null, tag = ''): Promise<TimelinePageData> {
+		federatedTimelinePage(limit = 20, before = null, beforeId = null, tag = '', media = ''): Promise<TimelinePageData> {
+			const extra: Record<string, string> = {};
+			if (tag !== '') {
+				extra.tag = tag;
+			}
+			if (media !== '') {
+				extra.media = media;
+			}
+
 			return pagedTimeline(
 				'/api/v1/host/federated',
 				limit,
 				before,
 				beforeId,
-				tag !== '' ? { tag } : undefined,
+				Object.keys(extra).length > 0 ? extra : undefined,
 			);
 		},
 

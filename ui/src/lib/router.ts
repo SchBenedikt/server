@@ -10,6 +10,7 @@ import { t } from './i18n';
 export type Route =
 	| { name: 'home' }
 	| { name: 'explore' }
+	| { name: 'media'; media?: 'photos' | 'videos' }
 	| { name: 'notifications' }
 	| { name: 'about' }
 	| { name: 'page'; slug: string }
@@ -57,6 +58,15 @@ export function parseHash(hash: string): Route {
 
 	if (parts[0] === 'explore' && parts.length === 1) {
 		return { name: 'explore' };
+	}
+
+	if (parts[0] === 'media' && parts.length <= 2) {
+		if (parts[1] === undefined || parts[1] === 'photos') {
+			return { name: 'media' };
+		}
+		if (parts[1] === 'videos') {
+			return { name: 'media', media: 'videos' };
+		}
 	}
 
 	if (parts[0] === 'notifications' && parts.length === 1) {

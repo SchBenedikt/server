@@ -18,6 +18,7 @@ export interface SidebarItem {
 export const SIDEBAR_CATALOG: SidebarItem[] = [
 	{ id: 'home', label: 'Home', labelKey: 'nav.home', icon: 'home', href: '#/', group: 'main' },
 	{ id: 'explore', label: 'Explore', labelKey: 'nav.explore', icon: 'compass', href: '#/explore', group: 'main' },
+	{ id: 'media', label: 'Media', labelKey: 'nav.media', icon: 'image', href: '#/media', group: 'main' },
 	{ id: 'notifications', label: 'Notifications', labelKey: 'nav.notifications', icon: 'bell', href: '#/notifications', group: 'main' },
 	{ id: 'messages', label: 'Messages', labelKey: 'nav.messages', icon: 'message', href: '#/messages', group: 'main', requiresAuth: true },
 	{ id: 'profile', label: 'Profile', labelKey: 'nav.profile', icon: 'user', href: '#/profile', group: 'main', requiresAuth: true },
