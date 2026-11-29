@@ -183,6 +183,22 @@ $appShell = $appShell ?? false;
         h1 { margin: 0 0 0.4rem; color: var(--strong); font-size: 2rem; line-height: 1.1; }
         h2 { margin: 1.6rem 0 0.55rem; color: var(--strong); font-size: 1.25rem; }
 
+        .setup-step {
+            display: inline-grid;
+            place-items: center;
+            width: 1.5rem;
+            height: 1.5rem;
+            margin-right: 0.45rem;
+            border-radius: 999px;
+            background: var(--accent);
+            color: var(--accent-ink);
+            font-size: 0.85rem;
+            font-weight: 700;
+            vertical-align: -0.2rem;
+        }
+
+        .setup-review dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+
         p { margin: 0.4rem 0; }
 
         .muted { color: var(--muted); }
