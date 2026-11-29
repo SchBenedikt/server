@@ -138,6 +138,42 @@ final class EmailVerificationTest extends TestCase
         self::assertNull($verified->disabledReason);
     }
 
+    public function testExpiredVerificationLinkIsRejectedAndResendStillWorks(): void
+    {
+        $server = $this->server();
+        $server->runtime->registration->register('newbie', 'newbie@example.test', 'correct-horse');
+
+        $server->runtime->mailOutbox->dispatch(10);
+        $mails = glob($server->config->mailLogDirectory . '/*.eml');
+        self::assertCount(1, $mails);
+        self::assertSame(1, preg_match('/token=([A-Za-z0-9_-]+)/', (string) file_get_contents($mails[0]), $match));
+        $staleToken = $match[1];
+
+        // Age the outstanding token past its TTL without touching the row
+        // shape the service relies on.
+        $server->runtime->database->execute(
+            "UPDATE email_verification SET expires_at = '2000-01-01T00:00:00Z'",
+        );
+        self::assertFalse($server->runtime->emailVerification->verify($staleToken, false));
+        self::assertTrue($server->runtime->accounts->find('newbie')?->isDisabled());
+
+        // Resend replaces the dead token and the fresh link verifies.
+        $server->runtime->emailVerification->resend('newbie@example.test');
+        $server->runtime->mailOutbox->dispatch(10);
+        $mails = glob($server->config->mailLogDirectory . '/*.eml');
+        self::assertCount(2, $mails);
+        $tokens = [];
+        foreach ($mails as $mail) {
+            self::assertSame(1, preg_match('/token=([A-Za-z0-9_-]+)/', (string) file_get_contents($mail), $match));
+            $tokens[] = $match[1];
+        }
+        $freshToken = array_values(array_diff($tokens, [$staleToken]))[0] ?? null;
+        self::assertNotNull($freshToken, 'resend issued a fresh verification link');
+
+        self::assertTrue($server->runtime->emailVerification->verify($freshToken, true));
+        self::assertFalse($server->runtime->accounts->find('newbie')?->isDisabled() ?? true);
+    }
+
     public function testResendIsGenericAndIssuesFreshLink(): void
     {
         $server = $this->server();
