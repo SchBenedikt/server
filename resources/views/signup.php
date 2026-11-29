@@ -10,6 +10,7 @@ declare(strict_types=1);
  * @var string $csrf
  * @var array<string, string> $errors
  * @var array<string, string> $values
+ * @var bool $open
  * @var bool $approval
  * @var bool $verify
  */
@@ -19,6 +20,9 @@ $error = $errors['_form'] ?? null;
 ?>
 <section class="card">
     <h1>Create account</h1>
+    <?php if ($open === false): ?>
+        <p class="muted">Registration is closed on this instance. An invitation code is required to create an account.</p>
+    <?php else: ?>
     <p class="muted">
         <?= $approval
             ? 'New accounts are reviewed by an administrator before they can sign in.'
@@ -26,6 +30,7 @@ $error = $errors['_form'] ?? null;
                 ? 'We will email you a verification link to activate your account.'
                 : 'Your account is active immediately.') ?>
     </p>
+    <?php endif; ?>
 
     <?php if ($error !== null): ?>
         <p class="error"><?= $escape($error) ?></p>

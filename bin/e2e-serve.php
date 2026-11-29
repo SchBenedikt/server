@@ -16,7 +16,10 @@ declare(strict_types=1);
  *
  * Usage: php bin/e2e-serve.php [port]
  * Env:   ALOHASOCIAL_E2E_PORT (default 4173), ALOHASOCIAL_E2E_KEEP=1 keeps the
- *        instance directory for inspection.
+ *        instance directory for inspection, ALOHASOCIAL_E2E_DB_DSN swaps the
+ *        throwaway SQLite database for another PDO DSN (CI uses it to run the
+ *        same journeys against PostgreSQL; pair it with ALOHASOCIAL_DB_USER
+ *        and ALOHASOCIAL_DB_PASSWORD, which pass through to the instance).
  */
 
 $root = dirname(__DIR__);
@@ -27,6 +30,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $port = (int) ($argv[1] ?? getenv('ALOHASOCIAL_E2E_PORT') ?: 4173);
+$dbDsn = getenv('ALOHASOCIAL_E2E_DB_DSN');
 $work = sys_get_temp_dir() . '/aloha-e2e-' . getmypid();
 $dir = $work . '/instance';
 if (!mkdir($dir, 0o770, true) && !is_dir($dir)) {
@@ -37,7 +41,9 @@ if (!mkdir($dir, 0o770, true) && !is_dir($dir)) {
 $env = [
     'ALOHASOCIAL_INSTANCE_URL' => 'http://127.0.0.1:' . $port,
     'ALOHASOCIAL_INSTANCE_NAME' => 'E2E smoke',
-    'ALOHASOCIAL_DB_DSN' => 'sqlite:' . $dir . '/server.sqlite',
+    'ALOHASOCIAL_DB_DSN' => is_string($dbDsn) && $dbDsn !== ''
+        ? $dbDsn
+        : 'sqlite:' . $dir . '/server.sqlite',
     'ALOHASOCIAL_VAR_DIRECTORY' => $dir,
     'ALOHASOCIAL_BLOB_DIRECTORY' => $dir . '/blobs',
     'ALOHASOCIAL_SECRET_KEY_FILE' => $dir . '/secret.key',
@@ -49,6 +55,10 @@ $env = [
     'ALOHASOCIAL_DEBUG' => 'true',
     'ALOHASOCIAL_REGISTRATIONS' => 'true',
     'ALOHASOCIAL_REGISTRATION_EMAIL_VERIFY' => 'true',
+    // Admin settings writes land in this file instead of the checkout's
+    // .env, so tests can toggle registrations and the change is picked up
+    // by the next request (and the worker's config reload) like production.
+    'ALOHASOCIAL_ENV_FILE' => $dir . '/instance.env',
     'PHP_CLI_SERVER_WORKERS' => '4',
 ];
 

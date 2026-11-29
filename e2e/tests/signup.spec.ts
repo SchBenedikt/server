@@ -139,35 +139,66 @@ test.describe('registration lifecycle (#194)', () => {
 		await signIn(page, handle, password);
 	});
 
-	test('an invitation code pre-approves: verification alone unlocks sign-in', async ({ page }) => {
+	test('closed registration still honours invitations: verification alone unlocks sign-in', async ({ page }) => {
 		const csrf = await adminCsrf(page);
+		const adminHeaders = { 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' };
 
-		const created = await page.request.post('/api/v1/host/admin/invitations', {
-			headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
-			data: { max_uses: 1 },
-		});
-		expect(created.ok(), 'admin creates an invitation').toBeTruthy();
-		const { code } = await created.json() as { code: string };
-		expect(code).toMatch(/^inv_/);
+		try {
+			const created = await page.request.post('/api/v1/host/admin/invitations', {
+				headers: adminHeaders,
+				data: { max_uses: 1 },
+			});
+			expect(created.ok(), 'admin creates an invitation').toBeTruthy();
+			const { code } = await created.json() as { code: string };
+			expect(code).toMatch(/^inv_/);
 
-		// /signup redirects signed-in visitors home, so drop the admin
-		// session before registering the invited account.
-		await page.context().clearCookies();
+			// Close public registration through the same settings write the
+			// admin console performs; the env file reload applies immediately.
+			const closed = await page.request.post('/api/v1/host/admin/settings', {
+				headers: adminHeaders,
+				data: { registrations: false },
+			});
+			expect(closed.ok(), 'admin disables registrations').toBeTruthy();
 
-		const handle = `dave${Date.now().toString(36)}`;
-		const email = `${handle}@example.test`;
-		const password = 'dave-e2e-password';
+			await page.context().clearCookies();
+			await page.goto('/signup');
+			// The form stays reachable while registration is closed — the
+			// invitation field is the administrator's way back in.
+			await expect(page.locator('body')).toContainText('Registration is closed');
+			await expect(page.locator('#invite')).toBeVisible();
+			await expect(page.locator('#handle')).toBeVisible();
 
-		await signUp(page, { handle, email, password, invite: code });
-		await page.waitForURL(/\/login\?verify=1/, { timeout: 15_000 });
+			const handle = `dave${Date.now().toString(36)}`;
+			const email = `${handle}@example.test`;
+			const password = 'dave-e2e-password';
 
-		const [link] = await verificationLinks(email);
-		await page.goto(link);
-		await expect(page.locator('body')).toContainText('Email verified');
+			// An invitation bypasses the closed registration and still counts
+			// as the administrator's pre-approval.
+			await signUp(page, { handle, email, password, invite: code });
+			await page.waitForURL(/\/login\?verify=1/, { timeout: 15_000 });
 
-		// The invite was the pre-approval: no admin step stands between the
-		// verified mailbox and a working session.
-		await page.context().clearCookies();
-		await signIn(page, handle, password);
+			const [link] = await verificationLinks(email);
+			await page.goto(link);
+			await expect(page.locator('body')).toContainText('Email verified');
+
+			// No admin step stands between the verified mailbox and a
+			// working session.
+			await page.context().clearCookies();
+			await signIn(page, handle, password);
+		} finally {
+			// Leave the shared instance open for the remaining journeys.
+			await page.context().clearCookies();
+			await signIn(page, 'admin');
+			const reopen = await page.request.post('/api/v1/host/admin/settings', {
+				headers: {
+					'X-CSRF-Token': await page.evaluate(() =>
+						document.getElementById('aloha-social')?.getAttribute('data-csrf') ?? '',
+					),
+					'Content-Type': 'application/json',
+				},
+				data: { registrations: true },
+			});
+			expect(reopen.ok(), 'registrations re-enabled for other tests').toBeTruthy();
+		}
 	});
 });
