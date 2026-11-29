@@ -46,8 +46,20 @@ final class UpdateCommandTest extends TestCase
         self::assertStringContainsString('Backup:', $output);
         self::assertStringContainsString('Accounts preserved: 2', $output);
         self::assertStringContainsString('Build: server ', $output);
-        self::assertStringContainsString('Upgrade report: 1 migration(s) applied', $output);
+        self::assertStringContainsString('1 migration(s) applied', $output);
         self::assertStringNotContainsString('safety backup', $error);
+
+        self::assertSame(1, preg_match('/^Upgrade report: (?<path>\S+\.json)$/m', $output, $matches), $output);
+        $reportPath = $matches['path'];
+        self::assertStringStartsWith($this->directory . '/upgrades/', $reportPath);
+        self::assertFileExists($reportPath);
+        $report = json_decode((string) file_get_contents($reportPath), true);
+        self::assertSame('success', $report['outcome']);
+        self::assertSame(['202611160007'], $report['applied']);
+        self::assertSame(
+            json_decode((string) file_get_contents($this->directory . '/upgrades/last.json'), true),
+            $report,
+        );
 
         self::assertSame(2, $this->accountCount());
         $this->assertContentPreserved($this->pdo());
