@@ -208,6 +208,11 @@ reads (warmup plus best of three) so fixture runs produce reproducible
 numbers for #187. `--bench-out=FILE` writes those timings as a JSON artifact
 recording the pinned Core reference, PHP version, database driver and dataset
 parameters, so results from different runs or hosts can be compared.
+`--digest-out=FILE` writes a semantic digest of the resulting graph —
+fixture actors, every post with author/visibility/reply/warning/language and
+its like, boost and reply counts, and the follow edges — so the same seeded
+parameters on another host (e.g. the Nextcloud app) can be diffed document
+against document for the differential contract suite.
 
 The PostgreSQL path is exercised separately: migrations twice, account
 creation, login, post write/read, media upload/serve and WebFinger against a
