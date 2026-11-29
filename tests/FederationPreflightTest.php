@@ -51,8 +51,10 @@ final class FederationPreflightTest extends TestCase
         self::assertSame('ok', $this->checks($body, 'worker')['status']);
         self::assertSame('warn', $this->checks($body, 'mail')['status']);
         self::assertSame('skip', $this->checks($body, 'origin')['status']);
+        self::assertSame('skip', $this->checks($body, 'dns')['status']);
         self::assertSame('skip', $this->checks($body, 'nodeinfo')['status']);
         self::assertSame('skip', $this->checks($body, 'webfinger')['status']);
+        self::assertSame('skip', $this->checks($body, 'pds')['status']);
         self::assertSame([], $http->requests, 'external=0 must not touch the network');
     }
 
@@ -128,6 +130,55 @@ final class FederationPreflightTest extends TestCase
 
         self::assertSame('fail', $this->checks($body, 'nodeinfo')['status']);
         self::assertSame('fail', $this->checks($body, 'webfinger')['status']);
+        self::assertSame('skip', $this->checks($body, 'dns')['status'], 'loopback origins skip the DNS check');
+        self::assertSame('skip', $this->checks($body, 'pds')['status'], 'the native PDS is disabled in tests');
         self::assertGreaterThanOrEqual(2, $body['summary']['fail']);
+    }
+
+    public function testPdsCheckVerifiesTheDescribeServerEndpoint(): void
+    {
+        $http = new FakeBoundedHttpClient();
+        $pds = 'https://pds.example.test';
+        $server = new TestServer([
+            'atproto_pds' => true,
+            'atproto_pds_url' => $pds,
+            'atproto_pds_handle_domain' => 'example.test',
+        ], $http);
+        $server->createAccount('admin', 'admin@example.test', TestServer::PASSWORD, true);
+        $session = $server->signIn('admin');
+
+        $http->json($pds . '/xrpc/com.atproto.server.describeServer', ['did' => 'did:plc:example']);
+
+        $response = $server->send('GET', '/api/v1/host/admin/preflight', [
+            'cookies' => $session['cookies'],
+        ]);
+
+        self::assertSame(200, $response->status);
+        $body = json_decode($response->body, true, 512, JSON_THROW_ON_ERROR);
+        $pdsCheck = $this->checks($body, 'pds');
+        self::assertSame('ok', $pdsCheck['status']);
+        self::assertSame('did:plc:example', $pdsCheck['detail']);
+        self::assertContains($pds . '/xrpc/com.atproto.server.describeServer', $http->requests);
+    }
+
+    public function testPdsCheckFailsWhenTheConfiguredPdsIsUnreachable(): void
+    {
+        $server = new TestServer([
+            'atproto_pds' => true,
+            'atproto_pds_url' => 'https://pds.example.test',
+            'atproto_pds_handle_domain' => 'example.test',
+        ], new FakeBoundedHttpClient());
+        $server->createAccount('admin', 'admin@example.test', TestServer::PASSWORD, true);
+        $session = $server->signIn('admin');
+
+        $response = $server->send('GET', '/api/v1/host/admin/preflight', [
+            'cookies' => $session['cookies'],
+        ]);
+
+        self::assertSame(200, $response->status);
+        $body = json_decode($response->body, true, 512, JSON_THROW_ON_ERROR);
+        // The fake client answers 404 for every URL: the PDS endpoint exists
+        // in name only, which must surface as a failure, not a silent skip.
+        self::assertSame('fail', $this->checks($body, 'pds')['status']);
     }
 }
