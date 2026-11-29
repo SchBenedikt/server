@@ -322,10 +322,13 @@ in the sidebar and in the profile menu. `/admin` redirects to
 `/app#/admin`; the page requires a staff session. Admins reach every
 `/api/v1/host/admin/*` route; moderators are limited to the moderation
 console — reports (list, assign, resolve, reopen), moderation actions and
-reversals, and the read-only domain-block list. Settings, accounts, pages,
+reversals, bulk moderation preview/apply, and the read-only domain-block and
+domain-allow lists. Settings, accounts, pages,
 invitations, audit, federation and bulk blocklist imports answer `403` for
 moderators, and a normal account gets `403` everywhere while a signed-out
-visitor gets `401`. The interface is host-owned because the core
+visitor gets `401`. Every admin mutation (POST/PUT/PATCH/DELETE) is additionally
+rate-limited per administrator — 240 requests per hour — answering `429` with
+`Retry-After` once exceeded. The interface is host-owned because the core
 deliberately has no administration API.
 
 | Section | What it does |
@@ -333,7 +336,7 @@ deliberately has no administration API.
 | Overview | Account, post, federation, queue, report and storage counters; health checks; worker heartbeat; recent accounts, posts and audit entries. While setup steps remain, a *Getting started* card lists them — worker, migrations, mail, admin two-factor, HTTPS, a published instance page and the federation preflight — each derived live and linked to the section that completes it. |
 | Accounts | Create accounts, change display names and roles, reset passwords, revoke sessions, disable and re-enable accounts. |
 | Meldungen | Open, resolved and dismissed reports with target preview, reporter, category, assignee and internal note; assign a report to an administrator, reopen a closed case, delete the reported post or disable the reported local account. |
-| Moderation | Apply `silence_actor`, `suspend_actor` or `block_domain` actions with a private note and optional publishable comment; reverse any active action; inspect the full action history; list blocked domains; and import a blocklist (one domain per line, `# comment` suffix) through the mandatory dry-run verdict flow. |
+| Moderation | Apply `silence_actor`, `suspend_actor` or `block_domain` actions with a private note and optional publishable comment; reverse any active action; inspect the full action history; list blocked domains; and import a blocklist (one domain per line, `# comment` suffix) through the mandatory dry-run verdict flow. A bulk-action card previews up to 100 actor or domain targets per call — verdicts (`new`, `duplicate`, `invalid`) before anything is written — and only applies on an explicit second request. An allow-list card manages the domain allow list: once at least one domain is listed, the instance accepts federation traffic only from listed domains plus itself; administrators add and remove entries, moderators see the list read-only. |
 | Federation | Peer domains, cached remote posts and actors, follower/following totals, active blocks and the most recent remote posts. |
 | Warteschlange | Pending, running and dead jobs with payload inspection, single retry/delete, retry-all, purge of old dead jobs and an immediate worker run. |
 | Instance | Effective identity, versions, feature flags, limits, paths, configuration checks and operator warnings. |
@@ -346,7 +349,12 @@ its header. A report stores the reporter, target, category (`spam`, `abuse`,
 snapshot. Remote posts and profiles may be reported by canonical URL, `at://`
 or `did:` even before they are cached; the moderation view marks them as
 `remote` and links to the origin. Duplicate open reports from the same reporter
-for the same target answer `409`. An open report can be assigned to an
+for the same target answer `409`. Reporters see their own reports through
+`GET /api/v1/host/reports/mine` — safe fields only, never the internal
+resolution note or resolver — and may appeal a resolved or dismissed report via
+`POST /api/v1/host/reports/{id}/appeal`, which reopens the case, clears the
+resolution fields and counts the appeal; appeals are rate-limited and audited.
+An open report can be assigned to an
 active administrator (or taken over and unassigned); resolved and dismissed
 reports can be reopened, which clears the resolution fields while the audit
 log keeps the history. Resolving or dismissing a report, assigning it,
@@ -373,6 +381,17 @@ skipped silently. Setting
 `ALOHASOCIAL_PUBLISH_DOMAIN_BLOCKS=true` (or the matching admin toggle)
 exposes the list at `GET /api/v1/instance/domain_blocks` for Mastodon
 clients; the endpoint answers `404` while publishing is off.
+
+The domain **allow list** (migration `202611290009`, table
+`moderation_domain_allow`) inverts the block model: while the list is empty
+everything federates as before, but once at least one domain is listed the
+instance only accepts content and deliveries from those domains plus itself.
+Entries are normalized bare lowercase hosts managed through
+`GET`/`POST`/`DELETE /api/v1/host/admin/domain-allows` — reads are open to
+moderators, writes stay administrator-only and audited. The list feeds a
+host-side `ModerationActionRepository` decorator, so every core policy
+consumer (ingest, delivery, timelines, search, notification and the federation
+target guard) sees non-listed domains as blocked without a core change.
 
 Registration invitations live in `account_invitation` (migration
 `202611280035`). An administrator creates a code under Administration →
