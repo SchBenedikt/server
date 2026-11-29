@@ -98,7 +98,7 @@ final class DisposablePdsTest extends TestCase
             public function resolve(string $host): array
             {
                 return match ($host) {
-                    'public.api.bsky.app', 'plc.directory', 'pds.example.test', 'pds-alt.example.test' => ['93.184.216.34'],
+                    'public.api.bsky.app', 'plc.directory', 'pds.example.test', 'pds-alt.example.test', 'carol.example.test' => ['93.184.216.34'],
                     default => [],
                 };
             }
@@ -296,6 +296,63 @@ final class DisposablePdsTest extends TestCase
             self::fail('Expected a BlueskyException.');
         } catch (BlueskyException $exception) {
             self::assertSame('bluesky_identity_mismatch', $exception->errorCode);
+        }
+    }
+
+    public function testConnectResolvesDidWebIdentityDocument(): void
+    {
+        $this->server->createAccount('carol', 'carol@example.test');
+        $this->pdsConfig([
+            'handles' => ['carol.example.test' => 'did:web:carol.example.test'],
+            'didWebDoc' => [
+                '@context' => ['https://www.w3.org/ns/did/v1'],
+                'id' => 'did:web:carol.example.test',
+                'service' => [[
+                    'id' => '#atproto_pds',
+                    'type' => 'AtprotoPersonalDataServer',
+                    'serviceEndpoint' => 'https://pds.example.test',
+                ]],
+            ],
+            'users' => ['carol.example.test' => [
+                'password' => self::APP_PASSWORD,
+                'did' => 'did:web:carol.example.test',
+                'handle' => 'carol.example.test',
+            ]],
+        ]);
+
+        $status = $this->bluesky->connect('carol', 'carol.example.test', self::APP_PASSWORD);
+
+        self::assertTrue($status['connected']);
+        self::assertSame('did:web:carol.example.test', $status['did']);
+        self::assertSame('https://pds.example.test', $status['pds_url']);
+        // The PDS was discovered through the did:web well-known document,
+        // not through plc.directory.
+        self::assertContains('/.well-known/did.json', $this->requestPaths());
+
+        // Diagnostics re-resolve the same did:web document, so the PDS check
+        // stays green while the handle keeps resolving.
+        $diagnosis = $this->bluesky->diagnose('carol');
+        self::assertTrue($diagnosis['healthy']);
+        self::assertTrue($diagnosis['checks']['pds']['ok']);
+    }
+
+    public function testConnectRejectsDidWebIdentityWithoutDocument(): void
+    {
+        $this->server->createAccount('carol', 'carol@example.test');
+        $this->pdsConfig([
+            'handles' => ['carol.example.test' => 'did:web:carol.example.test'],
+            'users' => ['carol.example.test' => [
+                'password' => self::APP_PASSWORD,
+                'did' => 'did:web:carol.example.test',
+                'handle' => 'carol.example.test',
+            ]],
+        ]);
+
+        try {
+            $this->bluesky->connect('carol', 'carol.example.test', self::APP_PASSWORD);
+            self::fail('Expected a BlueskyException.');
+        } catch (BlueskyException $exception) {
+            self::assertSame('bluesky_identity_unavailable', $exception->errorCode);
         }
     }
 

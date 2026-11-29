@@ -22,11 +22,13 @@ use function curl_init;
 use function curl_setopt;
 use function curl_setopt_array;
 use function explode;
+use function is_array;
 use function is_string;
 use function parse_url;
 use function preg_match;
 use function rtrim;
 use function strlen;
+use function strtolower;
 use function trim;
 
 use const CURLINFO_RESPONSE_CODE;
@@ -57,12 +59,37 @@ use const PHP_INT_MAX;
  * real HTTP exchange — while translating the https origin onto
  * `http://127.0.0.1:<port>`. DNS answers validated by the federation target
  * guard are intentionally ignored; the stub is the peer.
+ *
+ * The constructor takes either one base URL (every https origin maps onto
+ * it, for stubs that answer for all AT Protocol hosts) or a map of
+ * `host => base URL` for tests that run several stubs — e.g. a PDS and a
+ * separate OAuth authorization server — on different loopback ports.
  */
 final class LoopbackPdsHttpClient implements BoundedHttpClient
 {
-    public function __construct(
-        private readonly string $baseUrl,
-    ) {
+    /** @var array<string, string> */
+    private readonly array $hosts;
+
+    private readonly ?string $defaultBase;
+
+    /**
+     * @param string|array<string, string> $baseUrl
+     */
+    public function __construct(string|array $baseUrl)
+    {
+        if (is_string($baseUrl)) {
+            $this->hosts = [];
+            $this->defaultBase = rtrim($baseUrl, '/');
+
+            return;
+        }
+
+        $hosts = [];
+        foreach ($baseUrl as $host => $base) {
+            $hosts[strtolower((string) $host)] = rtrim((string) $base, '/');
+        }
+        $this->hosts = $hosts;
+        $this->defaultBase = null;
     }
 
     public function request(
@@ -101,7 +128,12 @@ final class LoopbackPdsHttpClient implements BoundedHttpClient
         $parts = parse_url($url);
         $path = is_array($parts) ? (string) ($parts['path'] ?? '/') : '/';
         $query = is_array($parts) && isset($parts['query']) ? '?' . $parts['query'] : '';
-        $target = rtrim($this->baseUrl, '/') . $path . $query;
+        $host = is_array($parts) ? strtolower((string) ($parts['host'] ?? '')) : '';
+        $base = $this->hosts[$host] ?? $this->defaultBase;
+        if ($base === null) {
+            throw new HttpClientException('No loopback mapping for host ' . $host . '.');
+        }
+        $target = $base . $path . $query;
 
         $handle = curl_init();
         if ($handle === false) {
