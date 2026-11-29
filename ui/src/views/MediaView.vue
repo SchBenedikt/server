@@ -6,6 +6,7 @@
 import { computed, ref } from 'vue';
 import PageHeader from '../components/PageHeader.vue';
 import TimelineFeed from '../components/TimelineFeed.vue';
+import MediaGallery from '../components/MediaGallery.vue';
 import { route } from '../lib/router';
 import { t } from '../lib/i18n';
 
@@ -18,6 +19,17 @@ const videos = computed(() => route.value.name === 'media' && route.value.media 
 const media = computed(() => (videos.value ? 'video' as const : 'image' as const));
 const local = ref(false);
 const kind = computed(() => (local.value ? 'public' as const : 'federated' as const));
+const view = ref<'list' | 'grid'>(
+	typeof localStorage !== 'undefined' && localStorage.getItem('media.view') === 'grid' ? 'grid' : 'list',
+);
+function setView(next: 'list' | 'grid'): void {
+	view.value = next;
+	try {
+		localStorage.setItem('media.view', next);
+	} catch {
+		// Storage can be unavailable (private mode); the toggle still works.
+	}
+}
 </script>
 
 <template>
@@ -73,7 +85,37 @@ const kind = computed(() => (local.value ? 'public' as const : 'federated' as co
 			</button>
 		</div>
 
+		<div class="a-tabs" role="tablist" :aria-label="t('media.chooseView')">
+			<button
+				class="a-tabs__item"
+				:class="{ 'a-tabs__item--active': view === 'list' }"
+				type="button"
+				role="tab"
+				:aria-selected="view === 'list'"
+				@click="setView('list')"
+			>
+				{{ t('media.viewList') }}
+			</button>
+			<button
+				class="a-tabs__item"
+				:class="{ 'a-tabs__item--active': view === 'grid' }"
+				type="button"
+				role="tab"
+				:aria-selected="view === 'grid'"
+				@click="setView('grid')"
+			>
+				{{ t('media.viewGrid') }}
+			</button>
+		</div>
+
+		<MediaGallery
+			v-if="view === 'grid'"
+			:key="`${kind}:${media}`"
+			:kind="kind"
+			:media="media"
+		/>
 		<TimelineFeed
+			v-else
 			:kind="kind"
 			:media="media"
 			empty-icon="image"
