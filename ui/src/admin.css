@@ -767,8 +767,11 @@
 	padding: 7px 8px;
 }
 
+/* Disabled rows get a soft tint instead of opacity: whole-row opacity drops
+   every text node below the WCAG contrast minimum once an account is pending
+   or deactivated. The status badge already carries the state. */
 .a-admin-row--disabled {
-	opacity: 0.62;
+	background: color-mix(in srgb, var(--a-bg-soft) 65%, transparent);
 }
 
 .a-admin-num {
