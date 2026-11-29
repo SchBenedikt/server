@@ -704,6 +704,7 @@ export interface AccountPreferences {
 	default_quote_policy: string;
 	dm_policy: string;
 	show_boosts: boolean;
+	show_replies: boolean;
 	discoverable: boolean;
 	locked: boolean;
 	notify_follows: boolean;
