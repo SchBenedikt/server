@@ -36,6 +36,7 @@ export type Route =
 	| { name: 'drafts' }
 	| { name: 'archived' }
 	| { name: 'settings' }
+	| { name: 'reports' }
 	| { name: 'follow-requests' }
 	| { name: 'admin'; section: AdminSection }
 	| { name: 'notfound' };
@@ -139,6 +140,10 @@ export function parseHash(hash: string): Route {
 
 	if (parts[0] === 'settings' && parts.length === 1) {
 		return { name: 'settings' };
+	}
+
+	if (parts[0] === 'reports' && parts.length === 1) {
+		return { name: 'reports' };
 	}
 
 	if (parts[0] === 'follow-requests' && parts.length === 1) {
@@ -275,5 +280,6 @@ const ROUTE_TITLE_KEYS: Partial<Record<Route['name'], string>> = {
 	drafts: 'nav.drafts',
 	archived: 'nav.archive',
 	settings: 'nav.settings',
+	reports: 'nav.myReports',
 	'follow-requests': 'nav.followRequests',
 };

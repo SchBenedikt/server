@@ -439,7 +439,12 @@ final class ApplicationFactory
             ),
             announcements: new Announcements($database, $clock),
             featuredTags: $featuredTags,
-            trends: new Trends($database, $clock),
+            trends: new Trends(
+                $database,
+                $clock,
+                new StoredModerationPolicy($moderationActions),
+                $socialGraph,
+            ),
             memories: new Memories($database, $clock),
             stories: new Stories($database, $clock, $socialGraph),
             collections: new Collections($database, $clock, $app->posts),
