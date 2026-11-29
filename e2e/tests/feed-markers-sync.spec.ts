@@ -1,0 +1,93 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const PASSWORD = 'e2e-smoke-password';
+const MARKER_PATH = '/api/v1/markers/public';
+
+async function signIn(page: Page, handle: string): Promise<string> {
+	await page.goto('/login');
+	await page.locator('input[name="handle"]').fill(handle);
+	await page.locator('input[name="password"]').fill(PASSWORD);
+	await page.locator('button[type="submit"], button:has-text("Sign in")').first().click();
+	await page.waitForURL(/\/app/, { timeout: 15_000 });
+	return page.evaluate(() =>
+		document.getElementById('aloha-social')?.getAttribute('data-csrf') ?? '',
+	);
+}
+
+async function createPost(page: Page, csrf: string, content: string): Promise<string> {
+	const created = await page.request.post('/api/v1/posts', {
+		headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
+		data: { content, visibility: 'public' },
+	});
+	expect(created.ok(), 'post created').toBeTruthy();
+	return (await created.json()).post.id as string;
+}
+
+async function openLocalFeed(page: Page): Promise<void> {
+	await page.goto('/app');
+	await page.getByRole('tab', { name: 'Local' }).click();
+	await expect(page.locator('.a-feed__list .a-post').first()).toBeVisible({ timeout: 15_000 });
+}
+
+test.describe('feed read markers across devices (#173)', () => {
+	test('the anchor written on one session governs the other', async ({ page, browser }) => {
+		const csrfA = await signIn(page, 'bob');
+		expect(csrfA).not.toBe('');
+		const origin = new URL(page.url()).origin;
+
+		// Posts come from the admin account: alice's and bob's create budgets
+		// are shared across the whole suite, admin's is not.
+		const contextPosts = await browser.newContext({ baseURL: origin });
+		const poster = await contextPosts.newPage();
+		const contextB = await browser.newContext({ baseURL: origin });
+		const pageB = await contextB.newPage();
+		try {
+			const posterCsrf = await signIn(poster, 'admin');
+			expect(posterCsrf).not.toBe('');
+
+			// Device B is a second browser context: separate cookies and storage,
+			// same account — the two-devices case from the issue.
+			const first = `sync-a-${Date.now().toString(36)}`;
+			await createPost(poster, posterCsrf, first);
+
+			// Device A visits the Local feed and leaves: the anchor advances
+			// server-side to the newest post on screen.
+			await openLocalFeed(page);
+			await expect(page.locator('.a-feed__list').getByText(first)).toBeVisible({ timeout: 15_000 });
+			await page.evaluate(() => { window.location.hash = '#/explore'; });
+			await expect(page).toHaveURL(/#\/explore/);
+			await expect
+				.poll(async () => (await (await page.request.get(MARKER_PATH)).json()).marker?.anchor_post_id,
+					{ timeout: 10_000 })
+				.toBeTruthy();
+
+			// Device B signs in fresh and opens the same feed: the synced anchor
+			// means nothing shows as unread even though B never visited before.
+			const csrfB = await signIn(pageB, 'bob');
+			expect(csrfB).not.toBe('');
+			await openLocalFeed(pageB);
+			await expect(pageB.locator('.a-feed__list').getByText(first)).toBeVisible({ timeout: 15_000 });
+			await expect(pageB.locator('.a-feed__unread')).toHaveCount(0);
+
+			// A post landing afterwards is unread on BOTH devices — the anchor
+			// is shared, not per-session.
+			await page.waitForTimeout(1100);
+			const second = `sync-b-${Date.now().toString(36)}`;
+			await createPost(poster, posterCsrf, second);
+
+			await pageB.reload();
+			await expect(pageB.locator('.a-feed__list').getByText(second)).toBeVisible({ timeout: 15_000 });
+			const dividerB = pageB.locator('.a-feed__unread');
+			await expect(dividerB).toBeVisible({ timeout: 10_000 });
+			await expect(dividerB).toContainText('1 new post');
+
+			// Per-feed anchors stay independent: the home feed was never
+			// visited, so its marker does not exist and cannot be disturbed.
+			const homeMarker = await (await pageB.request.get('/api/v1/markers/home')).json();
+			expect(homeMarker.marker ?? null).toBeNull();
+		} finally {
+			await contextPosts.close();
+			await contextB.close();
+		}
+	});
+});
