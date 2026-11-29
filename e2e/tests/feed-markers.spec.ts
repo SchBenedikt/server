@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const PASSWORD = 'e2e-smoke-password';
+const MARKER_PATH = '/api/v1/markers/public';
 
 async function signIn(page: Page, handle: string): Promise<string> {
 	await page.goto('/login');
@@ -22,18 +23,39 @@ async function createPost(page: Page, csrf: string, content: string): Promise<st
 	return (await created.json()).post.id as string;
 }
 
+async function putMarker(page: Page, csrf: string, body: Record<string, unknown>): Promise<void> {
+	const response = await page.request.fetch(MARKER_PATH, {
+		method: 'PUT',
+		headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
+		data: body,
+	});
+	expect(response.ok(), 'marker write').toBeTruthy();
+}
+
 test.describe('feed read markers (#173)', () => {
 	test('a new post draws an unread boundary that marks the feed read', async ({ page }) => {
+		page.on('console', (message) => {
+			if (message.type() === 'warning' || message.type() === 'error') {
+				console.log('BROWSER', message.type(), message.text());
+			}
+		});
 		const csrf = await signIn(page, 'alice');
 		expect(csrf).not.toBe('');
 
-		// Seed one post so the Local feed is non-empty, then visit it: the
-		// first view baselines the read marker to the newest post on screen.
 		const first = `read-a-${Date.now().toString(36)}`;
 		await createPost(page, csrf, first);
 
+		// Reset the marker before the feed ever loads so this run owns the
+		// baseline regardless of what earlier journeys on the shared instance
+		// already recorded — and no stale anchor can trigger a mark-read write.
+		await putMarker(page, csrf, { reset: true });
+		const cleared = await (await page.request.get(MARKER_PATH)).json();
+		expect(cleared.marker, 'marker reset').toBeNull();
+
+		// With no anchor, the first visit treats everything on screen as read
+		// and writes the baseline marker.
 		const baselineWrite = page.waitForResponse(
-			(response) => response.url().includes('/api/v1/markers/public')
+			(response) => response.url().includes(MARKER_PATH)
 				&& response.request().method() === 'PUT',
 			{ timeout: 20_000 },
 		);
@@ -43,8 +65,7 @@ test.describe('feed read markers (#173)', () => {
 		await expect(feed.getByText(first)).toBeVisible({ timeout: 15_000 });
 		await baselineWrite;
 
-		const markerPath = '/api/v1/markers/public';
-		const before = await (await page.request.get(markerPath)).json();
+		const before = await (await page.request.get(MARKER_PATH)).json();
 		expect(before.marker?.anchor_post_id, 'baseline marker').toBeTruthy();
 
 		// Post timestamps have second precision; keep the posts in different
@@ -58,20 +79,22 @@ test.describe('feed read markers (#173)', () => {
 		await page.reload();
 		await expect(feed.getByText(second)).toBeVisible({ timeout: 15_000 });
 
-		// The unread divider appears between the new post and the read ones…
+		// The unread divider sits between the new post and the read ones and
+		// stays put while the feed is open.
 		const divider = page.locator('.a-feed__unread');
 		await expect(divider).toBeVisible({ timeout: 10_000 });
 		await expect(divider).toContainText('1 new post');
 
-		// …and once it is on screen the anchor advances server-side, so the
-		// boundary clears and a revisit shows nothing unread.
-		await expect(divider).toHaveCount(0, { timeout: 15_000 });
+		// Leaving the feed advances the anchor server-side to the newest post
+		// on screen, so the next visit — on any device — shows nothing unread.
+		await page.evaluate(() => { window.location.hash = '#/explore'; });
+		await expect(page).toHaveURL(/#\/explore/);
 		await expect
-			.poll(async () => (await (await page.request.get(markerPath)).json()).marker?.anchor_post_id,
+			.poll(async () => (await (await page.request.get(MARKER_PATH)).json()).marker?.anchor_post_id,
 				{ timeout: 10_000 })
 			.toBe(postId);
 
-		await page.reload();
+		await page.goto('/app');
 		await expect(feed.getByText(second)).toBeVisible({ timeout: 15_000 });
 		await expect(page.locator('.a-feed__unread')).toHaveCount(0);
 	});

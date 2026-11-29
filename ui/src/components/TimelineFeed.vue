@@ -64,32 +64,6 @@ const feedRows = computed<FeedRow[]>(() => {
 	return rows;
 });
 
-// Seeing the divider means every post above it was on screen, so the feed's
-// read anchor advances to the newest loaded post — on every device, not just
-// this one.
-let unreadObserver: IntersectionObserver | null = null;
-
-watch(() => timeline.unreadCount.value, async (count) => {
-	unreadObserver?.disconnect();
-	unreadObserver = null;
-	if (count === 0) {
-		return;
-	}
-
-	await nextTick();
-	const element = section.value?.querySelector('.a-feed__unread');
-	if (element === null || element === undefined || typeof IntersectionObserver === 'undefined') {
-		return;
-	}
-
-	unreadObserver = new IntersectionObserver((entries) => {
-		if (entries.some((entry) => entry.isIntersecting)) {
-			void timeline.markRead();
-		}
-	});
-	unreadObserver.observe(element);
-});
-
 let sentinelObserver: IntersectionObserver | null = null;
 
 function observeSentinel(element: HTMLElement | null): void {
@@ -114,8 +88,9 @@ watch(sentinel, (element) => observeSentinel(element));
 onUnmounted(() => {
 	sentinelObserver?.disconnect();
 	sentinelObserver = null;
-	unreadObserver?.disconnect();
-	unreadObserver = null;
+	// Leaving the feed marks it read through the newest post on screen, so
+	// the next visit — on any device — only flags what arrived since.
+	void timeline.markRead();
 });
 
 // A refresh replaces the whole list, so the browser loses its scroll anchor
