@@ -72,6 +72,19 @@ services:
       retries: 5
       start_period: 10s
 
+  stream:
+    <<: *app-service
+    command: ["php", "bin/mastodon-stream.php"]
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 2585) ? 0 : 1);"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
 # Keep the physical volume name stable even when Compose is invoked with a
 # different project name or from a renamed checkout. The explicit name is the
 # one this stack has always used because the project is named `aloha-social`.
