@@ -6714,6 +6714,67 @@ dialog.a-modal::backdrop {
 	color: var(--a-danger);
 }
 
+.a-import__badge--job-running,
+.a-import__badge--job-cancel_requested {
+	background: var(--a-amber-soft);
+	color: var(--a-amber);
+}
+
+.a-import__badge--job-completed {
+	background: var(--a-mint-soft);
+	color: var(--a-mint);
+}
+
+.a-import__badge--job-failed {
+	background: var(--a-danger-soft);
+	color: var(--a-danger);
+}
+
+.a-import__badge--job-cancelled {
+	background: var(--a-bg-soft);
+	color: var(--a-faint);
+}
+
+.a-import__jobs {
+	display: grid;
+	gap: 10px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.a-import__job {
+	display: grid;
+	gap: 6px;
+	padding-top: 10px;
+	border-top: 1px solid var(--a-border);
+}
+
+.a-import__job:first-child {
+	padding-top: 0;
+	border-top: 0;
+}
+
+.a-import__job-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 10px;
+	font-size: 13px;
+}
+
+.a-import__job-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.a-import__buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
 .a-settings__fieldset {
 	display: grid;
 	gap: 8px;
