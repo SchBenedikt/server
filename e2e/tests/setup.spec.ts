@@ -111,6 +111,15 @@ test('the wizard creates the first administrator and closes setup', async ({ pag
 	await page.locator('#setup-handle').fill('root');
 	await page.locator('#setup-email').fill('root@setup-e2e.test');
 	await page.locator('#setup-display-name').fill('Root Admin');
+	// Optional SMTP fields ride the same form; the wizard must accept them
+	// without requiring a reachable server (delivery stays queued in tests).
+	await page.locator('#setup-mail-transport').selectOption('smtp');
+	await page.locator('#setup-smtp-host').fill('smtp.setup-e2e.test');
+	await page.locator('#setup-smtp-port').fill('2525');
+	await page.locator('#setup-smtp-encryption').selectOption('tls');
+	await page.locator('#setup-smtp-user').fill('alohasocial');
+	await page.locator('#setup-smtp-password').fill('e2e-smtp-secret');
+	await page.locator('#setup-mail-from').fill('postmaster@setup-e2e.test');
 	await page.locator('#setup-password').fill(PASSWORD);
 	await page.locator('#setup-password-confirm').fill(PASSWORD);
 	await page.locator('button[type="submit"]').click();
