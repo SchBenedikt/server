@@ -13,30 +13,41 @@ import type { StarterPack } from '../lib/types';
 const emit = defineEmits<{ dismissed: [] }>();
 const dismissing = ref(false);
 const myPacks = ref<StarterPack[]>([]);
-const stats = ref<{ following: number; posts: number; bio: string; avatar: string | null } | null>(null);
+const stats = ref<{ following: number; hasPosts: boolean } | null>(null);
 
 const baseSteps = [
-	{ key: 'profile', icon: 'user', labelKey: 'onboard.step.profile', href: '#/settings' },
+	{ key: 'profile', icon: 'user', labelKey: 'onboard.step.profile', href: null },
 	{ key: 'discover', icon: 'compass', labelKey: 'onboard.step.discover', href: '#/explore' },
 	{ key: 'pack', icon: 'users', labelKey: 'onboard.step.pack', href: '#/starter-packs' },
 	{ key: 'post', icon: 'pen', labelKey: 'onboard.step.post', href: null },
 ] as const;
 
 const steps = computed(() => {
-	const profile = stats.value ?? {
-		following: appState.session.profile?.following_count ?? 0,
-		posts: appState.session.profile?.posts_count ?? 0,
-		bio: appState.session.profile?.bio ?? '',
-		avatar: appState.session.profile?.avatar ?? null,
-	};
+	const handle = appState.session.user?.handle ?? '';
+	// Standalone accounts carry a display name only — there is no bio or
+	// avatar to fill in, so "profile done" means a name other than the
+	// handle. The profile editor lives on the member's own profile page.
+	const displayName = (
+		appState.session.user?.displayName
+		|| appState.session.profile?.display_name
+		|| ''
+	).trim();
+	const profileDone = displayName !== '' && displayName.toLowerCase() !== handle.toLowerCase();
+	const following = stats.value?.following
+		?? appState.session.profile?.following_count
+		?? 0;
 	const done: Record<string, boolean> = {
-		profile: (profile.bio ?? '').trim() !== '' || (profile.avatar ?? '') !== '',
-		discover: profile.following > 0,
+		profile: profileDone,
+		discover: following > 0,
 		pack: myPacks.value.length > 0,
-		post: profile.posts > 0,
+		post: stats.value?.hasPosts === true,
 	};
 
-	return baseSteps.map((step) => ({ ...step, done: done[step.key] === true }));
+	return baseSteps.map((step) => ({
+		...step,
+		href: step.key === 'profile' && handle !== '' ? `#/u/${encodeURIComponent(handle)}` : step.href,
+		done: done[step.key] === true,
+	}));
 });
 
 const doneCount = computed(() => steps.value.filter((step) => step.done).length);
@@ -47,15 +58,14 @@ onMounted(async () => {
 		return;
 	}
 	try {
-		const [account, packs] = await Promise.all([
+		const [account, packs, statuses] = await Promise.all([
 			getApi().account(handle),
 			getApi().starterPacks().catch(() => ({ mine: [] as StarterPack[], discover: [] as StarterPack[] })),
+			getApi().accountStatuses(handle, 1).catch(() => ({ posts: [], next_before: null })),
 		]);
 		stats.value = {
 			following: account.following_count ?? 0,
-			posts: account.posts_count ?? 0,
-			bio: account.bio ?? '',
-			avatar: account.avatar ?? null,
+			hasPosts: statuses.posts.length > 0,
 		};
 		myPacks.value = packs.mine;
 	} catch {
