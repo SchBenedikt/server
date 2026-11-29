@@ -152,6 +152,8 @@ try {
         fwrite(STDERR, 'Warning: continuing without a database backup: ' . $backupError . "\n");
     }
 
+    $countsBefore = $backups->invariantCounts();
+
     $say('Applying ' . count($pending) . ' migration(s)...');
 
     try {
@@ -170,9 +172,29 @@ try {
     }
 
     $after = $backups->accountCount();
+    $countsAfter = $backups->invariantCounts();
+
+    // A migration must never shrink the content tables; the worker and
+    // retention cleanup may legitimately change other tables, so only the
+    // invariant set is gated. Accounts keep their dedicated message.
+    $shrunk = [];
+    foreach ($countsBefore as $table => $count) {
+        $now = $countsAfter[$table] ?? 0;
+        if ($now < $count) {
+            $shrunk[$table] = $count . ' -> ' . $now;
+        }
+    }
+    unset($shrunk['account']);
 
     if ($before !== null && ($after === null || $after < $before)) {
-        fwrite(STDERR, "Account verification failed: before=" . $before . ', after=' . ($after ?? 'missing') . ".\n");
+        $shrunk['account'] = $before . ' -> ' . ($after ?? 'missing');
+    }
+
+    if ($shrunk !== []) {
+        fwrite(STDERR, "Content verification failed; rows were lost:\n");
+        foreach ($shrunk as $table => $change) {
+            fwrite(STDERR, '  - ' . $table . ': ' . $change . "\n");
+        }
         if ($backup !== null) {
             fwrite(STDERR, 'Restore the verified backup before serving requests: ' . $backup['path'] . "\n");
             if ($backup['driver'] === 'sqlite') {
@@ -188,6 +210,15 @@ try {
     }
 
     $say('Accounts preserved: ' . ($after ?? 'unknown'));
+
+    $preserved = [];
+    foreach ($countsBefore as $table => $count) {
+        $preserved[] = $table . '=' . ($countsAfter[$table] ?? 'missing');
+    }
+    if ($preserved !== []) {
+        $say('Content preserved: ' . implode(', ', $preserved));
+    }
+
     $say('Schema version: ' . ($backups->schemaVersion() ?? 'unknown'));
 } catch (Throwable $exception) {
     fwrite(STDERR, 'Update failed: ' . $exception->getMessage() . "\n");

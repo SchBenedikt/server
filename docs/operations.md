@@ -392,8 +392,12 @@ php bin/doctor.php                 # schema current, key present, paths writable
 ```
 
 `bin/update.php` writes a verified backup before applying migrations, then
-compares the account count. If the backup fails it refuses to migrate; if the
-count drops it prints the restore command. `bin/migrate.php` remains the
+compares row counts across the content tables (`account`, `social_post`,
+`social_follower`, `social_following`, `social_attachment`) before and after.
+If the backup fails it refuses to migrate; if any count drops it names the
+table and prints the restore command. Tables the worker or retention cleanup
+can legitimately change (`social_job`, notifications, blob files) are not
+gated. `bin/migrate.php` remains the
 low-level migration runner for development and tests, but the update command
 is the supported operator path.
 
