@@ -21,6 +21,7 @@ delivery and cleanup; the social behaviour lives in the Composer package
 | Understand the architecture, core checkout and test gates | [Development](development.md) |
 | Understand where the frontend lives and how it is built | [Frontend hosting decision](frontend.md) |
 | Compare standalone UI against the shared `@alohasocial/ui` package | [UI parity matrix](ui-parity.md) |
+| Run cross-host fixture seeds, digests and benchmarks | [Parity fixtures](parity-fixtures.md) |
 | See the project overview and architecture | [README](../README.md) |
 | Read the release history and versioning rules | [Changelog](../CHANGELOG.md) |
 
