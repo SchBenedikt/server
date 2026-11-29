@@ -16,6 +16,12 @@ runs, and — just as important — what it does **not** yet prove.
 | Failure canary | `E2E_GATE_CANARY=1 npx playwright test gate-canary` | CI `e2e` job, must exit non-zero |
 | Production image | `docker compose build` + `user-journey-smoke.php` inside the container | `compose-smoke` workflow on `main` pushes and `workflow_dispatch`, not on PRs |
 
+The disposable instance sets `ALOHASOCIAL_DISABLE_RATE_LIMITS=1`: every spec
+shares the same alice/bob/admin accounts, so the declared per-account budgets
+would make spec order matter. Rate-limit enforcement itself stays covered by
+the PHP suite (`RateLimitTest`, route budget tests); no e2e spec asserts a
+`429`.
+
 ## Journey coverage matrix
 
 | Journey | Evidence |

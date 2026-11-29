@@ -6,10 +6,9 @@ import { expect, test, type Page } from '@playwright/test';
  * bin/e2e-serve.php boots. Every wait polls real server state (API reads,
  * notification rows, queue counters) — never a fixed sleep.
  *
- * Post authorship is split across fixture accounts on purpose: the core
- * rate-limits post creation per account, and the whole suite shares these
- * three logins, so the journey keeps alice at zero posts and lets admin
- * author while bob engages.
+ * Post authorship is split across the fixture accounts anyway: the suite
+ * shares alice/bob/admin, and while the disposable instance lifts rate
+ * limits, keeping authorship distributed keeps the fixture graph realistic.
  *
  * Cross-instance remote Like/Reply/Boost against a second local host is
  * covered by bin/federation-smoke.php (composer smoke:federation); the
