@@ -36,6 +36,7 @@ final class RateLimiter
         private readonly Connection $db,
         private readonly Clock $clock,
         ?Closure $shouldSweep = null,
+        private readonly bool $enabled = true,
     ) {
         $this->shouldSweep = $shouldSweep ?? static fn (): bool => random_int(1, 64) === 1;
     }
@@ -46,6 +47,12 @@ final class RateLimiter
      */
     public function attempt(string $route, string $identity, int $limit, int $windowSeconds): ?int
     {
+        // Disposable test instances opt out: the whole e2e suite shares three
+        // accounts, so per-account budgets would make journey order matter.
+        // Enforcement itself stays covered by the PHP suite.
+        if (!$this->enabled) {
+            return null;
+        }
         if ($limit < 1 || $windowSeconds < 1) {
             return null;
         }

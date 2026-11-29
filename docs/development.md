@@ -196,6 +196,13 @@ loopback only — no federation — so it runs anywhere `php -S` does. Set
 PostgreSQL instead of the default throwaway SQLite file; CI does exactly
 that against its `postgres:17` service.
 
+The browser layer lives in `e2e/`: Playwright journeys boot the same kind of
+disposable instance through `bin/e2e-serve.php` and run once against SQLite
+and once against PostgreSQL in the CI `e2e` job, plus a phone-viewport
+project (`mobile.spec.ts`). [Release gate](release-gate.md) maps every
+essential journey to its evidence and lists the dimensions still uncovered
+(real Mastodon peer, TLS proxy, full mobile suite).
+
 `php bin/seed-fixture.php` seeds a deterministic synthetic graph for
 performance and parity fixtures: `fx-actor-NNNN` accounts, posts (some
 replies, content warnings, `de`/`en` languages, occasional unlisted), a ring

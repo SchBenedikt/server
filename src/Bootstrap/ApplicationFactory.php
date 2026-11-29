@@ -364,7 +364,11 @@ final class ApplicationFactory
             database: $database,
             app: $app,
             router: new Router($app->routes),
-            rateLimiter: new RateLimiter($database, $clock),
+            rateLimiter: new RateLimiter(
+                $database,
+                $clock,
+                enabled: getenv('ALOHASOCIAL_DISABLE_RATE_LIMITS') !== '1',
+            ),
             accounts: $accounts,
             accountErasureCleanup: new AccountErasureCleanup(
                 $database,

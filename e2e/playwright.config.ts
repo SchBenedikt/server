@@ -23,5 +23,17 @@ export default defineConfig({
 	},
 	projects: [
 		{ name: 'chromium', use: { browserName: 'chromium' } },
+		{
+			// Phone-class viewport coverage for the core journeys (#198). The
+			// full suite stays desktop; mobile.spec.ts is the mobile canary.
+			name: 'mobile',
+			use: {
+				browserName: 'chromium',
+				viewport: { width: 390, height: 844 },
+				isMobile: true,
+				hasTouch: true,
+			},
+			testMatch: 'mobile.spec.ts',
+		},
 	],
 });
