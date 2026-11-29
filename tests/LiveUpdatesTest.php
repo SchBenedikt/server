@@ -106,4 +106,47 @@ final class LiveUpdatesTest extends TestCase
 
         self::assertContains($post->id, $changes['created']);
     }
+
+    public function testEditedPostsAreReportedWithoutBeingRecreated(): void
+    {
+        $server = new TestServer();
+        $alice = $server->createAccount('alice', 'alice@example.test');
+        $database = $server->runtime->database;
+
+        $post = $server->runtime->app->posts->create(
+            new CreatePost($alice->id, 'Original body', Visibility::Public),
+        );
+
+        // The edit marker lives in edited_at, not published_at: a cursor
+        // poll must surface the id under `edited` so open pages can refresh
+        // the card instead of showing the stale body forever.
+        $published = Time::format($server->runtime->clock->now()->modify('-120 seconds'));
+        $stamp = Time::format($server->runtime->clock->now()->modify('-60 seconds'));
+        $database->execute(
+            'UPDATE social_post SET published_at = :published, edited_at = :stamp WHERE id = :id',
+            ['published' => $published, 'stamp' => $stamp, 'id' => $post->id],
+        );
+
+        $changes = $server->runtime->liveUpdates->changes('alice', $stamp);
+
+        self::assertContains($post->id, $changes['edited']);
+        self::assertNotContains($post->id, $changes['created']);
+        self::assertNotContains($post->id, $changes['deleted']);
+
+        // A post created *and* edited inside one window appears in both
+        // lists: the created announcement alone cannot repaint a card that
+        // is already on screen.
+        $fresh = $server->runtime->app->posts->create(
+            new CreatePost($alice->id, 'Created then edited', Visibility::Public),
+        );
+        $database->execute(
+            'UPDATE social_post SET published_at = :stamp, edited_at = :stamp WHERE id = :id',
+            ['stamp' => $stamp, 'id' => $fresh->id],
+        );
+
+        $changes = $server->runtime->liveUpdates->changes('alice', $stamp);
+
+        self::assertContains($fresh->id, $changes['created']);
+        self::assertContains($fresh->id, $changes['edited']);
+    }
 }

@@ -62,6 +62,7 @@ final class LiveUpdates
      *     since: string,
      *     cursor: string,
      *     created: list<string>,
+     *     edited: list<string>,
      *     deleted: list<string>,
      *     engagement: list<array{id: string, object_id: string, likes_count: int, boosts_count: int, replies_count: int}>
      * }
@@ -117,6 +118,30 @@ final class LiveUpdates
             $remoteParameters,
         );
 
+        // Edits change no created_at/deleted_at marker, so without this list
+        // an open page keeps showing the pre-edit body until a manual refresh.
+        $editedLocal = $this->db->fetchAll(
+            'SELECT id FROM social_post'
+            . ' WHERE edited_at >= :since AND deleted_at IS NULL'
+            . " AND visibility IN ('public', 'unlisted')"
+            . ' AND (author_id = :viewer OR author_id IN (' . $localFollowed['sql'] . '))'
+            . ' ORDER BY edited_at ASC LIMIT ' . self::MAX_ITEMS,
+            $localParameters,
+        );
+
+        $editedRemote = $this->db->fetchAll(
+            'SELECT r.activity_id FROM social_remote_post r'
+            . ' WHERE r.updated_at >= :remote_since AND r.deleted_at IS NULL AND r.kind = \'post\''
+            . ' AND r.actor_id IN ('
+            . ' SELECT actor_id FROM social_following'
+            . " WHERE local_user_id = :remote_follower_main AND state = 'accepted'"
+            . ' UNION SELECT subject_did FROM ' . AtprotoFollowSchema::TABLE
+            . " WHERE local_user_id = :remote_follower_atproto AND state = 'active')"
+            . $audienceClause
+            . ' ORDER BY updated_at ASC LIMIT ' . self::MAX_ITEMS,
+            $remoteParameters,
+        );
+
         $deletedLocal = $this->db->fetchAll(
             'SELECT id FROM social_post WHERE deleted_at >= :since'
             . ' AND (author_id = :viewer OR author_id IN (' . $localFollowed['sql'] . '))'
@@ -167,17 +192,34 @@ final class LiveUpdates
             ],
         );
 
+        $createdIds = array_values(array_filter(array_merge(
+            array_map(static fn (array $row): string => (string) ($row['id'] ?? ''), $local),
+            array_map(static fn (array $row): string => (string) ($row['activity_id'] ?? ''), $remote),
+        ), static fn (string $id): bool => $id !== ''));
+        $deletedIds = array_values(array_filter(array_merge(
+            array_map(static fn (array $row): string => (string) ($row['id'] ?? ''), $deletedLocal),
+            array_map(static fn (array $row): string => (string) ($row['activity_id'] ?? ''), $deletedRemote),
+        ), static fn (string $id): bool => $id !== ''));
+
+        // A post created *and* edited inside one window still needs the
+        // update: the card may already be on screen from an earlier page,
+        // and only the edited announcement repaints it. Deleted posts are
+        // the exception — hydrating them would 404.
+        $deletedSet = array_fill_keys($deletedIds, true);
+        $edited = array_values(array_filter(
+            array_merge(
+                array_map(static fn (array $row): string => (string) ($row['id'] ?? ''), $editedLocal),
+                array_map(static fn (array $row): string => (string) ($row['activity_id'] ?? ''), $editedRemote),
+            ),
+            static fn (string $id): bool => $id !== '' && !isset($deletedSet[$id]),
+        ));
+
         return [
             'since' => $start,
             'cursor' => $cursor,
-            'created' => array_values(array_filter(array_merge(
-                array_map(static fn (array $row): string => (string) ($row['id'] ?? ''), $local),
-                array_map(static fn (array $row): string => (string) ($row['activity_id'] ?? ''), $remote),
-            ), static fn (string $id): bool => $id !== '')),
-            'deleted' => array_values(array_filter(array_merge(
-                array_map(static fn (array $row): string => (string) ($row['id'] ?? ''), $deletedLocal),
-                array_map(static fn (array $row): string => (string) ($row['activity_id'] ?? ''), $deletedRemote),
-            ), static fn (string $id): bool => $id !== '')),
+            'created' => $createdIds,
+            'edited' => $edited,
+            'deleted' => $deletedIds,
             'engagement' => array_values(array_filter(array_map(
                 static fn (array $row): array => [
                     'id' => (string) ($row['activity_id'] ?? ''),
