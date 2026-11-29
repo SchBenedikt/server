@@ -31,12 +31,15 @@ use AlohaSocial\Server\Config\HostConfig;
 use function array_key_exists;
 use function array_fill_keys;
 use function array_map;
+use function array_slice;
 use function count;
 use function in_array;
 use function is_array;
 use function is_string;
+use function json_encode;
 use function rawurlencode;
 use function sprintf;
+use function strlen;
 
 /**
  * Dry-run analysis and sectioned apply for an `aloha-account-export`
@@ -44,12 +47,29 @@ use function sprintf;
  * source-instance object references and `deferred` when they do; only local
  * sections are ever written, each independently so a partial failure is
  * reported per section instead of aborting the whole import.
+ *
+ * Media never crosses this boundary: the export embeds attachment metadata
+ * only inside the deferred post, draft and schedule sections, and no local
+ * section touches `social_attachment` or the blob store. When post import
+ * lands, media must flow through the upload/federation quota path
+ * (`MediaService` byte/dimension limits, `Post::MAX_ATTACHMENTS`,
+ * `RemoteMediaService` fetch caps) — attachment rows are never copied
+ * quota-free. The record-level caps the normal write paths enforce
+ * (followed hashtags, keyword filters, featured tags, mute duration) apply
+ * here unchanged because every section writes through the same services.
  */
 final class Imports
 {
     public const FORMAT = 'aloha-account-export';
 
     public const SUPPORTED_VERSION = 1;
+
+    /**
+     * The synchronous apply is for small one-shot imports; anything larger
+     * must go through the checkpointed job path, which stores the sealed
+     * document and applies it section by section.
+     */
+    public const MAX_DOCUMENT_BYTES = 32 * 1024 * 1024;
 
     /**
      * Sections whose rows carry no source-instance object references.
@@ -204,6 +224,7 @@ final class Imports
      */
     public function apply(Account $account, array $payload, ?array $sections = null): array
     {
+        $this->assertDocumentSize($payload);
         $analysis = $this->analyze($payload);
         $wanted = $sections === null ? null : array_fill_keys($sections, true);
 
@@ -419,6 +440,27 @@ final class Imports
     }
 
     /**
+     * The synchronous apply shares the job path's document cap: a larger
+     * archive is refused here and belongs in `ImportJobs`, whose worker
+     * paces the writes instead of running them inside one request. A payload
+     * that cannot be re-encoded (invalid UTF-8) skips the check rather than
+     * turning into a new failure mode; the section services validate it.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function assertDocumentSize(array $payload): void
+    {
+        $encoded = json_encode($payload);
+        if ($encoded !== false && strlen($encoded) > self::MAX_DOCUMENT_BYTES) {
+            throw new CommunityException(
+                413,
+                'import_too_large',
+                'The export is too large for a synchronous import; queue it as an import job instead.',
+            );
+        }
+    }
+
+    /**
      * @return array{rows: int, skipped: int, detail: string}
      */
     private function applySection(string $accountId, string $name, mixed $value): array
@@ -578,6 +620,15 @@ final class Imports
             $seen[$normalized] = true;
             $merged[] = $normalized;
         }
+
+        // The profile cap applies to the merged list, current tags first:
+        // an import never evicts tags the account already pinned, and tags
+        // that do not fit are reported as skipped rather than stored silently
+        // short of what the result claims.
+        $accepted = count($merged);
+        $merged = array_slice($merged, 0, FeaturedTags::MAX_TAGS);
+        $overflow = $accepted - count($merged);
+        $skipped += $overflow;
 
         $this->featuredTags->replace($accountId, $merged);
 

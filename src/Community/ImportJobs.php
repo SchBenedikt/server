@@ -70,17 +70,15 @@ final class ImportJobs
     public const STATUS_CANCELLED = 'cancelled';
 
     /**
-     * One active job per account at a time, like the reference importer's
-     * one-running-import rule; a second upload waits for the first.
-     */
-    private const MAX_DOCUMENT_BYTES = 32 * 1024 * 1024;
-
-    /**
      * A `running` or `cancel_requested` row older than this belongs to a
      * worker that died mid-job; it is requeued so the import is not stuck.
      */
     private const STALE_SECONDS = 900;
 
+    /**
+     * One active job per account at a time, like the reference importer's
+     * one-running-import rule; a second upload waits for the first.
+     */
     private const ACTIVE_STATUSES = [
         self::STATUS_QUEUED,
         self::STATUS_RUNNING,
@@ -132,7 +130,7 @@ final class ImportJobs
         }
 
         $encoded = json_encode($document, JSON_THROW_ON_ERROR);
-        if (strlen($encoded) > self::MAX_DOCUMENT_BYTES) {
+        if (strlen($encoded) > Imports::MAX_DOCUMENT_BYTES) {
             throw new CommunityException(413, 'import_too_large', 'The export is too large to import as a job.');
         }
 

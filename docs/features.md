@@ -592,6 +592,25 @@ canonical ActivityPub URL next to the target account's, since graph rows
 already use canonical actor URLs while source-local post and list ids
 stay deferred until canonical mapping exists for those sections.
 
+No binary media ever crosses the import boundary: the export embeds
+attachment metadata only inside the deferred post, draft and schedule
+sections, and applying an export writes no `social_attachment` rows and
+fetches no remote media. When post import lands, media must flow through
+the same quota path as an upload or a federated fetch (`MediaService`
+byte/dimension limits, `Post::MAX_ATTACHMENTS`, `RemoteMediaService`
+caps) — attachment rows are never copied quota-free. The record caps
+the interactive write paths enforce apply unchanged because every
+section writes through the same services: followed hashtags stop at
+`FollowedHashtagService::MAX_FOLLOWED`, keyword filters at
+`FilterRule::MAX_RULES_PER_USER`, featured tags at
+`FeaturedTags::MAX_TAGS` (existing tags keep their slots; overflow is
+reported as skipped), and mute duration at `MuteService`'s maximum —
+over-cap rows are skipped and counted in `skipped_rows`.
+
+The synchronous apply shares the job path's document cap: an export
+larger than 32 MB answers `413 import_too_large` and must be queued
+through `POST /api/v1/host/import/jobs` instead.
+
 Every export also carries a `manifest` block naming the format, version
 and exporter release, and the profile records the account's canonical
 `actor_id`, so an importer can verify it is reading a portable
