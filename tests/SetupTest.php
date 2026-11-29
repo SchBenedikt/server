@@ -58,6 +58,7 @@ final class SetupTest extends TestCase
         $missing = $server->send('GET', '/setup');
         self::assertSame(403, $missing->status);
         self::assertStringContainsString('Setup is locked', $missing->body);
+        self::assertStringNotContainsString('Readiness', $missing->body);
 
         $wrong = $server->send('GET', '/setup', ['query' => ['token' => 'not-the-token']]);
         self::assertSame(403, $wrong->status);
@@ -66,6 +67,10 @@ final class SetupTest extends TestCase
         self::assertSame(200, $valid->status);
         self::assertStringContainsString('Set up your instance', $valid->body);
         self::assertStringContainsString('name="token"', $valid->body);
+        // The readiness block surfaces local preflight findings — on a test
+        // instance the worker has never reported, which must be visible.
+        self::assertStringContainsString('Readiness', $valid->body);
+        self::assertStringContainsString('Worker has never reported', $valid->body);
     }
 
     public function testSetupWritesTheOriginAndCreatesTheFirstAdmin(): void
