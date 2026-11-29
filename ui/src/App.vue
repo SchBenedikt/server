@@ -69,6 +69,16 @@ const topbarName = computed(() => (
 	|| appState.session.profile?.display_name
 	|| topbarHandle.value
 ));
+// The unread badge is visible text, so the accessible name must carry the
+// same count or axe's label-content-name-mismatch fires whenever unread > 0.
+const notificationsLabel = computed(() => {
+	if (appState.unread <= 0) {
+		return t('nav.notifications');
+	}
+
+	const count = appState.unread > 9 ? '9+' : appState.unread;
+	return `${t('nav.notifications')} — ${t('notif.unreadCount', { count })}`;
+});
 
 function submitSearch(): void {
 	const query = searchQuery.value.trim();
@@ -305,7 +315,7 @@ watch(() => appState.instance?.name, (name) => {
 				<button type="button" class="a-btn a-btn--primary a-btn--small a-topbar__create" @click="compose">
 					<AppIcon name="plus" :size="16" /> {{ t('chrome.create') }}
 				</button>
-				<a href="#/notifications" class="a-topbar__icon" :aria-label="t('nav.notifications')" :title="t('nav.notifications')">
+				<a href="#/notifications" class="a-topbar__icon" :aria-label="notificationsLabel" :title="t('nav.notifications')">
 					<AppIcon name="bell" :size="20" />
 					<span v-if="appState.unread > 0" class="a-topbar__badge">{{ appState.unread > 9 ? '9+' : appState.unread }}</span>
 				</a>
