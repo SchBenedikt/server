@@ -4,12 +4,15 @@ import { AxeBuilder } from '@axe-core/playwright';
 const PASSWORD = 'e2e-smoke-password';
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
-async function signIn(page: Page, handle = 'alice'): Promise<void> {
+async function signIn(page: Page, handle = 'alice'): Promise<string> {
 	await page.goto('/login');
 	await page.locator('input[name="handle"]').fill(handle);
 	await page.locator('input[name="password"]').fill(PASSWORD);
 	await page.locator('button[type="submit"], button:has-text("Sign in")').first().click();
 	await page.waitForURL(/\/app/, { timeout: 15_000 });
+	return page.evaluate(() =>
+		document.getElementById('aloha-social')?.getAttribute('data-csrf') ?? '',
+	);
 }
 
 async function expectNoViolations(page: Page, label: string): Promise<void> {
@@ -72,6 +75,47 @@ test.describe('accessibility sweep (#199)', () => {
 		await page.waitForTimeout(800);
 		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		expect(overflow, 'app shell must not scroll horizontally at 320px').toBeLessThanOrEqual(1);
+	});
+
+	test('German locale keeps views clean and within the viewport', async ({ page }) => {
+		test.setTimeout(90_000);
+		const csrf = await signIn(page);
+		expect(csrf).not.toBe('');
+
+		// Longer German strings are the layout risk #199 calls out; switch the
+		// account locale through the real preferences API.
+		const patched = await page.request.patch('/api/v1/host/preferences', {
+			headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
+			data: { ui_locale: 'de' },
+		});
+		expect(patched.ok(), 'ui_locale preference is saved').toBeTruthy();
+
+		try {
+			await page.goto('/app');
+			await expect(page.locator('#aloha-social')).toHaveAttribute('data-locale', 'de');
+			await expect(page.locator('body')).toContainText('Lokal', { timeout: 15_000 });
+			await expectNoViolations(page, 'feed-de');
+
+			for (const route of ['explore', 'notifications', 'settings', 'u/alice']) {
+				await page.goto(`/app#/${route}`);
+				await expectNoViolations(page, `${route}-de`);
+			}
+
+			// German labels are longer; the shell must still not scroll
+			// horizontally at phone width.
+			await page.setViewportSize({ width: 320, height: 720 });
+			await page.goto('/app#/settings');
+			await page.waitForTimeout(800);
+			const overflow = await page.evaluate(
+				() => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+			);
+			expect(overflow, 'settings must not scroll horizontally at 320px in German').toBeLessThanOrEqual(1);
+		} finally {
+			await page.request.patch('/api/v1/host/preferences', {
+				headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
+				data: { ui_locale: '' },
+			});
+		}
 	});
 
 	test('admin sections pass axe', async ({ page }) => {
