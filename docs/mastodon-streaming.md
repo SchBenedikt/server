@@ -1,17 +1,43 @@
 # Mastodon streaming
 
-The standalone host provides an authenticated Server-Sent Events (SSE)
-transport at `/api/mastodon/v1/streaming`. It follows the configured Mastodon
-API prefix. The endpoint is available when `ALOHASOCIAL_MASTODON_API=true` and
-requires a Mastodon OAuth bearer token; a first-party browser session is not a
-stream credential.
+The standalone host provides two authenticated transports on the same path,
+`/api/mastodon/v1/streaming` (or the configured `ALOHASOCIAL_MASTODON_PREFIX`):
+
+- **WebSocket** — served by the dedicated `mastodon-stream` process
+  (`bin/mastodon-stream.php`). Apache proxies requests carrying
+  `Upgrade: websocket` on any `*/streaming` path to it; plain GET requests
+  keep flowing to the PHP host as SSE. Third-party Mastodon clients use this.
+- **Server-Sent Events** — served by `MastodonStreamingController` inside the
+  PHP request cycle. It remains available for clients and proxies that cannot
+  hold a WebSocket.
+
+Both require a Mastodon OAuth bearer token; a first-party browser session is
+not a stream credential. The token may arrive as `Authorization: Bearer`, an
+`access_token` query parameter, or a `bearer <token>` WebSocket subprotocol —
+the last form is echoed back as `Sec-WebSocket-Protocol`.
 
 ```http
 GET /api/mastodon/v1/streaming?stream=home
 Authorization: Bearer <access-token>
-Last-Event-ID: <event-id>
-Accept: text/event-stream
 ```
+
+## Deployment
+
+The Docker stack starts the daemon as the `stream` service and Apache proxies
+upgrades automatically. Outside Docker, run it as its own process next to the
+worker:
+
+```shell
+php bin/mastodon-stream.php
+```
+
+It listens on `ALOHASOCIAL_MASTODON_STREAM_HOST:ALOHASOCIAL_MASTODON_STREAM_PORT`
+(default `127.0.0.1:2585`) and reads the same `.env` as the rest of the host.
+Point the web server's `Upgrade: websocket` requests for `*/streaming` paths
+at it — with Apache, `mod_proxy` + `mod_proxy_wstunnel` and a rewrite rule such
+as the one in `docker/apache.conf`; with Nginx, `proxy_pass` to a `ws://`
+upstream on the same paths. Requests without an upgrade must keep reaching the
+PHP front controller for SSE.
 
 ## Supported channels
 
@@ -27,39 +53,61 @@ Accept: text/event-stream
 | `hashtag` | `read` or `read:statuses` | Public status events for posts carrying the `tag` query parameter's normalized hashtag. |
 | `conversation` | `read` or `read:statuses` | Direct-status events addressed to the account, plus mention notifications when the token also has `read` or `read:notifications`. Other notification types stay on `user`. |
 
-Open a list stream with `?stream=list&list=<list-id>`. The list must belong to
-the authenticated account. Membership and followers-only access are checked
-when reading and again before a status frame is written; direct statuses are
-never included.
+## WebSocket protocol
 
-Open a hashtag stream with `?stream=hashtag&tag=<name>` (`#` optional, matched
-case-insensitively against the stored normalized tags). Only public statuses
-match; unlisted and followers-only posts never appear, and `status.deleted`
-events are delivered while the post's hashtag rows still exist.
+The upgrade URL accepts the same query parameters as SSE
+(`stream`, `list`, `tag`, `cursor`/`last_event_id`/`since_id`). When `stream`
+is given it is subscribed at handshake; otherwise the client subscribes with
+JSON text frames:
 
-The host emits `update`, `delete` and `notification` SSE events. Events that do
-not remain visible to the subscriber, have an unsupported projection, or fail
-serialization advance the cursor without exposing their payload. 
+```json
+{"type":"subscribe","stream":"list","list":"<list-id>"}
+{"type":"subscribe","stream":"hashtag","tag":"alohasocial"}
+{"type":"unsubscribe","stream":"home"}
+{"type":"ping"}
+```
+
+Server frames carry `update`, `delete`, `notification` and `error` events in
+the envelope `{"stream":[<channel>],"event":<name>,"payload":<json-string>,"id":<cursor>}`.
+`payload` is a JSON-encoded string, matching the Mastodon client contract; for
+`delete` it is the raw status id. `id` is the durable broker cursor — resuming
+subscriptions pass it back as `cursor`, `last_event_id` or `since_id`. `{"type":"ping"}`
+is answered with `{"type":"pong"}`, and the server sends a WebSocket ping
+every 20 seconds.
+
+A subscription without an explicit cursor starts at the head of the event log
+(live-only, like the Mastodon reference). An unknown or expired cursor produces
+an `error` event with `cursor_expired`; the client should resubscribe without
+a cursor and resync over REST.
+
+Events that do not remain visible to the subscriber, have an unsupported
+projection, or fail serialization advance the cursor without exposing their
+payload — the same current-audience rule the SSE transport applies.
+
 ## Reconnect and lifecycle
 
 The event broker stores events and per-account recipient rows in the server
-database. Multiple PHP workers can serve the same stream log when they share
-that database. Events are retained for seven days. The server sends a keepalive
-every ten seconds and closes each connection after at most 25 seconds, so
-clients must reconnect using the last `id` they received:
+database, so SSE workers and the WebSocket daemon can share one stream log.
+Events are retained for seven days. Token revocation, account disablement and
+account deletion are re-checked while a connection lives; the daemon closes
+with policy code 1008 when the grant dies. Connections are capped at 8 per
+client address (the address is taken from `X-Forwarded-For` only when the
+direct peer is a trusted proxy), 256 per daemon, and a slow consumer whose
+output buffer exceeds 4 MiB is dropped. A WebSocket `Origin` header must match
+the instance origin or one of `ALOHASOCIAL_MASTODON_STREAM_ALLOWED_ORIGINS`.
+
+SSE connections close after at most 25 seconds; clients reconnect with the
+last `id` they received as `Last-Event-ID`:
 
 ```http
 Last-Event-ID: 0123456789abcdef01234567
 ```
 
-An unknown or expired cursor returns `410 cursor_expired`; reconnect without a
-cursor and resync from the REST timeline. Cursors must be 24 lowercase
+An unknown or expired cursor returns `410 cursor_expired`; reconnect without
+a cursor and resync from the REST timeline. Cursors must be 24 lowercase
 hexadecimal characters. Unsupported channels return `422`, malformed cursors
-return `400`, and missing/expired OAuth authorization returns `401`. The
-stream checks token revocation, account disable and account deletion while it
-runs. Reverse proxies must disable response buffering for this path; the
-response includes `X-Accel-Buffering: no`.
+return `400`, missing list ownership `404`, missing scope `403`, and missing
+or expired OAuth authorization `401`.
 
-This is SSE only. WebSocket transport, remote direct messages and
-integration against third-party Mastodon clients remain outside the current
-compatibility claim. See the Core [streaming ADR](https://github.com/SchBenedikt/core/blob/main/docs/adr/0012-mastodon-streaming.md).
+Remote direct messages are not supported on `direct` or `conversation`; see
+the Core [streaming ADR](https://github.com/SchBenedikt/core/blob/main/docs/adr/0012-mastodon-streaming.md).
