@@ -16,6 +16,7 @@ use AlohaSocial\Server\Support\CoreVersion;
 use AlohaSocial\Server\Support\DatabaseBackup;
 use AlohaSocial\Server\Support\ServerVersion;
 use AlohaSocial\Server\Support\UpgradePreflight;
+use AlohaSocial\Server\Support\UpgradeReport;
 
 $root = dirname(__DIR__);
 require $root . '/vendor/autoload.php';
@@ -157,12 +158,47 @@ try {
     }
 
     $countsBefore = $backups->invariantCounts();
+    $schemaBefore = $backups->schemaVersion();
+    $core = CoreVersion::details();
+
+    // The persisted upgrade report (#193): written on success and on every
+    // failure past this point so operators can audit what a release did.
+    $report = [
+        'outcome' => 'failed',
+        'started_at' => gmdate('Y-m-d\TH:i:s\Z', (int) $startedAt),
+        'server_version' => ServerVersion::current(),
+        'core_version' => $core['version'],
+        'core_reference' => $core['reference'],
+        'schema_version_before' => $schemaBefore,
+        'schema_version_after' => null,
+        'pending' => $pending,
+        'applied' => [],
+        'accounts_before' => $before,
+        'accounts_after' => null,
+        'invariants_before' => $countsBefore,
+        'invariants_after' => null,
+        'backup' => $backup['path'] ?? null,
+        'backup_error' => $backupError,
+        'error' => null,
+    ];
+    $persistReport = static function (array $extra = []) use (&$report, $config, $startedAt): void {
+        $report['finished_at'] = gmdate('Y-m-d\TH:i:s\Z');
+        $report['duration_seconds'] = round(microtime(true) - $startedAt, 3);
+        $report = array_merge($report, $extra);
+        $path = UpgradeReport::write($config->varDirectory . '/upgrades', $report);
+        if ($path !== null) {
+            fwrite(STDOUT, 'Upgrade report: ' . $path . "\n");
+        } else {
+            fwrite(STDERR, 'Warning: the upgrade report could not be written.' . "\n");
+        }
+    };
 
     $say('Applying ' . count($pending) . ' migration(s)...');
 
     try {
         $done = $runner->migrate();
     } catch (Throwable $exception) {
+        $persistReport(['error' => $exception->getMessage()]);
         fwrite(STDERR, 'Migration failed: ' . $exception->getMessage() . "\n");
         if ($backup !== null) {
             fwrite(STDERR, 'The database backup is at ' . $backup['path'] . "\n");
@@ -195,6 +231,12 @@ try {
     }
 
     if ($shrunk !== []) {
+        $persistReport([
+            'error' => 'content verification failed: ' . implode(', ', array_keys($shrunk)),
+            'accounts_after' => $after,
+            'invariants_after' => $countsAfter,
+            'schema_version_after' => $backups->schemaVersion(),
+        ]);
         fwrite(STDERR, "Content verification failed; rows were lost:\n");
         foreach ($shrunk as $table => $change) {
             fwrite(STDERR, '  - ' . $table . ': ' . $change . "\n");
@@ -227,14 +269,24 @@ try {
 
     // The explicit upgrade report (#193): an operator or automation can
     // record exactly which builds produced this schema without reading logs.
-    $core = CoreVersion::details();
+    // The same payload is persisted under var/upgrades for later audits.
     $say('Build: server ' . ServerVersion::current()
         . ' · core ' . $core['version']
         . ($core['reference'] !== null ? ' (' . $core['reference'] . ')' : ''));
-    $say('Upgrade report: ' . count($done) . ' migration(s) applied in '
+    $persistReport([
+        'outcome' => 'success',
+        'applied' => $done,
+        'accounts_after' => $after,
+        'invariants_after' => $countsAfter,
+        'schema_version_after' => $backups->schemaVersion(),
+    ]);
+    $say(count($done) . ' migration(s) applied in '
         . round(microtime(true) - $startedAt, 1) . 's'
         . ($backup !== null ? ' · backup ' . $backup['path'] : ' · no backup'));
 } catch (Throwable $exception) {
+    if (isset($persistReport)) {
+        $persistReport(['error' => $exception->getMessage()]);
+    }
     fwrite(STDERR, 'Update failed: ' . $exception->getMessage() . "\n");
     exit(1);
 }
