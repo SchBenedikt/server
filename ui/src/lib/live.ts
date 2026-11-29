@@ -19,8 +19,9 @@ export interface LiveUpdatesPayload {
 
 /**
  * Turns one `/updates` payload into event-bus announcements. Hydrates
- * created and edited ids in a single `posts` call; an id present in both is
- * announced as created only, since the hydrated row already carries the edit.
+ * created and edited ids in a single `posts` call. An id in both lists is
+ * announced as created and updated: the created announcement may only queue
+ * a pending card, while the update is what repaints an already-open one.
  */
 export async function dispatchLiveUpdates(data: LiveUpdatesPayload): Promise<void> {
 	for (const id of data.deleted) {
@@ -36,11 +37,7 @@ export async function dispatchLiveUpdates(data: LiveUpdatesPayload): Promise<voi
 				announcePostCreated(post, true);
 			}
 		}
-		const created = new Set(data.created);
 		for (const id of data.edited) {
-			if (created.has(id)) {
-				continue;
-			}
 			const post = posts[id];
 			if (post !== undefined) {
 				announcePostUpdated(post);
