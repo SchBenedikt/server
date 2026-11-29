@@ -6617,13 +6617,15 @@ dialog.a-modal::backdrop {
 }
 
 .a-settings__domain-form {
-	display: flex;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
 	gap: 8px;
 	margin-top: 10px;
+	min-width: 0;
 }
 
 .a-settings__domain-form input {
-	flex: 1;
+	width: 100%;
 	min-width: 0;
 	padding: 8px 12px;
 	border: 1px solid var(--a-border);
