@@ -15,7 +15,9 @@ async function signIn(page: Page, handle: string): Promise<string> {
 
 test.describe('feed infinite scroll (#169)', () => {
 	test('continuation pages merge without duplicate or lost cards', async ({ page }) => {
-		const csrf = await signIn(page, 'alice');
+		// Bob carries this spec: post creation is limited to 30/15min per
+		// account and alice's budget is shared with the other feed specs.
+		const csrf = await signIn(page, 'bob');
 		expect(csrf).not.toBe('');
 
 		// More than one page of posts, created back to back so several share
@@ -26,9 +28,6 @@ test.describe('feed infinite scroll (#169)', () => {
 				headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
 				data: { content: `${marker}-${i}`, visibility: 'public' },
 			});
-			if (!created.ok()) {
-				console.log(`post ${i} failed: ${created.status()} ${await created.text()}`);
-			}
 			expect(created.ok(), `post ${i} created`).toBeTruthy();
 		}
 
