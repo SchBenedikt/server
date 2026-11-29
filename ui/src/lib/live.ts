@@ -4,7 +4,7 @@
  */
 import { onUnmounted, type Ref, watch } from 'vue';
 import { getApi } from './api';
-import { announceEngagement, announcePostCreated, announcePostDeleted } from './events';
+import { announceEngagement, announcePostCreated, announcePostDeleted, announcePostUpdated } from './events';
 import { applyEngagementUpdate } from './interactions';
 
 const POLL_INTERVAL_MS = 15_000;
@@ -45,6 +45,18 @@ export function useLiveUpdates(enabled: Ref<boolean>): void {
 					const post = posts[id];
 					if (post !== undefined) {
 						announcePostCreated(post, true);
+					}
+				}
+			}
+
+			// Edits keep the post's id and published_at, so they only surface
+			// here: hydrate and push an update so open cards show the new body.
+			if (data.edited.length > 0) {
+				const posts = await getApi().posts(data.edited);
+				for (const id of data.edited) {
+					const post = posts[id];
+					if (post !== undefined) {
+						announcePostUpdated(post);
 					}
 				}
 			}
