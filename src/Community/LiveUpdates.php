@@ -201,15 +201,17 @@ final class LiveUpdates
             array_map(static fn (array $row): string => (string) ($row['activity_id'] ?? ''), $deletedRemote),
         ), static fn (string $id): bool => $id !== ''));
 
-        // A post created *and* edited inside one window needs only the
-        // created announcement; a deleted one needs no update at all.
-        $skip = array_fill_keys(array_merge($createdIds, $deletedIds), true);
+        // A post created *and* edited inside one window still needs the
+        // update: the card may already be on screen from an earlier page,
+        // and only the edited announcement repaints it. Deleted posts are
+        // the exception — hydrating them would 404.
+        $deletedSet = array_fill_keys($deletedIds, true);
         $edited = array_values(array_filter(
             array_merge(
                 array_map(static fn (array $row): string => (string) ($row['id'] ?? ''), $editedLocal),
                 array_map(static fn (array $row): string => (string) ($row['activity_id'] ?? ''), $editedRemote),
             ),
-            static fn (string $id): bool => $id !== '' && !isset($skip[$id]),
+            static fn (string $id): bool => $id !== '' && !isset($deletedSet[$id]),
         ));
 
         return [
