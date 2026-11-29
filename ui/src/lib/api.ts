@@ -64,6 +64,8 @@ import type {
 	FollowRequestData,
 	BlueskyData,
 	BlueskyAccountStatus,
+	BlueskyDiagnostics,
+	BlueskyDiagnosticsCheck,
 	AtprotoMirrorStatus,
 	KokuaCategory,
 	KokuaCreatePayload,
@@ -462,6 +464,7 @@ export interface Api {
 	connectBluesky(handle: string, appPassword: string): Promise<BlueskyAccountStatus>;
 	startBlueskyOAuth(handle: string): Promise<string>;
 	disconnectBluesky(): Promise<boolean>;
+	blueskyDiagnostics(): Promise<BlueskyDiagnostics>;
 	publishToBluesky(postId: string, accountDid?: string): Promise<AtprotoPublicationStatus>;
 	atprotoPublication(postId: string, accountDid: string): Promise<AtprotoPublicationLookup>;
 	activityPubDelivery(postId: string): Promise<ActivityPubDeliveryLookup>;
@@ -3886,6 +3889,52 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 			const data = await request<{ disconnected?: unknown }>('DELETE', '/api/v1/host/bluesky');
 
 			return data?.disconnected === true;
+		},
+
+		async blueskyDiagnostics(): Promise<BlueskyDiagnostics> {
+			const data = await request<{ diagnostics?: unknown }>('GET', '/api/v1/host/bluesky/diagnostics');
+			const diagnostics = data?.diagnostics;
+
+			if (diagnostics === null || typeof diagnostics !== 'object') {
+				return { connected: false };
+			}
+
+			const value = diagnostics as Record<string, unknown>;
+			const checksValue = value.checks;
+			const checks = checksValue !== null && typeof checksValue === 'object'
+				? checksValue as Record<string, unknown>
+				: undefined;
+			const normalizeCheck = (check: unknown): BlueskyDiagnosticsCheck | undefined => {
+				if (check === null || typeof check !== 'object') {
+					return undefined;
+				}
+				const entry = check as Record<string, unknown>;
+				return {
+					ok: entry.ok === true,
+					...(typeof entry.code === 'string' ? { code: entry.code } : {}),
+					...(typeof entry.detail === 'string' ? { detail: entry.detail } : {}),
+				};
+			};
+
+			const handleCheck = checks === undefined ? undefined : normalizeCheck(checks.handle);
+			const pdsCheck = checks === undefined ? undefined : normalizeCheck(checks.pds);
+
+			return {
+				connected: value.connected === true,
+				...(typeof value.did === 'string' ? { did: value.did } : {}),
+				...(typeof value.handle === 'string' ? { handle: value.handle } : {}),
+				...(typeof value.pds_url === 'string' ? { pds_url: value.pds_url } : {}),
+				...(value.auth_method === 'app_password' || value.auth_method === 'oauth' ? { auth_method: value.auth_method } : {}),
+				...(checks !== undefined
+					? {
+						checks: {
+							...(handleCheck !== undefined ? { handle: handleCheck } : {}),
+							...(pdsCheck !== undefined ? { pds: pdsCheck } : {}),
+						},
+					}
+					: {}),
+				...(typeof value.healthy === 'boolean' ? { healthy: value.healthy } : {}),
+			};
 		},
 
 		async publishToBluesky(postId: string, accountDid?: string): Promise<AtprotoPublicationStatus> {

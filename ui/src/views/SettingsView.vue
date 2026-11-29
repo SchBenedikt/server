@@ -15,6 +15,8 @@ import { appState, setSession, showToast } from '../lib/state';
 import type {
 	AccountPreferences,
 	BlueskyAccountStatus,
+	BlueskyDiagnostics,
+	BlueskyDiagnosticsCheck,
 	DomainHide,
 	NotificationPolicy,
 	NotificationPolicyAction,
@@ -48,6 +50,42 @@ const bluesky = ref<BlueskyAccountStatus>({ connected: false });
 const blueskyPublishEnabled = ref(true);
 const blueskyHandle = ref('');
 const blueskyBusy = ref(false);
+const blueskyDiagnostics = ref<BlueskyDiagnostics | null>(null);
+const blueskyCheckBusy = ref(false);
+
+const blueskyCheckEntries = computed(() => {
+	const checks = blueskyDiagnostics.value?.checks;
+	if (checks === undefined) {
+		return [];
+	}
+
+	return [
+		{ kind: 'handle' as const, check: checks.handle },
+		{ kind: 'pds' as const, check: checks.pds },
+	].filter((entry) => entry.check !== undefined);
+});
+
+function blueskyCheckLabel(kind: 'handle' | 'pds', check: BlueskyDiagnosticsCheck | undefined): string {
+	if (check === undefined) {
+		return '';
+	}
+	if (check.ok) {
+		return t(kind === 'handle' ? 'settings.bskyCheckHandleOk' : 'settings.bskyCheckPdsOk');
+	}
+	switch (check.code) {
+		case 'bluesky_did_mismatch':
+			return t('settings.bskyCheckDidMismatch');
+		case 'bluesky_pds_changed':
+			return t('settings.bskyCheckPdsChanged');
+		case 'bluesky_handle_unknown':
+			return t('settings.bskyCheckHandleUnknown');
+		case 'bluesky_unreachable':
+		case 'bluesky_identity_unavailable':
+			return t('settings.bskyCheckUnreachable');
+		default:
+			return check.detail ?? '';
+	}
+}
 const atproto = ref<AtprotoIdentityData | null>(null);
 const atprotoHandle = ref('');
 const atprotoBusy = ref(false);
@@ -145,6 +183,7 @@ async function load(): Promise<void> {
 		try {
 			const data = await getApi().blueskyAccount();
 			bluesky.value = data.account;
+			blueskyDiagnostics.value = null;
 			blueskyPublishEnabled.value = data.publish_enabled;
 		} catch {
 			bluesky.value = { connected: false };
@@ -321,6 +360,22 @@ async function connectBluesky(): Promise<void> {
 	}
 }
 
+async function checkBluesky(): Promise<void> {
+	if (blueskyCheckBusy.value) {
+		return;
+	}
+
+	blueskyCheckBusy.value = true;
+	try {
+		blueskyDiagnostics.value = await getApi().blueskyDiagnostics();
+	} catch (caught) {
+		blueskyDiagnostics.value = null;
+		showToast(loadErrorMessage(caught, t('settings.bskyCheckFailed')), 'error');
+	} finally {
+		blueskyCheckBusy.value = false;
+	}
+}
+
 async function disconnectBluesky(): Promise<void> {
 	if (blueskyBusy.value) {
 		return;
@@ -330,6 +385,7 @@ async function disconnectBluesky(): Promise<void> {
 	try {
 		await getApi().disconnectBluesky();
 		bluesky.value = { connected: false };
+		blueskyDiagnostics.value = null;
 		showToast(t('settings.bskyDisconnected'), 'success');
 	} catch (caught) {
 		showToast(loadErrorMessage(caught, t('settings.bskyDisconnectFailed')), 'error');
@@ -1227,10 +1283,26 @@ watch(signedIn, (value) => {
 					<p v-if="blueskyPublishEnabled" class="a-settings__hint">
 						{{ t('settings.bskyMirrorNote') }}
 					</p>
-					<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="blueskyBusy" @click="disconnectBluesky">
-						<AppIcon :name="blueskyBusy ? 'refresh' : 'x'" :size="15" :class="{ 'a-spin': blueskyBusy }" />
-						{{ t('settings.disconnect') }}
-					</button>
+					<div class="a-settings__actions">
+						<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="blueskyCheckBusy" @click="checkBluesky">
+							<AppIcon :name="blueskyCheckBusy ? 'refresh' : 'check'" :size="15" :class="{ 'a-spin': blueskyCheckBusy }" />
+							{{ t('settings.bskyCheck') }}
+						</button>
+						<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="blueskyBusy" @click="disconnectBluesky">
+							<AppIcon :name="blueskyBusy ? 'refresh' : 'x'" :size="15" :class="{ 'a-spin': blueskyBusy }" />
+							{{ t('settings.disconnect') }}
+						</button>
+					</div>
+					<ul v-if="blueskyDiagnostics?.checks" class="a-settings__diagnostics">
+						<li
+							v-for="entry in blueskyCheckEntries"
+							:key="entry.check?.code ?? entry.check?.detail ?? entry.kind"
+							:class="{ 'a-settings__diagnostics--failed': entry.check?.ok === false }"
+						>
+							<AppIcon :name="entry.check?.ok ? 'check' : 'alert'" :size="14" />
+							<span>{{ blueskyCheckLabel(entry.kind, entry.check) }}</span>
+						</li>
+					</ul>
 				</div>
 
 				<form v-else class="a-settings__bluesky" @submit.prevent="connectBluesky">

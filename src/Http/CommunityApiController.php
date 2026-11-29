@@ -800,6 +800,16 @@ final class CommunityApiController
                 ]);
             }
 
+            if ($method === 'GET' && $path === '/api/v1/host/bluesky/diagnostics') {
+                if ($userId === null) {
+                    return $this->error(401, 'not_authenticated', 'Sign in to diagnose your Bluesky connection.');
+                }
+
+                return Response::json([
+                    'diagnostics' => $this->runtime->blueskyAccounts->diagnose($userId),
+                ]);
+            }
+
             if ($method === 'GET' && $path === '/api/v1/host/bluesky/publication-status') {
                 if ($userId === null) {
                     return $this->error(401, 'not_authenticated', 'Sign in to see your Bluesky publication status.');
