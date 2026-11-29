@@ -37,6 +37,13 @@ final class Version202611290008GroupedConversations implements Migration
             'grouped_conversations',
             'INTEGER NOT NULL DEFAULT 0',
         );
+
+        // Until now the grouped presentation rode on the show-replies
+        // opt-in, so accounts that already see replies keep the collapsed
+        // cards they are used to instead of silently switching to flat rows.
+        $connection->execute(
+            'UPDATE account_preference SET grouped_conversations = 1 WHERE show_replies = 1',
+        );
     }
 
     public function down(Connection $connection): void
