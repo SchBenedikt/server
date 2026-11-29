@@ -52,6 +52,7 @@ const blueskyHandle = ref('');
 const blueskyBusy = ref(false);
 const blueskyDiagnostics = ref<BlueskyDiagnostics | null>(null);
 const blueskyCheckBusy = ref(false);
+const blueskyConfirmDisconnect = ref(false);
 
 const blueskyCheckEntries = computed(() => {
 	const checks = blueskyDiagnostics.value?.checks;
@@ -184,6 +185,7 @@ async function load(): Promise<void> {
 			const data = await getApi().blueskyAccount();
 			bluesky.value = data.account;
 			blueskyDiagnostics.value = null;
+			blueskyConfirmDisconnect.value = false;
 			blueskyPublishEnabled.value = data.publish_enabled;
 		} catch {
 			bluesky.value = { connected: false };
@@ -380,14 +382,20 @@ async function disconnectBluesky(): Promise<void> {
 	if (blueskyBusy.value) {
 		return;
 	}
+	if (!blueskyConfirmDisconnect.value) {
+		blueskyConfirmDisconnect.value = true;
+		return;
+	}
 
 	blueskyBusy.value = true;
 	try {
 		await getApi().disconnectBluesky();
 		bluesky.value = { connected: false };
 		blueskyDiagnostics.value = null;
+		blueskyConfirmDisconnect.value = false;
 		showToast(t('settings.bskyDisconnected'), 'success');
 	} catch (caught) {
+		blueskyConfirmDisconnect.value = false;
 		showToast(loadErrorMessage(caught, t('settings.bskyDisconnectFailed')), 'error');
 	} finally {
 		blueskyBusy.value = false;
@@ -1288,9 +1296,15 @@ watch(signedIn, (value) => {
 							<AppIcon :name="blueskyCheckBusy ? 'refresh' : 'check'" :size="15" :class="{ 'a-spin': blueskyCheckBusy }" />
 							{{ t('settings.bskyCheck') }}
 						</button>
-						<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="blueskyBusy" @click="disconnectBluesky">
+						<button
+							type="button"
+							class="a-btn a-btn--ghost a-btn--small"
+							:class="{ 'a-btn--danger': blueskyConfirmDisconnect }"
+							:disabled="blueskyBusy"
+							@click="disconnectBluesky"
+						>
 							<AppIcon :name="blueskyBusy ? 'refresh' : 'x'" :size="15" :class="{ 'a-spin': blueskyBusy }" />
-							{{ t('settings.disconnect') }}
+							{{ blueskyConfirmDisconnect ? t('settings.confirmDisconnect') : t('settings.disconnect') }}
 						</button>
 					</div>
 					<ul v-if="blueskyDiagnostics?.checks" class="a-settings__diagnostics">
