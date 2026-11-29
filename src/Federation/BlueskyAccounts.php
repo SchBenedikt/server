@@ -11,6 +11,7 @@ namespace AlohaSocial\Server\Federation;
 
 use AlohaSocial\Core\Domain\Atproto\AtprotoAccount;
 use AlohaSocial\Core\Domain\Atproto\AtprotoAccountCollectionResolver;
+use AlohaSocial\Core\Domain\Atproto\AtprotoOAuthServer;
 use AlohaSocial\Core\Domain\Atproto\AtprotoOAuthSession;
 use AlohaSocial\Core\Domain\Atproto\AtprotoSessionRefreshException;
 use AlohaSocial\Core\Platform\Clock\Clock;
@@ -27,6 +28,7 @@ use AlohaSocial\Core\Security\SecretBoxException;
 use AlohaSocial\Core\Support\Time;
 use AlohaSocial\Core\Protocol\Atproto\Es256DpopProofProvider;
 use AlohaSocial\Core\Protocol\Atproto\DpopResourceProofProvider;
+use AlohaSocial\Core\Protocol\Atproto\XrpcAtprotoOAuthClient;
 use AlohaSocial\Core\Protocol\Atproto\XrpcAtprotoSessionRefresher;
 use DateTimeImmutable;
 
@@ -47,6 +49,7 @@ use function parse_url;
 use function preg_match;
 use function rawurldecode;
 use function rtrim;
+use function str_ends_with;
 use function str_pad;
 use function str_starts_with;
 use function strlen;
@@ -668,6 +671,15 @@ final class BlueskyAccounts implements AtprotoAccountCollectionResolver
      */
     private function revokePdsSession(string $localUserId): void
     {
+        if ($this->oauthRow($localUserId) !== null) {
+            // An OAuth-linked account holds an authorization-server grant,
+            // not a PDS session: com.atproto.server.deleteSession does not
+            // apply, so the refresh token is revoked at the AS instead.
+            $this->revokeOAuthGrant($localUserId);
+
+            return;
+        }
+
         $row = $this->row($localUserId);
         if ($row === null) {
             return;
@@ -691,6 +703,91 @@ final class BlueskyAccounts implements AtprotoAccountCollectionResolver
                 rtrim((string) $row['pds_url'], '/') . '/xrpc/com.atproto.server.deleteSession',
                 ['Authorization' => 'Bearer ' . $refreshToken, 'Accept' => 'application/json'],
             );
+        } catch (\Throwable) {
+            // Revocation is best-effort; local state is authoritative here.
+        }
+    }
+
+    /**
+     * Revokes the OAuth refresh token at the authorization server so
+     * disconnecting also kills the grant server-side. The AS metadata is
+     * re-read at disconnect time because only issuer, token endpoint, client
+     * id, scope and the DPoP key are stored. Best-effort like the PDS
+     * session revocation: an unreachable AS must never block the unlink,
+     * and no token is ever logged or returned.
+     */
+    private function revokeOAuthGrant(string $localUserId): void
+    {
+        $oauth = $this->oauthRow($localUserId);
+        if ($oauth === null) {
+            return;
+        }
+
+        try {
+            $row = $this->db->fetchOne(
+                'SELECT did, access_token, refresh_token FROM atproto_account WHERE account_id = :account_id',
+                ['account_id' => $localUserId],
+            );
+            if ($row === null) {
+                return;
+            }
+
+            $issuer = rtrim((string) $oauth['issuer'], '/');
+            $refreshToken = $this->box->open((string) $row['refresh_token']);
+            $accessToken = $this->box->open((string) $row['access_token']);
+            $pem = $this->box->open((string) $oauth['dpop_private_key']);
+            if ($issuer === '' || $refreshToken === '' || $accessToken === '' || $pem === '') {
+                return;
+            }
+
+            $metadata = $this->request(
+                'GET',
+                $issuer . '/.well-known/oauth-authorization-server',
+                ['Accept' => 'application/json'],
+            );
+            if (!$metadata->isSuccessful()) {
+                return;
+            }
+            $document = $this->decode($metadata);
+
+            $authorization = $document['authorization_endpoint'] ?? null;
+            $tokenEndpoint = $document['token_endpoint'] ?? null;
+            $parEndpoint = $document['pushed_authorization_request_endpoint'] ?? null;
+            $revocation = $document['revocation_endpoint'] ?? null;
+            if (!is_string($authorization) || $authorization === ''
+                || !is_string($tokenEndpoint) || $tokenEndpoint === ''
+                || !is_string($parEndpoint) || $parEndpoint === ''
+                || !is_string($revocation) || $revocation === ''
+            ) {
+                return;
+            }
+
+            $server = new AtprotoOAuthServer($issuer, $authorization, $tokenEndpoint, $parEndpoint, $revocation);
+            $session = new AtprotoOAuthSession(
+                did: (string) $row['did'],
+                tokenEndpoint: (string) $oauth['token_endpoint'],
+                clientId: (string) $oauth['client_id'],
+                accessToken: $accessToken,
+                refreshToken: $refreshToken,
+                scope: (string) $oauth['scope'],
+                // Revocation never inspects expiry; any future instant works.
+                expiresAt: new DateTimeImmutable('+1 hour'),
+            );
+
+            $clientId = (string) $oauth['client_id'];
+            // revoke() never uses the redirect URI; derive the sibling
+            // callback this host registered next to its client metadata.
+            $redirectUri = str_ends_with($clientId, '/oauth/atproto/client-metadata.json')
+                ? substr($clientId, 0, -strlen('client-metadata.json')) . 'callback'
+                : $issuer;
+
+            (new XrpcAtprotoOAuthClient(
+                $this->http,
+                new Es256DpopProofProvider($pem, $this->clock),
+                $this->clock,
+                $clientId,
+                $redirectUri,
+            ))->revoke($server, $session);
         } catch (\Throwable) {
             // Revocation is best-effort; local state is authoritative here.
         }
