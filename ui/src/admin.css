@@ -259,6 +259,14 @@
 	line-height: 1.45;
 }
 
+.a-admin-card__actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+}
+
 .a-admin-pill {
 	display: inline-flex;
 	align-items: center;
