@@ -2002,6 +2002,14 @@ button.a-nav__item {
 	font-size: 11px;
 }
 
+/* The badge text is generated content, not a DOM text node: inside the
+   image button it would count as visible text that the button's aria-label
+   does not contain (axe label-content-name-mismatch). Screen readers get
+   the same signal from the button label, so the badge is aria-hidden. */
+.a-media__alt::before {
+	content: 'ALT';
+}
+
 .a-media__alt {
 	position: absolute;
 	right: 8px;
