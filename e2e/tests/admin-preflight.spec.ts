@@ -42,5 +42,9 @@ test.describe('admin federation preflight (#190)', () => {
 
 		// The summary pill reports ok/warn/fail/skip counts after the run.
 		await expect(page.locator('.a-admin-pill').first()).toBeVisible();
+
+		// The sanitized report can be copied for a support ticket (#190).
+		const copyButton = page.locator('button', { hasText: /copy report|bericht kopieren/i });
+		await expect(copyButton).toBeEnabled();
 	});
 });
