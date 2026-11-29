@@ -18,6 +18,8 @@ php bin/update.php                 # backup, migrate and verify accounts
 php bin/setup-token.php            # first-run setup URL; never deletes data
 php bin/reset.php                  # back up, empty the instance, print setup URL
 php bin/doctor.php                 # paths, schema, key, database and mail
+php bin/doctor.php --json          # machine-readable report incl. preflight
+php bin/doctor.php --external      # also verify public DNS/HTTPS/NodeInfo/WebFinger/PDS
 ```
 
 `GET /readyz` is the readiness probe: it checks the database, the Core schema
