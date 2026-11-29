@@ -7,6 +7,7 @@ import { computed, ref } from 'vue';
 import PageHeader from '../components/PageHeader.vue';
 import TimelineFeed from '../components/TimelineFeed.vue';
 import MediaGallery from '../components/MediaGallery.vue';
+import ShortsFeed from '../components/ShortsFeed.vue';
 import { route } from '../lib/router';
 import { t } from '../lib/i18n';
 
@@ -19,11 +20,16 @@ const videos = computed(() => route.value.name === 'media' && route.value.media 
 const media = computed(() => (videos.value ? 'video' as const : 'image' as const));
 const local = ref(false);
 const kind = computed(() => (local.value ? 'public' as const : 'federated' as const));
-const view = ref<'list' | 'grid'>(
-	typeof localStorage !== 'undefined' && localStorage.getItem('media.view') === 'grid' ? 'grid' : 'list',
+// Shorts is a vertical video surface, so it only exists on the Videos tab;
+// a persisted 'shorts' choice falls back to list on Photos.
+const requested = ref<'list' | 'grid' | 'shorts'>(
+	typeof localStorage !== 'undefined' && ['list', 'grid', 'shorts'].includes(localStorage.getItem('media.view') ?? '')
+		? localStorage.getItem('media.view') as 'list' | 'grid' | 'shorts'
+		: 'list',
 );
-function setView(next: 'list' | 'grid'): void {
-	view.value = next;
+const view = computed(() => (videos.value ? requested.value : requested.value === 'grid' ? 'grid' : 'list'));
+function setView(next: 'list' | 'grid' | 'shorts'): void {
+	requested.value = next;
 	try {
 		localStorage.setItem('media.view', next);
 	} catch {
@@ -97,6 +103,17 @@ function setView(next: 'list' | 'grid'): void {
 				{{ t('media.viewList') }}
 			</button>
 			<button
+				v-if="videos"
+				class="a-tabs__item"
+				:class="{ 'a-tabs__item--active': view === 'shorts' }"
+				type="button"
+				role="tab"
+				:aria-selected="view === 'shorts'"
+				@click="setView('shorts')"
+			>
+				{{ t('media.viewShorts') }}
+			</button>
+			<button
 				class="a-tabs__item"
 				:class="{ 'a-tabs__item--active': view === 'grid' }"
 				type="button"
@@ -108,6 +125,11 @@ function setView(next: 'list' | 'grid'): void {
 			</button>
 		</div>
 
+		<ShortsFeed
+			v-if="view === 'shorts'"
+			:key="`shorts:${kind}`"
+			:kind="kind"
+		/>
 		<MediaGallery
 			v-if="view === 'grid'"
 			:key="`${kind}:${media}`"
@@ -115,7 +137,7 @@ function setView(next: 'list' | 'grid'): void {
 			:media="media"
 		/>
 		<TimelineFeed
-			v-else
+			v-else-if="view === 'list'"
 			:kind="kind"
 			:media="media"
 			empty-icon="image"
