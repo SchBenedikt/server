@@ -160,6 +160,24 @@ final class InstallationIdentityTest extends TestCase
         );
     }
 
+    public function testUnicodeHostnamesNormalizeToTheirAForm(): void
+    {
+        self::assertSame(
+            'https://xn--exmple-cua.com',
+            InstallationIdentity::normalizeOrigin('https://exämple.com'),
+        );
+        self::assertSame(
+            'https://xn--exmple-cua.com:8443',
+            InstallationIdentity::normalizeOrigin('https://exämple.com:8443'),
+        );
+    }
+
+    public function testIpLiteralHostsAreNotIdnaConverted(): void
+    {
+        self::assertSame('http://127.0.0.1:3000', InstallationIdentity::normalizeOrigin('http://127.0.0.1:3000'));
+        self::assertSame('http://[::1]:3000', InstallationIdentity::normalizeOrigin('http://[::1]:3000'));
+    }
+
     private function fileId(string $path): string
     {
         $data = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);

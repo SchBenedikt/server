@@ -16,8 +16,11 @@ use AlohaSocial\Core\Platform\Http\BoundedHttpClient;
 use AlohaSocial\Server\Config\HostConfig;
 use AlohaSocial\Server\Migrations\MigrationRunner;
 use AlohaSocial\Server\Migrations\Migrations;
+use AlohaSocial\Server\Support\LogRedactor;
 use Throwable;
 
+use function filter_var;
+use function function_exists;
 use function in_array;
 use function is_array;
 use function is_dir;
@@ -73,13 +76,15 @@ final class FederationPreflight
         ];
 
         if (!$external) {
-            foreach (['origin', 'nodeinfo', 'webfinger'] as $id) {
+            foreach (['origin', 'dns', 'nodeinfo', 'webfinger', 'pds'] as $id) {
                 $checks[] = $this->check($id, 'external', 'skip', 'External checks not run', 'Pass external=1 to verify the public origin.', null);
             }
         } else {
+            $checks[] = $this->checkDns();
             $checks[] = $this->checkPublicOrigin();
             $checks[] = $this->checkNodeInfo();
             $checks[] = $this->checkWebFinger();
+            $checks[] = $this->checkPds();
         }
 
         $summary = ['ok' => 0, 'warn' => 0, 'fail' => 0, 'skip' => 0];
@@ -130,7 +135,7 @@ final class FederationPreflight
         try {
             $this->db->fetchValue('SELECT 1');
         } catch (DatabaseException $exception) {
-            return $this->check('database', 'local', 'fail', 'Database is not reachable', $exception->getMessage(), 'Check ALOHASOCIAL_DATABASE_* and run php bin/doctor.php.');
+            return $this->check('database', 'local', 'fail', 'Database is not reachable', LogRedactor::text($exception->getMessage()), 'Check ALOHASOCIAL_DATABASE_* and run php bin/doctor.php.');
         }
 
         return $this->check('database', 'local', 'ok', 'Database reachable', null, null);
@@ -150,7 +155,7 @@ final class FederationPreflight
                 }
             }
         } catch (Throwable $exception) {
-            return $this->check('schema', 'local', 'fail', 'Schema state could not be read', $exception->getMessage(), 'Run php bin/doctor.php for migration details.');
+            return $this->check('schema', 'local', 'fail', 'Schema state could not be read', LogRedactor::text($exception->getMessage()), 'Run php bin/doctor.php for migration details.');
         }
 
         if ($pending > 0) {
@@ -223,6 +228,37 @@ final class FederationPreflight
         }
 
         return $this->check('storage', 'local', 'ok', 'Blob storage writable', $dir, null);
+    }
+
+    /**
+     * DNS is verified separately from the HTTPS probe so an operator can tell
+     * "the name does not resolve" apart from "the proxy refuses the request".
+     */
+    private function checkDns(): array
+    {
+        $base = $this->config->instanceUrl;
+        $host = parse_url($base, PHP_URL_HOST);
+        if (!is_string($host) || $host === '') {
+            return $this->check('dns', 'external', 'fail', 'Instance URL has no host', $base, 'Fix ALOHASOCIAL_INSTANCE_URL.');
+        }
+
+        $bare = strtolower(trim($host, '[]'));
+        if (in_array($bare, ['localhost', '127.0.0.1', '::1'], true)
+            || filter_var($bare, FILTER_VALIDATE_IP) !== false
+        ) {
+            return $this->check('dns', 'external', 'skip', 'Literal or loopback host', $host, 'Peers need a public DNS name; this check applies to real hostnames.');
+        }
+
+        if (!function_exists('dns_get_record')) {
+            return $this->check('dns', 'external', 'skip', 'DNS lookup unavailable', null, 'The dns extension is not loaded; verify the name resolves from another host.');
+        }
+
+        $records = @dns_get_record($bare, DNS_A + DNS_AAAA);
+        if (!is_array($records) || $records === []) {
+            return $this->check('dns', 'external', 'fail', 'Hostname does not resolve', $host, 'Fix the DNS A/AAAA record for ' . $host . ' before peers can reach this instance.');
+        }
+
+        return $this->check('dns', 'external', 'ok', 'Hostname resolves', $host . ' (' . count($records) . ' record(s))', null);
     }
 
     private function checkPublicOrigin(): array
@@ -337,6 +373,35 @@ final class FederationPreflight
         }
 
         return $this->check('webfinger', 'external', 'warn', 'WebFinger returned an unexpected response', 'HTTP ' . $status, 'Check the application logs for the webfinger route.');
+    }
+
+    /**
+     * When the native AT Protocol PDS is enabled, verify it actually answers
+     * its unauthenticated describeServer endpoint. A configured-but-dead PDS
+     * silently breaks every linked identity, so this is a hard failure.
+     */
+    private function checkPds(): array
+    {
+        if (!$this->config->atprotoPds) {
+            return $this->check('pds', 'external', 'skip', 'Native PDS is disabled', 'Enable ALOHASOCIAL_ATPROTO_PDS to serve AT Protocol identities.', null);
+        }
+
+        $pds = $this->config->atprotoPdsUrl;
+        [$status, $body] = $this->get($pds . '/xrpc/com.atproto.server.describeServer', ['Accept' => 'application/json']);
+        if ($status === null) {
+            return $this->check('pds', 'external', 'fail', 'Configured PDS did not answer', $pds, 'Check ALOHASOCIAL_ATPROTO_PDS_URL, DNS and the reverse proxy route for /xrpc/.');
+        }
+        if ($status !== 200 || !is_string($body)) {
+            return $this->check('pds', 'external', 'fail', 'PDS endpoint returned an unexpected status', 'HTTP ' . $status . ' from ' . $pds, 'Verify the PDS serves com.atproto.server.describeServer at ' . $pds . '/xrpc/.');
+        }
+
+        $data = json_decode($body, true);
+        $did = is_array($data) ? ($data['did'] ?? null) : null;
+        if (!is_string($did) || $did === '') {
+            return $this->check('pds', 'external', 'warn', 'PDS answered without a DID', $pds, 'Peers resolve the PDS through its DID document; verify the describeServer response.');
+        }
+
+        return $this->check('pds', 'external', 'ok', 'PDS identity endpoint answers', $did, null);
     }
 
     /**
