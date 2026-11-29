@@ -38,11 +38,13 @@ use function preg_match;
 use function putenv;
 use function random_bytes;
 use function rtrim;
+use function str_contains;
 use function str_starts_with;
 use function strtolower;
 use function trim;
 
 use const FILTER_VALIDATE_EMAIL;
+use const FILTER_VALIDATE_INT;
 use const JSON_UNESCAPED_SLASHES;
 use const JSON_UNESCAPED_UNICODE;
 
@@ -249,6 +251,9 @@ final class SetupService
             $fields['password_confirm'] = 'The passwords do not match.';
         }
 
+        [$mailSettings, $mailSecrets, $mailErrors] = $this->mailSettings($input);
+        $fields += $mailErrors;
+
         if ($fields !== []) {
             throw new SetupException('Please check the highlighted fields.', $fields);
         }
@@ -260,19 +265,23 @@ final class SetupService
             'ALOHASOCIAL_CONTACT_EMAIL' => $contact,
             'ALOHASOCIAL_SECURE_COOKIES' => str_starts_with($url, 'https://') ? 'true' : 'false',
         ];
+        // The journal records every non-secret setting for diagnostics; the
+        // SMTP password is written to the env file but never journaled.
+        $journalSettings = $settings + $mailSettings;
+        $envWrites = $journalSettings + $mailSecrets;
         $now = $this->clock->now();
         $passwordHash = $this->hasher->hash($password);
         $this->journal->write([
             'created_at' => Time::format($now),
             'env_file' => $this->config->envFile,
             'env_before' => $this->readEnvironment(),
-            'settings' => $settings,
+            'settings' => $journalSettings,
             'handle' => $handle,
         ]);
 
         try {
             $account = $this->db->transaction(function () use (
-                $settings,
+                $envWrites,
                 $handle,
                 $email,
                 $displayName,
@@ -303,7 +312,7 @@ final class SetupService
                 // The environment cannot join the transaction. Write it while
                 // the transaction is open and after the journal snapshot, so
                 // a later failure rolls back and reconcile restores it.
-                EnvFile::set($this->config->envFile, $settings);
+                EnvFile::set($this->config->envFile, $envWrites);
 
                 $this->db->execute(
                     'INSERT INTO admin_audit (id, actor_id, action, target_type, target_id, details, created_at)'
@@ -339,10 +348,10 @@ final class SetupService
 
         // The database commit is the point of no return. Refresh this process
         // before dropping the recovery record.
-        foreach ($settings as $key => $value) {
+        foreach ($envWrites as $key => $value) {
             putenv($key . '=' . $value);
         }
-        HostConfig::markLoadedEnvironment($settings);
+        HostConfig::markLoadedEnvironment($envWrites);
         $this->token->clear();
         $this->journal->clear();
 
@@ -429,6 +438,83 @@ final class SetupService
         $host = parse_url($url, PHP_URL_HOST);
 
         return in_array($host, ['localhost', '127.0.0.1', '::1'], true);
+    }
+
+    /**
+     * Optional SMTP configuration collected by the wizard. Returns the
+     * env-file settings, the secret subset that must not be journaled, and
+     * per-field errors. An absent or `log` transport writes nothing: the
+     * compiled default already keeps mail in the log.
+     *
+     * @param array<string, mixed> $input
+     * @return array{0: array<string, string>, 1: array<string, string>, 2: array<string, string>}
+     */
+    private function mailSettings(array $input): array
+    {
+        $transport = strtolower($this->text($input, 'mail_transport'));
+        if ($transport === '' || $transport === 'log') {
+            return [[], [], []];
+        }
+        if ($transport !== 'smtp') {
+            return [[], [], ['mail_transport' => 'Choose "log" or "smtp".']];
+        }
+
+        $errors = [];
+        $host = $this->text($input, 'smtp_host');
+        if ($host === '' || mb_strlen($host) > 255 || preg_match('/[\s\/@]/', $host) === 1) {
+            $errors['smtp_host'] = 'Enter the SMTP server hostname.';
+        }
+
+        $portRaw = $this->text($input, 'smtp_port');
+        $port = $portRaw === '' ? 587 : filter_var($portRaw, FILTER_VALIDATE_INT);
+        if ($port === false || $port < 1 || $port > 65535) {
+            $errors['smtp_port'] = 'Port must be a number between 1 and 65535.';
+        }
+
+        $encryption = strtolower($this->text($input, 'smtp_encryption'));
+        if ($encryption === '') {
+            $encryption = 'starttls';
+        }
+        if (!in_array($encryption, ['starttls', 'tls', 'none'], true)) {
+            $errors['smtp_encryption'] = 'Choose starttls, tls or none.';
+        }
+
+        $user = $this->text($input, 'smtp_user');
+        if ($encryption === 'none' && $user !== '') {
+            $errors['smtp_user'] = 'SMTP authentication needs TLS; choose starttls or tls, or leave the username empty.';
+        }
+
+        $from = $this->text($input, 'mail_from');
+        if ($from !== '' && (filter_var($from, FILTER_VALIDATE_EMAIL) === false || str_contains($from, "\n") || str_contains($from, "\r"))) {
+            $errors['mail_from'] = 'Enter a valid sender address or leave it empty.';
+        }
+
+        if ($errors !== []) {
+            return [[], [], $errors];
+        }
+
+        $settings = [
+            'ALOHASOCIAL_MAIL_TRANSPORT' => 'smtp',
+            'ALOHASOCIAL_SMTP_HOST' => $host,
+            'ALOHASOCIAL_SMTP_PORT' => (string) $port,
+            'ALOHASOCIAL_SMTP_ENCRYPTION' => $encryption,
+        ];
+        if ($user !== '') {
+            $settings['ALOHASOCIAL_SMTP_USER'] = $user;
+        }
+        if ($from !== '') {
+            $settings['ALOHASOCIAL_MAIL_FROM'] = $from;
+        }
+
+        // The password keeps its exact bytes like the account password, but
+        // unlike every other setup value it never enters the recovery journal.
+        $secrets = [];
+        $password = $this->secret($input, 'smtp_password');
+        if ($password !== '') {
+            $secrets['ALOHASOCIAL_SMTP_PASSWORD'] = $password;
+        }
+
+        return [$settings, $secrets, []];
     }
 
     /**
