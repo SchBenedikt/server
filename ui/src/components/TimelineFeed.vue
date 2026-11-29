@@ -229,7 +229,7 @@ defineExpose({
 				:key="row.key"
 				:data-feed-post-id="row.post?.id"
 			>
-				<div v-if="row.divider === true" class="a-feed__unread" role="separator">
+				<div v-if="row.divider === true" class="a-feed__unread">
 					<span class="a-feed__unread-line" aria-hidden="true" />
 					<span class="a-feed__unread-label">
 						{{ t(timeline.unreadCount.value === 1 ? 'feed.newPostOne' : 'feed.newPosts', { count: timeline.unreadCount.value }) }}
