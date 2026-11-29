@@ -356,7 +356,8 @@ if ($digestOut !== null && !$dryRun) {
     }
     $repliesByPost = [];
     foreach ($db->fetchAll(
-        'SELECT in_reply_to_id, COUNT(*) AS c FROM social_post WHERE in_reply_to_id LIKE :prefix GROUP BY in_reply_to_id',
+        'SELECT in_reply_to_id, COUNT(*) AS c FROM social_post'
+        . ' WHERE in_reply_to_id LIKE :prefix AND deleted_at IS NULL GROUP BY in_reply_to_id',
         ['prefix' => $postPrefix],
     ) as $row) {
         $repliesByPost[(string) $row['in_reply_to_id']] = (int) $row['c'];

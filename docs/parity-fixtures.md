@@ -63,6 +63,10 @@ Digest comparison is adapter-neutral: it reads the semantic tables, not a
 database dump, so SQLite and PostgreSQL runs of the same seed are directly
 comparable.
 
+The behavioural half of the contract — API reads and writes over a live
+host, normalization, the `--expect` gate and failure artifacts — lives in
+[parity-contract.md](parity-contract.md) (`bin/parity-contract.php`).
+
 ## Limits
 
 - The fixture exercises local content only; federation behaviour needs real
