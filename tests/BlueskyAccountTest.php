@@ -60,6 +60,8 @@ final class FakeBlueskyHttpClient implements BoundedHttpClient
 
     public string $resolvedDid = 'did:plc:alice123';
 
+    public ?int $resolveHandleStatus = null;
+
     /** @var array<string, array{cid: string, value: array<string, mixed>}> */
     public array $records = [];
 
@@ -73,6 +75,10 @@ final class FakeBlueskyHttpClient implements BoundedHttpClient
         $this->requests[] = ['method' => $method, 'url' => $url, 'headers' => $headers, 'body' => $body];
 
         if (str_contains($url, 'com.atproto.identity.resolveHandle')) {
+            if ($this->resolveHandleStatus !== null) {
+                return new HttpResponse($this->resolveHandleStatus, [], '{"message":"Handle not found"}');
+            }
+
             return new HttpResponse(200, [], json_encode(['did' => $this->resolvedDid], JSON_THROW_ON_ERROR));
         }
 
@@ -1090,5 +1096,48 @@ final class BlueskyAccountTest extends TestCase
             self::assertSame(409, $exception->status);
             self::assertSame('bluesky_already_connected', $exception->errorCode);
         }
+    }
+
+    public function testDiagnoseReportsAHealthyConnection(): void
+    {
+        self::assertSame(['connected' => false], $this->bluesky->diagnose('alice'));
+
+        $this->bluesky->connect('alice', 'alice.bsky.social', 'abcd-efgh-ijkl-mnop');
+        $diagnostics = $this->bluesky->diagnose('alice');
+
+        self::assertTrue($diagnostics['connected']);
+        self::assertTrue($diagnostics['healthy']);
+        self::assertSame('did:plc:alice123', $diagnostics['did']);
+        self::assertSame('app_password', $diagnostics['auth_method']);
+        self::assertTrue($diagnostics['checks']['handle']['ok']);
+        self::assertTrue($diagnostics['checks']['pds']['ok']);
+        self::assertArrayNotHasKey('access_token', $diagnostics);
+        self::assertArrayNotHasKey('refresh_token', $diagnostics);
+    }
+
+    public function testDiagnoseReportsHandleAndPdsDrift(): void
+    {
+        $this->bluesky->connect('alice', 'alice.bsky.social', 'abcd-efgh-ijkl-mnop');
+
+        $this->http->resolvedDid = 'did:plc:someoneelse';
+        $diagnostics = $this->bluesky->diagnose('alice');
+        self::assertFalse($diagnostics['healthy']);
+        self::assertFalse($diagnostics['checks']['handle']['ok']);
+        self::assertSame('bluesky_did_mismatch', $diagnostics['checks']['handle']['code']);
+
+        $this->http->resolvedDid = 'did:plc:alice123';
+        $this->http->pdsEndpoint = 'https://moved-pds.example.test';
+        $diagnostics = $this->bluesky->diagnose('alice');
+        self::assertFalse($diagnostics['healthy']);
+        self::assertTrue($diagnostics['checks']['handle']['ok']);
+        self::assertFalse($diagnostics['checks']['pds']['ok']);
+        self::assertSame('bluesky_pds_changed', $diagnostics['checks']['pds']['code']);
+
+        $this->http->pdsEndpoint = 'https://pds.example.test';
+        $this->http->resolveHandleStatus = 404;
+        $diagnostics = $this->bluesky->diagnose('alice');
+        self::assertFalse($diagnostics['healthy']);
+        self::assertSame('bluesky_handle_unknown', $diagnostics['checks']['handle']['code']);
+        self::assertTrue($diagnostics['checks']['pds']['ok']);
     }
 }
