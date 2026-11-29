@@ -6,8 +6,55 @@ import { onUnmounted, type Ref, watch } from 'vue';
 import { getApi } from './api';
 import { announceEngagement, announcePostCreated, announcePostDeleted, announcePostUpdated } from './events';
 import { applyEngagementUpdate } from './interactions';
+import type { RemoteEngagementUpdate } from './types';
 
 const POLL_INTERVAL_MS = 15_000;
+
+export interface LiveUpdatesPayload {
+	created: string[];
+	edited: string[];
+	deleted: string[];
+	engagement: RemoteEngagementUpdate[];
+}
+
+/**
+ * Turns one `/updates` payload into event-bus announcements. Hydrates
+ * created and edited ids in a single `posts` call; an id present in both is
+ * announced as created only, since the hydrated row already carries the edit.
+ */
+export async function dispatchLiveUpdates(data: LiveUpdatesPayload): Promise<void> {
+	for (const id of data.deleted) {
+		announcePostDeleted(id, true);
+	}
+
+	const hydrate = [...new Set([...data.created, ...data.edited])];
+	if (hydrate.length > 0) {
+		const posts = await getApi().posts(hydrate);
+		for (const id of data.created) {
+			const post = posts[id];
+			if (post !== undefined) {
+				announcePostCreated(post, true);
+			}
+		}
+		const created = new Set(data.created);
+		for (const id of data.edited) {
+			if (created.has(id)) {
+				continue;
+			}
+			const post = posts[id];
+			if (post !== undefined) {
+				announcePostUpdated(post);
+			}
+		}
+	}
+
+	// Origin counters change without a post row changing. Apply the
+	// snapshot to the open cards so an idle tab catches up on its own.
+	for (const update of data.engagement) {
+		applyEngagementUpdate(update);
+		announceEngagement(update);
+	}
+}
 
 /**
  * Keeps an open page current without a websocket.
@@ -34,39 +81,7 @@ export function useLiveUpdates(enabled: Ref<boolean>): void {
 		try {
 			const data = await getApi().updates(cursor);
 			cursor = data.cursor;
-
-			for (const id of data.deleted) {
-				announcePostDeleted(id, true);
-			}
-
-			if (data.created.length > 0) {
-				const posts = await getApi().posts(data.created);
-				for (const id of data.created) {
-					const post = posts[id];
-					if (post !== undefined) {
-						announcePostCreated(post, true);
-					}
-				}
-			}
-
-			// Edits keep the post's id and published_at, so they only surface
-			// here: hydrate and push an update so open cards show the new body.
-			if (data.edited.length > 0) {
-				const posts = await getApi().posts(data.edited);
-				for (const id of data.edited) {
-					const post = posts[id];
-					if (post !== undefined) {
-						announcePostUpdated(post);
-					}
-				}
-			}
-
-			// Origin counters change without a post row changing. Apply the
-			// snapshot to the open cards so an idle tab catches up on its own.
-			for (const update of data.engagement) {
-				applyEngagementUpdate(update);
-				announceEngagement(update);
-			}
+			await dispatchLiveUpdates(data);
 		} catch {
 			// Best effort: keep the cursor and retry on the next tick.
 		} finally {
