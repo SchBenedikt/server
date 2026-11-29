@@ -416,6 +416,7 @@ async function save(): Promise<void> {
 			dm_policy: current.dm_policy,
 			show_boosts: current.show_boosts,
 			show_replies: current.show_replies,
+			grouped_conversations: current.grouped_conversations,
 			discoverable: current.discoverable,
 			locked: current.locked,
 			notify_follows: current.notify_follows,
@@ -984,6 +985,18 @@ watch(signedIn, (value) => {
 						type="checkbox"
 						:checked="preferences.show_replies"
 						@change="toggleFlag('show_replies')"
+					>
+				</label>
+
+				<label class="a-settings__row">
+					<span>
+						<strong>{{ t('settings.groupedConversations') }}</strong>
+						<small>{{ t('settings.groupedConversationsHint') }}</small>
+					</span>
+					<input
+						type="checkbox"
+						:checked="preferences.grouped_conversations"
+						@change="toggleFlag('grouped_conversations')"
 					>
 				</label>
 

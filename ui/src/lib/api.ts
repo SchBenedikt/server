@@ -306,6 +306,9 @@ export interface Api {
 	directTimelinePage(limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelinePageData>;
 	markConversationRead(postId: string): Promise<void>;
 	dismissConversation(postId: string): Promise<void>;
+	feedMarker(feed: string): Promise<{ anchorPostId: string; anchorAt: string } | null>;
+	advanceFeedMarker(feed: string, anchorPostId: string, anchorAt: string): Promise<void>;
+	resetFeedMarker(feed: string): Promise<void>;
 	tagTimeline(tag: string, limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelineItem[]>;
 	tagTimelinePage(tag: string, limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelinePageData>;
 	followedTimeline(limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelineItem[]>;
@@ -476,7 +479,7 @@ export interface Api {
 	createAtprotoIdentity(handle?: string): Promise<{ did: string; handle: string }>;
 	rotateAtprotoKeys(): Promise<void>;
 	forYouImpressions(items: { post_id: string; dwell_ms: number }[]): Promise<void>;
-	updates(since: string): Promise<{ cursor: string; created: string[]; edited: string[]; deleted: string[]; engagement: RemoteEngagementUpdate[] }>;
+	updates(since: string): Promise<{ cursor: string; since?: string; created: string[]; edited: string[]; deleted: string[]; engagement: RemoteEngagementUpdate[] }>;
 	logout(): Promise<void>;
 }
 
@@ -1293,6 +1296,7 @@ function normalizePreferences(value: unknown): AccountPreferences {
 		dm_policy: typeof value.dm_policy === 'string' ? value.dm_policy : 'everyone',
 		show_boosts: value.show_boosts !== false,
 		show_replies: value.show_replies === true,
+		grouped_conversations: value.grouped_conversations === true,
 		discoverable: value.discoverable !== false,
 		locked: value.locked === true,
 		notify_follows: value.notify_follows !== false,
@@ -1555,6 +1559,12 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 		}).then(() => undefined);
 	}
 
+	function resetFeedMarker(feed: string): Promise<void> {
+		return request<unknown>('PUT' as UiMethod, `/api/v1/markers/${encodeURIComponent(feed)}`, undefined, {
+			reset: true,
+		}).then(() => undefined);
+	}
+
 	return {
 		async instance(): Promise<InstanceInfo> {
 			const data = await request<{ instance?: unknown }>('GET', '/api/v1/instance');
@@ -1635,6 +1645,8 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 		feedMarker,
 
 		advanceFeedMarker,
+
+		resetFeedMarker,
 
 		tagTimeline(tag: string, limit = 20, before = null, beforeId = null): Promise<TimelineItem[]> {
 			return pagedTimeline(`/api/v1/timelines/tag/${encodeURIComponent(tag)}`, limit, before, beforeId).then((page) => page.posts);
@@ -3553,7 +3565,7 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 			});
 		},
 
-		async updates(since: string): Promise<{ cursor: string; created: string[]; edited: string[]; deleted: string[]; engagement: RemoteEngagementUpdate[] }> {
+		async updates(since: string): Promise<{ cursor: string; since?: string; created: string[]; edited: string[]; deleted: string[]; engagement: RemoteEngagementUpdate[] }> {
 			const data = await request<{ cursor?: unknown; created?: unknown; edited?: unknown; deleted?: unknown; engagement?: unknown }>(
 				'GET',
 				'/api/v1/host/updates',
@@ -3578,6 +3590,7 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 
 			return {
 				cursor: typeof data?.cursor === 'string' && data.cursor !== '' ? data.cursor : new Date().toISOString(),
+				since: typeof data?.since === 'string' && data.since !== '' ? data.since : undefined,
 				created: ids(data?.created),
 				edited: ids(data?.edited),
 				deleted: ids(data?.deleted),

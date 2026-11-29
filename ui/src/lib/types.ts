@@ -750,6 +750,7 @@ export interface AccountPreferences {
 	dm_policy: string;
 	show_boosts: boolean;
 	show_replies: boolean;
+	grouped_conversations: boolean;
 	discoverable: boolean;
 	locked: boolean;
 	notify_follows: boolean;
