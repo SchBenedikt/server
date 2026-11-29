@@ -132,5 +132,21 @@ final class LiveUpdatesTest extends TestCase
         self::assertContains($post->id, $changes['edited']);
         self::assertNotContains($post->id, $changes['created']);
         self::assertNotContains($post->id, $changes['deleted']);
+
+        // A post created *and* edited inside one window appears in both
+        // lists: the created announcement alone cannot repaint a card that
+        // is already on screen.
+        $fresh = $server->runtime->app->posts->create(
+            new CreatePost($alice->id, 'Created then edited', Visibility::Public),
+        );
+        $database->execute(
+            'UPDATE social_post SET published_at = :stamp, edited_at = :stamp WHERE id = :id',
+            ['stamp' => $stamp, 'id' => $fresh->id],
+        );
+
+        $changes = $server->runtime->liveUpdates->changes('alice', $stamp);
+
+        self::assertContains($fresh->id, $changes['created']);
+        self::assertContains($fresh->id, $changes['edited']);
     }
 }
