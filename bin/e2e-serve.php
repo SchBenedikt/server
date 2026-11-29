@@ -23,7 +23,10 @@ declare(strict_types=1);
  *        ALOHASOCIAL_E2E_NO_SEED=1 skips the fixture accounts so the instance
  *        stays fresh enough for the one-time web setup, and
  *        ALOHASOCIAL_E2E_SETUP_TOKEN=1 prints a `SETUP_URL=` line with the
- *        one-time setup link for specs that drive the /setup wizard.
+ *        one-time setup link for specs that drive the /setup wizard. The
+ *        instance always sets ALOHASOCIAL_DISABLE_RATE_LIMITS=1: the suite
+ *        shares three accounts, so declared per-account budgets would make
+ *        spec order matter (enforcement stays covered by the PHP suite).
  */
 
 $root = dirname(__DIR__);
@@ -63,6 +66,11 @@ $env = [
     // .env, so tests can toggle registrations and the change is picked up
     // by the next request (and the worker's config reload) like production.
     'ALOHASOCIAL_ENV_FILE' => $dir . '/instance.env',
+    // The whole suite shares alice/bob/admin, so the declared per-account
+    // budgets (e.g. 30 posts per 15 minutes) would make journey order matter.
+    // Rate-limit enforcement stays covered by the PHP suite; the disposable
+    // instance lifts it so e2e specs stay deterministic.
+    'ALOHASOCIAL_DISABLE_RATE_LIMITS' => '1',
     'PHP_CLI_SERVER_WORKERS' => '4',
 ];
 
