@@ -15,6 +15,7 @@ import { appState, setSession, showToast } from '../lib/state';
 import type {
 	AccountPreferences,
 	BlueskyAccountStatus,
+	DomainHide,
 	NotificationPolicy,
 	NotificationPolicyAction,
 	NotificationSenderCategory,
@@ -38,6 +39,10 @@ const notificationPolicy = ref<NotificationPolicy | null>(null);
 const notificationPolicyBusy = ref(false);
 const notificationPolicyError = ref('');
 const newAccountDays = ref(7);
+const hiddenDomains = ref<DomainHide[]>([]);
+const newDomain = ref('');
+const domainHideBusy = ref(false);
+const domainHideError = ref('');
 
 const bluesky = ref<BlueskyAccountStatus>({ connected: false });
 const blueskyPublishEnabled = ref(true);
@@ -152,6 +157,12 @@ async function load(): Promise<void> {
 		} catch {
 			atproto.value = null;
 			atprotoSessions.value = [];
+		}
+		try {
+			hiddenDomains.value = await getApi().domainHides();
+			domainHideError.value = '';
+		} catch {
+			hiddenDomains.value = [];
 		}
 		try {
 			accountMove.value = await getApi().accountMove();
@@ -413,6 +424,42 @@ function toggleFlag(key: keyof AccountPreferences): void {
 	const value = preferences.value[key];
 	if (typeof value === 'boolean') {
 		(preferences.value as unknown as Record<string, boolean>)[key] = !value;
+	}
+}
+
+async function addDomainHide(): Promise<void> {
+	const domain = newDomain.value.trim().toLowerCase();
+	if (domain === '' || domainHideBusy.value) {
+		return;
+	}
+
+	domainHideBusy.value = true;
+	domainHideError.value = '';
+	try {
+		await getApi().hideDomain(domain);
+		newDomain.value = '';
+		hiddenDomains.value = await getApi().domainHides();
+	} catch (caught) {
+		domainHideError.value = loadErrorMessage(caught, t('settings.hiddenServersFailed'));
+	} finally {
+		domainHideBusy.value = false;
+	}
+}
+
+async function removeDomainHide(domain: string): Promise<void> {
+	if (domainHideBusy.value) {
+		return;
+	}
+
+	domainHideBusy.value = true;
+	domainHideError.value = '';
+	try {
+		await getApi().unhideDomain(domain);
+		hiddenDomains.value = hiddenDomains.value.filter((hide) => hide.domain !== domain);
+	} catch (caught) {
+		domainHideError.value = loadErrorMessage(caught, t('settings.hiddenServersFailed'));
+	} finally {
+		domainHideBusy.value = false;
 	}
 }
 
@@ -952,6 +999,45 @@ watch(signedIn, (value) => {
 						<span>{{ t(option.labelKey) }}</span>
 					</label>
 				</fieldset>
+			</section>
+
+			<section class="a-settings__section">
+				<h2>{{ t('settings.hiddenServers') }}</h2>
+				<p class="a-settings__hint">{{ t('settings.hiddenServersHint') }}</p>
+
+				<form class="a-settings__domain-form" @submit.prevent="addDomainHide">
+					<input
+						v-model="newDomain"
+						type="text"
+						inputmode="url"
+						:placeholder="t('settings.hiddenServersPlaceholder')"
+						:disabled="domainHideBusy"
+						required
+					>
+					<button
+						type="submit"
+						class="a-btn a-btn--primary a-btn--small"
+						:disabled="domainHideBusy || newDomain.trim() === ''"
+					>
+						{{ t('settings.hiddenServersAdd') }}
+					</button>
+				</form>
+				<p v-if="domainHideError !== ''" class="a-form-error" role="alert">{{ domainHideError }}</p>
+
+				<ul v-if="hiddenDomains.length > 0" class="a-settings__domain-list">
+					<li v-for="hide in hiddenDomains" :key="hide.domain">
+						<span class="a-settings__domain-name">{{ hide.domain }}</span>
+						<button
+							type="button"
+							class="a-btn a-btn--ghost a-btn--small"
+							:disabled="domainHideBusy"
+							@click="removeDomainHide(hide.domain)"
+						>
+							{{ t('common.remove') }}
+						</button>
+					</li>
+				</ul>
+				<p v-else class="a-settings__hint">{{ t('settings.hiddenServersEmpty') }}</p>
 			</section>
 
 			<section v-if="blueskyPublishEnabled" class="a-settings__section">

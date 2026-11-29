@@ -407,6 +407,11 @@ export interface BlockEntry {
 	blocked_at: string;
 }
 
+export interface DomainHide {
+	domain: string;
+	created_at: string;
+}
+
 export interface HashtagResult {
 	name: string;
 	url: string;

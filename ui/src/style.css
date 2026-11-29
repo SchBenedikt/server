@@ -6616,6 +6616,46 @@ dialog.a-modal::backdrop {
 	line-height: 1.55;
 }
 
+.a-settings__domain-form {
+	display: flex;
+	gap: 8px;
+	margin-top: 10px;
+}
+
+.a-settings__domain-form input {
+	flex: 1;
+	min-width: 0;
+	padding: 8px 12px;
+	border: 1px solid var(--a-border);
+	border-radius: 10px;
+	background: var(--a-bg);
+	color: var(--a-text);
+	font: inherit;
+}
+
+.a-settings__domain-list {
+	display: grid;
+	gap: 6px;
+	margin: 12px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.a-settings__domain-list li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 8px 12px;
+	border: 1px solid var(--a-border);
+	border-radius: 10px;
+}
+
+.a-settings__domain-name {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
 .a-import {
 	display: grid;
 	gap: 10px;
