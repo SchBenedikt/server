@@ -32,6 +32,20 @@ async function putMarker(page: Page, csrf: string, body: Record<string, unknown>
 	expect(response.ok(), 'marker write').toBeTruthy();
 }
 
+// Post timestamps have second precision and the unread check falls back to
+// a same-second id coin flip, so the next post must land in a later second
+// than the anchor's. Wait for the clock to pass the anchor's second —
+// bounded and state-driven, unlike a fixed sleep.
+async function waitForSecondAfter(anchorAt: string): Promise<void> {
+	const anchorSecond = Math.floor(Date.parse(anchorAt) / 1000);
+	await expect
+		.poll(() => Math.floor(Date.now() / 1000) > anchorSecond, {
+			timeout: 10_000,
+			intervals: [50, 100, 250, 500],
+		})
+		.toBe(true);
+}
+
 test.describe('feed read markers (#173)', () => {
 	test('a new post draws an unread boundary that marks the feed read', async ({ page }) => {
 		page.on('console', (message) => {
@@ -70,7 +84,8 @@ test.describe('feed read markers (#173)', () => {
 
 		// Post timestamps have second precision; keep the posts in different
 		// seconds so the unread comparison is not a same-second id coin flip.
-		await page.waitForTimeout(1100);
+		expect(before.marker?.anchor_at, 'baseline marker timestamp').toBeTruthy();
+		await waitForSecondAfter(before.marker.anchor_at);
 
 		// A second post lands at the top of the same feed.
 		const second = `read-b-${Date.now().toString(36)}`;
@@ -111,7 +126,18 @@ test.describe('feed read markers (#173)', () => {
 		const feed = page.locator('.a-feed__list');
 		await expect(feed.locator('.a-post').first()).toBeVisible({ timeout: 15_000 });
 
-		await page.waitForTimeout(1100);
+		// The first visit writes the baseline marker; wait for it so the next
+		// post can be placed in a later timestamp second (see waitForSecondAfter).
+		let anchorAt = '';
+		await expect
+			.poll(async () => {
+				const stored = (await (await page.request.get(MARKER_PATH)).json()).marker;
+				anchorAt = typeof stored?.anchor_at === 'string' ? stored.anchor_at : '';
+				return anchorAt !== '';
+			}, { timeout: 10_000 })
+			.toBe(true);
+		await waitForSecondAfter(anchorAt);
+
 		const marker = `markread-b-${Date.now().toString(36)}`;
 		const postId = await createPost(page, csrf, marker);
 

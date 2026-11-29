@@ -29,6 +29,20 @@ async function openLocalFeed(page: Page): Promise<void> {
 	await expect(page.locator('.a-feed__list .a-post').first()).toBeVisible({ timeout: 15_000 });
 }
 
+// Post timestamps have second precision and the unread check falls back to
+// a same-second id coin flip, so the next post must land in a later second
+// than the anchor's. Wait for the clock to pass the anchor's second —
+// bounded and state-driven, unlike a fixed sleep.
+async function waitForSecondAfter(anchorAt: string): Promise<void> {
+	const anchorSecond = Math.floor(Date.parse(anchorAt) / 1000);
+	await expect
+		.poll(() => Math.floor(Date.now() / 1000) > anchorSecond, {
+			timeout: 10_000,
+			intervals: [50, 100, 250, 500],
+		})
+		.toBe(true);
+}
+
 test.describe('feed read markers across devices (#173)', () => {
 	test('the anchor written on one session governs the other', async ({ page, browser }) => {
 		const csrfA = await signIn(page, 'bob');
@@ -70,8 +84,12 @@ test.describe('feed read markers across devices (#173)', () => {
 			await expect(pageB.locator('.a-feed__unread')).toHaveCount(0);
 
 			// A post landing afterwards is unread on BOTH devices — the anchor
-			// is shared, not per-session.
-			await page.waitForTimeout(1100);
+			// is shared, not per-session. It must land in a later timestamp
+			// second than the anchor or the unread check is a same-second id
+			// coin flip; wait for the clock to pass the anchor's second.
+			const stored = await (await page.request.get(MARKER_PATH)).json();
+			expect(stored.marker?.anchor_at, 'shared anchor timestamp').toBeTruthy();
+			await waitForSecondAfter(stored.marker.anchor_at);
 			const second = `sync-b-${Date.now().toString(36)}`;
 			await createPost(poster, posterCsrf, second);
 

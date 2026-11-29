@@ -46,7 +46,12 @@ test.describe('feed performance (#169)', () => {
 
 			for (let step = 0; step < 10; step += 1) {
 				window.scrollBy(0, window.innerHeight);
-				await new Promise((resolve) => setTimeout(resolve, 120));
+				// Wait for the next painted frames so observers, lazy
+				// rendering and layout run between steps — the condition a
+				// fixed delay was approximating, without arbitrary timing.
+				await new Promise<void>((resolve) => {
+					requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+				});
 			}
 			observer.disconnect();
 			return (window as unknown as { __longTasks: number }).__longTasks;
