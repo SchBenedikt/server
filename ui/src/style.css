@@ -6519,9 +6519,10 @@ dialog.a-modal::backdrop {
 
 .a-settings__row {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: 16px;
+	gap: 8px 16px;
 	padding: 10px 2px;
 	border-top: 1px solid var(--a-border);
 }
