@@ -37,17 +37,28 @@ final class UpdateCommandTest extends TestCase
         self::assertSame(0, $status);
 
         $this->insertAccount('alice');
+        $this->insertAccount('bob');
+        $this->seedContent();
         $this->markNewestMigrationPending();
 
         [$status, $output, $error] = $this->runUpdate('--backup-dir=' . $this->directory . '/backups');
         self::assertSame(0, $status, $error);
         self::assertStringContainsString('Backup:', $output);
-        self::assertStringContainsString('Accounts preserved: 1', $output);
+        self::assertStringContainsString('Accounts preserved: 2', $output);
         self::assertStringNotContainsString('safety backup', $error);
 
-        self::assertSame(1, $this->accountCount());
+        self::assertSame(2, $this->accountCount());
+        $this->assertContentPreserved($this->pdo());
         self::assertNotSame([], glob($this->directory . '/backups/alohasocial-*.sqlite') ?: []);
         self::assertNotSame([], glob($this->directory . '/backups/alohasocial-*.json') ?: []);
+
+        // The safety backup must carry the same rows, not just exist.
+        $backup = glob($this->directory . '/backups/alohasocial-*.sqlite') ?: [];
+        self::assertCount(1, $backup);
+        $this->assertContentPreserved(new PDO('sqlite:' . $backup[0], null, null, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        ]));
+        self::assertFileExists($this->directory . '/blobs/probe.bin');
     }
 
     public function testUpdateRefusesToMigrateWhenTheSafetyBackupFails(): void
@@ -141,6 +152,84 @@ final class UpdateCommandTest extends TestCase
     private function accountCount(): int
     {
         return (int) $this->pdo()->query('SELECT COUNT(*) FROM account')->fetchColumn();
+    }
+
+    /**
+     * One row in each content-bearing table the acceptance criteria name:
+     * posts, follow edges, media attachments (with a blob on disk) and the
+     * durable job queue.
+     */
+    private function seedContent(): void
+    {
+        $pdo = $this->pdo();
+        $now = '2026-11-28T00:00:00Z';
+
+        $pdo->prepare(
+            'INSERT INTO social_post (id, author_id, content, visibility, published_at)'
+            . ' VALUES (:id, :author, :content, :visibility, :published)',
+        )->execute([
+            'id' => 'post-preserve',
+            'author' => 'alice',
+            'content' => 'content that must survive the upgrade',
+            'visibility' => 'public',
+            'published' => $now,
+        ]);
+
+        $pdo->prepare(
+            'INSERT INTO social_follower (id, local_user_id, actor_id, inbox_url, followed_at, is_local, state)'
+            . ' VALUES (:id, :local, :actor, :inbox, :followed, 1, :state)',
+        )->execute([
+            'id' => 'follow-preserve',
+            'local' => 'alice',
+            'actor' => 'http://localhost:3000/@bob',
+            'inbox' => 'http://localhost:3000/inbox',
+            'followed' => $now,
+            'state' => 'accepted',
+        ]);
+
+        $pdo->prepare(
+            'INSERT INTO social_attachment (id, owner_id, storage_key, thumbnail_key, mime_type,'
+            . ' width, height, byte_size, alt_text, created_at)'
+            . ' VALUES (:id, :owner, :storage, :thumb, :mime, 4, 4, 3, NULL, :created)',
+        )->execute([
+            'id' => 'att-preserve',
+            'owner' => 'alice',
+            'storage' => 'probe.bin',
+            'thumb' => 'probe-thumb.bin',
+            'mime' => 'image/png',
+            'created' => $now,
+        ]);
+
+        $pdo->prepare(
+            'INSERT INTO social_job (id, type, payload, available_at, attempts, reserved_at, dead_at,'
+            . ' subject_type, subject_id, last_error)'
+            . " VALUES ('job-preserve', 'deliver', '{}', :now, 0, NULL, NULL, NULL, NULL, NULL)",
+        )->execute(['now' => $now]);
+
+        if (!is_dir($this->directory . '/blobs')) {
+            mkdir($this->directory . '/blobs', 0o770, true);
+        }
+        file_put_contents($this->directory . '/blobs/probe.bin', 'png');
+    }
+
+    private function assertContentPreserved(PDO $pdo): void
+    {
+        self::assertSame(
+            'content that must survive the upgrade',
+            $pdo->query("SELECT content FROM social_post WHERE id = 'post-preserve'")->fetchColumn(),
+        );
+        self::assertSame(
+            1,
+            (int) $pdo->query("SELECT COUNT(*) FROM social_follower WHERE id = 'follow-preserve'")->fetchColumn(),
+        );
+        self::assertSame(
+            'probe.bin',
+            $pdo->query("SELECT storage_key FROM social_attachment WHERE id = 'att-preserve'")->fetchColumn(),
+        );
+        self::assertSame(
+            1,
+            (int) $pdo->query("SELECT COUNT(*) FROM social_job WHERE id = 'job-preserve'")->fetchColumn(),
+        );
     }
 
     private function pdo(): PDO
