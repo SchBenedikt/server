@@ -33,6 +33,19 @@ final class TrustedProxyClientAddress
         return $current;
     }
 
+    /**
+     * Whether a peer address falls inside one of the trusted ranges. Used by
+     * read-only diagnostics; request handling goes through resolve().
+     *
+     * @param list<string> $trustedRanges
+     */
+    public static function covers(string $address, array $trustedRanges): bool
+    {
+        $normalized = self::normalizeAddress($address);
+
+        return $normalized !== null && self::isTrusted($normalized, $trustedRanges);
+    }
+
     public static function isValidRange(string $range): bool
     {
         $parts = explode('/', trim($range));

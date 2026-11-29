@@ -50,6 +50,10 @@ final class SetupTest extends TestCase
             'ALOHASOCIAL_SMTP_USER',
             'ALOHASOCIAL_SMTP_PASSWORD',
             'ALOHASOCIAL_SMTP_ENCRYPTION',
+            'ALOHASOCIAL_ATPROTO_PDS',
+            'ALOHASOCIAL_ATPROTO_PDS_URL',
+            'ALOHASOCIAL_ATPROTO_PDS_HANDLE_DOMAIN',
+            'ALOHASOCIAL_ATPROTO_PLC_URL',
         ] as $key) {
             putenv($key);
         }
@@ -574,6 +578,85 @@ final class SetupTest extends TestCase
             self::fail('Plaintext SMTP authentication was accepted.');
         } catch (SetupException $exception) {
             self::assertArrayHasKey('smtp_user', $exception->fields);
+        }
+    }
+
+    public function testSetupConfiguresTheOptionalNativePds(): void
+    {
+        $server = new TestServer();
+        $token = (new SetupToken($server->config->varDirectory . '/setup.token'))->generate();
+
+        $result = $server->runtime->setup->install($this->setupInput($token, [
+            'atproto_pds' => '1',
+            'atproto_pds_handle_domain' => 'ids.social.example',
+        ]));
+
+        self::assertSame('admin', $result['handle']);
+
+        $env = (string) file_get_contents($server->config->envFile);
+        self::assertStringContainsString('ALOHASOCIAL_ATPROTO_PDS=true', $env);
+        // The PDS URL defaults to the chosen public origin.
+        self::assertStringContainsString('ALOHASOCIAL_ATPROTO_PDS_URL=https://social.example', $env);
+        self::assertStringContainsString('ALOHASOCIAL_ATPROTO_PDS_HANDLE_DOMAIN=ids.social.example', $env);
+        self::assertStringContainsString('ALOHASOCIAL_ATPROTO_PLC_URL=https://plc.directory', $env);
+        self::assertFileDoesNotExist($server->config->varDirectory . '/setup.journal');
+    }
+
+    public function testSetupDerivesThePdsHandleDomainFromTheOrigin(): void
+    {
+        $server = new TestServer();
+        $token = (new SetupToken($server->config->varDirectory . '/setup.token'))->generate();
+
+        $server->runtime->setup->install($this->setupInput($token, [
+            'atproto_pds' => 'on',
+        ]));
+
+        $env = (string) file_get_contents($server->config->envFile);
+        self::assertStringContainsString('ALOHASOCIAL_ATPROTO_PDS_HANDLE_DOMAIN=social.example', $env);
+    }
+
+    public function testSetupWritesNoPdsSettingsWhenTheStepIsSkipped(): void
+    {
+        $server = new TestServer();
+        $token = (new SetupToken($server->config->varDirectory . '/setup.token'))->generate();
+
+        $server->runtime->setup->install($this->setupInput($token));
+
+        $env = (string) file_get_contents($server->config->envFile);
+        self::assertStringNotContainsString('ALOHASOCIAL_ATPROTO_PDS', $env);
+    }
+
+    public function testSetupRejectsInvalidPdsConfiguration(): void
+    {
+        $server = new TestServer();
+        $token = (new SetupToken($server->config->varDirectory . '/setup.token'))->generate();
+
+        try {
+            $server->runtime->setup->install($this->setupInput($token, [
+                'atproto_pds' => '1',
+                'atproto_plc_url' => 'http://plc.example',
+            ]));
+            self::fail('A plaintext PLC directory was accepted.');
+        } catch (SetupException $exception) {
+            self::assertArrayHasKey('atproto_plc_url', $exception->fields);
+        }
+
+        self::assertSame(
+            0,
+            (int) $server->runtime->database->fetchValue('SELECT COUNT(*) FROM account'),
+        );
+
+        // The PDS URL must be https for a public origin; a loopback http URL
+        // stays allowed for local development.
+        $token = (new SetupToken($server->config->varDirectory . '/setup.token'))->generate();
+        try {
+            $server->runtime->setup->install($this->setupInput($token, [
+                'atproto_pds' => '1',
+                'atproto_pds_url' => 'http://pds.example',
+            ]));
+            self::fail('A plaintext public PDS URL was accepted.');
+        } catch (SetupException $exception) {
+            self::assertArrayHasKey('atproto_pds_url', $exception->fields);
         }
     }
 
