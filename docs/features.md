@@ -189,11 +189,13 @@ The core's Mastodon-compatible API at `/api/mastodon/v1` is enabled by default
 in `HostConfig` (`mastodon_api`), and the standalone UI uses it for the features
 Mastodon clients expect instead of duplicating federation logic in the host:
 
-Mastodon OAuth clients can also subscribe to the standalone SSE endpoint at
-`/api/mastodon/v1/streaming`. Its supported channels, scopes, reconnect cursor
-and lifecycle are documented in [Mastodon streaming](mastodon-streaming.md).
-The standalone supports SSE; WebSocket and third-party-client compatibility
-are not implied.
+Mastodon OAuth clients can also subscribe to the streaming endpoint at
+`/api/mastodon/v1/streaming`. WebSocket clients get the subscribe/unsubscribe
+protocol served by the dedicated `stream` process; plain GETs stay SSE in the
+PHP host. Supported channels, scopes, reconnect cursor and lifecycle are
+documented in [Mastodon streaming](mastodon-streaming.md). Third-party
+Mastodon clients that need remote direct messages remain outside the
+compatibility claim.
 
 Browser-based Mastodon clients (Elk, Phanpy, Pinafore and the like) call the
 compatibility surface, `POST /api/v1/apps`, `/api/v2/instance` and
