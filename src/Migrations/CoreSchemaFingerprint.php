@@ -54,6 +54,7 @@ final class CoreSchemaFingerprint
                 \AlohaSocial\Core\Domain\Federation\RemoteObjectTombstoneSchema::class,
                 \AlohaSocial\Core\Domain\Federation\PostDeliverySchema::class,
                 \AlohaSocial\Core\Domain\Federation\HiddenDomainSchema::class,
+                \AlohaSocial\Core\Domain\LinkCard\LinkCardSchema::class,
             ],
         );
 
