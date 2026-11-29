@@ -45,6 +45,7 @@ $env = [
     'ALOHASOCIAL_MAIL_FROM' => 'no-reply@example.test',
     'ALOHASOCIAL_MAIL_LOG_DIR' => $dir . '/mail',
     'ALOHASOCIAL_DEBUG' => 'true',
+    'ALOHASOCIAL_REGISTRATIONS' => 'true',
     'PHP_CLI_SERVER_WORKERS' => '4',
 ];
 
