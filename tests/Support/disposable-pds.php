@@ -47,6 +47,9 @@ $seed = static function (): array {
         'didPds' => ['did:plc:alice123' => 'https://pds.example.test'],
         'defaultPds' => 'https://pds.example.test',
         'didWebDoc' => null,
+        // When set, the protected-resource document names this authorization
+        // server so OAuth discovery (AtprotoOAuthMetadataResolver) can run.
+        'oauthAs' => null,
         'sessions' => [],
         'appPasswords' => [],
         // XRPC path substring => HTTP status injected before routing.
@@ -168,7 +171,7 @@ if (str_starts_with($decodedPath, '/__pds__/')) {
         if (is_array($payload['failures'] ?? null)) {
             $state['failures'] = $payload['failures'];
         }
-        foreach (['defaultPds', 'didWebDoc', 'sessionDidOverride'] as $key) {
+        foreach (['defaultPds', 'didWebDoc', 'sessionDidOverride', 'oauthAs'] as $key) {
             if (array_key_exists($key, (array) $payload)) {
                 $state[$key] = $payload[$key];
             }
@@ -253,6 +256,24 @@ if ($decodedPath === '/.well-known/did.json') {
         return true;
     }
     $respond(404, ['error' => 'did_not_found']);
+
+    return true;
+}
+
+// --- OAuth protected-resource metadata --------------------------------------
+
+if ($decodedPath === '/.well-known/oauth-protected-resource') {
+    $save($stateFile, $state);
+    $as = $state['oauthAs'] ?? null;
+    if (is_string($as) && $as !== '') {
+        $respond(200, [
+            'resource' => 'https://pds.example.test',
+            'authorization_servers' => [$as],
+        ]);
+
+        return true;
+    }
+    $respond(404, ['error' => 'not_found']);
 
     return true;
 }
