@@ -173,6 +173,27 @@ final class MailOutboxTest extends TestCase
         self::assertSame(['pending'], $remaining);
     }
 
+    public function testRuntimeBootsWithConfiguredSmtpTransport(): void
+    {
+        // Regression: ApplicationFactory passed `smtpAllowPlaintextAuth` to
+        // SmtpMailer, whose parameter is `allowPlaintextAuth` — any instance
+        // with mail_transport=smtp died at boot with "Unknown named
+        // parameter". Booting the runtime is the assertion.
+        $server = new TestServer([
+            'mail_transport' => 'smtp',
+            'smtp_host' => 'smtp.example.test',
+            'smtp_port' => 465,
+            'smtp_encryption' => 'tls',
+            'smtp_user' => 'alohasocial',
+            'smtp_password' => 'secret',
+            'smtp_allow_plaintext_auth' => true,
+        ]);
+
+        self::assertSame('smtp', $server->runtime->config->mailTransport);
+        self::assertSame('smtp.example.test', $server->runtime->config->smtpHost);
+        self::assertTrue($server->runtime->config->smtpAllowPlaintextAuth);
+    }
+
     private function outbox(TestServer $server, RecordingMailer $mailer): MailOutbox
     {
         return new MailOutbox(

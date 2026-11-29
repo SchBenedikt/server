@@ -134,6 +134,14 @@ final readonly class HostConfig
             'ALOHASOCIAL_INSTANCE_DESCRIPTION',
             'ALOHASOCIAL_CONTACT_EMAIL',
             'ALOHASOCIAL_SECURE_COOKIES',
+            'ALOHASOCIAL_MAIL_TRANSPORT',
+            'ALOHASOCIAL_MAIL_FROM',
+            'ALOHASOCIAL_SMTP_HOST',
+            'ALOHASOCIAL_SMTP_PORT',
+            'ALOHASOCIAL_SMTP_USER',
+            'ALOHASOCIAL_SMTP_PASSWORD',
+            'ALOHASOCIAL_SMTP_ENCRYPTION',
+            'ALOHASOCIAL_SMTP_ALLOW_PLAINTEXT_AUTH',
         ] as $key) {
             if (isset($realEnv[$key]) && trim((string) $realEnv[$key]) !== '') {
                 $externallyManagedSetupKeys[] = $key;
