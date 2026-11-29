@@ -311,6 +311,54 @@ final class CommunityTest extends TestCase
         self::assertSame(2, $body['links'][0]['posts']);
     }
 
+    public function testTrendsExcludeActorsWithActiveModerationActions(): void
+    {
+        $this->post($this->alice, 'Hello #Aloha https://example.test/one');
+        $this->post($this->bob, 'Another #aloha https://example.test/one');
+
+        $now = Time::format($this->server->runtime->clock->now());
+        $this->server->runtime->database->execute(
+            'INSERT INTO social_moderation_action'
+            . ' (id, kind, target, moderator_id, note, created_at)'
+            . " VALUES ('mod-1', 'suspend_actor', 'http://localhost:3000/@bob', 'admin', NULL, :now)",
+            ['now' => $now],
+        );
+
+        $response = $this->server->send('GET', '/api/v1/host/trends', [
+            'query' => ['days' => '7', 'limit' => '10'],
+        ]);
+        self::assertSame(200, $response->status);
+        $body = $this->decoded($response);
+
+        $aloha = array_values(array_filter(
+            $body['tags'],
+            static fn (array $tag): bool => $tag['tag'] === 'aloha',
+        ))[0] ?? null;
+        self::assertNotNull($aloha);
+        self::assertSame(1, $aloha['posts']);
+        self::assertSame(1, $aloha['accounts']);
+
+        self::assertSame('example.test', $body['links'][0]['host']);
+        self::assertSame(1, $body['links'][0]['posts']);
+
+        // Reversing the action brings the author's posts back.
+        $this->server->runtime->database->execute(
+            'UPDATE social_moderation_action SET reversed_at = :now, reversed_by = :admin WHERE id = :id',
+            ['now' => $now, 'admin' => 'admin', 'id' => 'mod-1'],
+        );
+
+        $restored = $this->decoded($this->server->send('GET', '/api/v1/host/trends', [
+            'query' => ['days' => '7', 'limit' => '10'],
+        ]));
+        $aloha = array_values(array_filter(
+            $restored['tags'],
+            static fn (array $tag): bool => $tag['tag'] === 'aloha',
+        ))[0] ?? null;
+        self::assertSame(2, $aloha['posts']);
+        self::assertSame(2, $aloha['accounts']);
+        self::assertSame(2, $restored['links'][0]['posts']);
+    }
+
     public function testMemoriesGroupEarlierYearsOfTheSameDay(): void
     {
         $old = $this->post($this->alice, 'One year ago');
