@@ -11,6 +11,7 @@ import TimelineSkeleton from './TimelineSkeleton.vue';
 import { t } from '../lib/i18n';
 import { useFeedImpressions } from '../lib/feed-signals';
 import { useTimeline, type FeedKind } from '../lib/timelines';
+import type { TimelineItem } from '../lib/types';
 
 const props = withDefaults(defineProps<{
 	kind: FeedKind;
@@ -39,6 +40,30 @@ useFeedImpressions({
 	enabled: computed(() => props.kind === 'for-you'),
 });
 
+// The unread divider is a row of its own between the last unread post and
+// the first already-read one, so TransitionGroup children stay flat.
+interface FeedRow {
+	key: string;
+	post?: TimelineItem;
+	divider?: boolean;
+}
+
+const feedRows = computed<FeedRow[]>(() => {
+	const rows: FeedRow[] = [];
+	const unread = timeline.unreadCount.value;
+	timeline.posts.value.forEach((post, index) => {
+		if (unread > 0 && index === unread) {
+			rows.push({ key: `unread:${post.id}`, divider: true });
+		}
+		rows.push({ key: post.id, post });
+	});
+	if (unread > 0 && unread >= timeline.posts.value.length) {
+		rows.push({ key: 'unread:end', divider: true });
+	}
+
+	return rows;
+});
+
 let sentinelObserver: IntersectionObserver | null = null;
 
 function observeSentinel(element: HTMLElement | null): void {
@@ -63,6 +88,9 @@ watch(sentinel, (element) => observeSentinel(element));
 onUnmounted(() => {
 	sentinelObserver?.disconnect();
 	sentinelObserver = null;
+	// Leaving the feed marks it read through the newest post on screen, so
+	// the next visit — on any device — only flags what arrived since.
+	void timeline.markRead();
 });
 
 // A refresh replaces the whole list, so the browser loses its scroll anchor
@@ -196,8 +224,19 @@ defineExpose({
 			class="a-feed__list"
 			@keydown="onListKeydown"
 		>
-			<li v-for="post in timeline.posts.value" :key="post.id" :data-feed-post-id="post.id">
-				<PostCard :post="post" :for-you="kind === 'for-you'" />
+			<li
+				v-for="row in feedRows"
+				:key="row.key"
+				:data-feed-post-id="row.post?.id"
+			>
+				<div v-if="row.divider === true" class="a-feed__unread" role="separator">
+					<span class="a-feed__unread-line" aria-hidden="true" />
+					<span class="a-feed__unread-label">
+						{{ t(timeline.unreadCount.value === 1 ? 'feed.newPostOne' : 'feed.newPosts', { count: timeline.unreadCount.value }) }}
+					</span>
+					<span class="a-feed__unread-line" aria-hidden="true" />
+				</div>
+				<PostCard v-else-if="row.post !== undefined" :post="row.post" :for-you="kind === 'for-you'" />
 			</li>
 		</TransitionGroup>
 

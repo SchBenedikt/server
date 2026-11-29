@@ -1473,6 +1473,35 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 			.then(() => undefined);
 	}
 
+	interface FeedMarkerData {
+		anchorPostId: string;
+		anchorAt: string;
+	}
+
+	async function feedMarker(feed: string): Promise<FeedMarkerData | null> {
+		const data = await request<{
+			marker?: { anchor_post_id?: unknown; anchor_at?: unknown } | null;
+		}>('GET', `/api/v1/markers/${encodeURIComponent(feed)}`);
+		const marker = data?.marker;
+		if (marker === null || marker === undefined) {
+			return null;
+		}
+		if (typeof marker.anchor_post_id !== 'string' || typeof marker.anchor_at !== 'string') {
+			throw new ApiError(502, 'invalid_response', 'The feed marker response is incomplete.');
+		}
+
+		return { anchorPostId: marker.anchor_post_id, anchorAt: marker.anchor_at };
+	}
+
+	function advanceFeedMarker(feed: string, anchorPostId: string, anchorAt: string): Promise<void> {
+		// The shared HostBridge type predates PUT routes; the bridge forwards
+		// the method to fetch unchanged.
+		return request<unknown>('PUT' as UiMethod, `/api/v1/markers/${encodeURIComponent(feed)}`, undefined, {
+			anchor_post_id: anchorPostId,
+			anchor_at: anchorAt,
+		}).then(() => undefined);
+	}
+
 	return {
 		async instance(): Promise<InstanceInfo> {
 			const data = await request<{ instance?: unknown }>('GET', '/api/v1/instance');
@@ -1549,6 +1578,10 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 		dismissConversation(postId: string): Promise<void> {
 			return updateConversation(postId, 'dismiss');
 		},
+
+		feedMarker,
+
+		advanceFeedMarker,
 
 		tagTimeline(tag: string, limit = 20, before = null, beforeId = null): Promise<TimelineItem[]> {
 			return pagedTimeline(`/api/v1/timelines/tag/${encodeURIComponent(tag)}`, limit, before, beforeId).then((page) => page.posts);
