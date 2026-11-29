@@ -56,9 +56,29 @@ export interface Poll {
 	expired?: boolean;
 }
 
+export interface ConversationContext {
+	ref: string;
+	author_id: string;
+	content: string;
+	content_warning: string | null;
+	visibility: string | null;
+	published_at: string;
+	kind: 'local' | 'remote';
+}
+
+export interface ConversationGroup {
+	root_ref: string;
+	root_verified: boolean;
+	root: ConversationContext | null;
+	participants: string[];
+	replies: TimelineItem[];
+	collapsed_count: number;
+}
+
 /**
  * A post as returned by the public API, or a home-timeline entry which can
- * additionally describe a boost and a remote object.
+ * additionally describe a boost and a remote object. `conversation` carries a
+ * collapsed reply thread when the feed groups verified conversations.
  */
 export interface TimelineItem {
 	id: string;
@@ -84,6 +104,7 @@ export interface TimelineItem {
 	quote_state?: 'pending' | 'accepted' | 'rejected' | 'revoked' | null;
 	attachments?: Attachment[];
 	poll?: Poll | null;
+	conversation?: ConversationGroup | null;
 	kind?: 'post' | 'boost';
 	object_id?: string | null;
 	object_author_id?: string | null;
