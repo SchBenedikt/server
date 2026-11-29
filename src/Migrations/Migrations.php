@@ -103,6 +103,8 @@ final class Migrations
             new Version202611290001FeedMarkers(),
             new Version202611290002ShowReplies(),
             new Version202611290003PendingUpdateAudience(),
+            new Version202611290004HiddenDomainHides(),
+            new Version202611290005FeedPreferences(),
         ];
     }
 }
