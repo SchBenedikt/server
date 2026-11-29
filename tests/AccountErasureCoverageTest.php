@@ -58,8 +58,14 @@ final class AccountErasureCoverageTest extends TestCase
         'recommendation_impression',
         'recommendation_snapshot',
         'session',
+        'social_post_delegation',
         'social_starter_pack',
         'social_starter_pack_member',
+        'social_atproto_labeler_subscription',
+        'social_atproto_label_preference',
+        'social_photo_tag',
+        'social_team_audit',
+        'social_team_membership',
     ];
 
     /** Tables kept after erasure, with the reason they hold no erasable account data. */
@@ -98,6 +104,16 @@ final class AccountErasureCoverageTest extends TestCase
         'social_remote_reply' => 'cached remote replies are peer data',
         'social_remote_thread_post' => 'cached remote thread posts are peer data',
         'social_search_trend' => 'aggregate trend counters',
+        'social_emoji' => 'instance emoji catalog rows carry no account reference',
+        'social_gif' => 'instance GIF catalog rows carry no account reference',
+        'social_team_account' => 'team profile rows carry no account reference; membership, audit and delegation rows are erased',
+        'social_atproto_pending_event' => 'buffered inbound AT Protocol events are peer data',
+        'social_interaction_delivery' => 'outbound interaction delivery ledger keyed by job id',
+        'social_peer_capability' => 'cached remote host capabilities are peer data',
+        'social_remote_backfill_checkpoint' => 'remote backfill sync checkpoints are peer data',
+        'social_remote_emoji' => 'cached remote emoji are peer data',
+        'social_remote_engagement_totals' => 'cached remote engagement totals are peer data',
+        'social_remote_post_tag' => 'cached remote post tags are peer data',
     ];
 
     public function testEveryTableIsClassifiedForAccountErasure(): void

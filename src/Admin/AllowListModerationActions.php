@@ -101,4 +101,9 @@ final class AllowListModerationActions implements ModerationActionRepository
     {
         return $this->inner->isActorRestricted($actorId);
     }
+
+    public function isActorSuspended(string $actorId): bool
+    {
+        return $this->inner->isActorSuspended($actorId);
+    }
 }

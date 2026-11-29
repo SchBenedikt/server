@@ -210,6 +210,36 @@ final readonly class AccountErasureCleanup
             );
             $delete('featured_tags', 'DELETE FROM featured_tag WHERE account_id = :account_id', $user);
             $delete('account_preferences', 'DELETE FROM account_preference WHERE account_id = :account_id', $user);
+            $delete(
+                'atproto_labeler_subscriptions',
+                'DELETE FROM social_atproto_labeler_subscription WHERE user_id = :account_id',
+                $user,
+            );
+            $delete(
+                'atproto_label_preferences',
+                'DELETE FROM social_atproto_label_preference WHERE user_id = :account_id',
+                $user,
+            );
+            $delete(
+                'photo_tags',
+                'DELETE FROM social_photo_tag WHERE subject = :account_id OR tagged_by = :account_id',
+                $user,
+            );
+            $delete(
+                'team_memberships',
+                'DELETE FROM social_team_membership WHERE user_id = :account_id',
+                $user,
+            );
+            $delete(
+                'team_audit_events',
+                'DELETE FROM social_team_audit WHERE subject_user_id = :account_id OR actor_user_id = :account_id',
+                $user,
+            );
+            $delete(
+                'post_delegations',
+                'DELETE FROM social_post_delegation WHERE user_id = :account_id',
+                $user,
+            );
             $delete('password_resets', 'DELETE FROM password_reset WHERE account_id = :account_id', $user);
             $delete(
                 'atproto_oauth_flows',
