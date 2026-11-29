@@ -165,7 +165,8 @@ export function useTimeline(source: () => TimelineSource) {
 				// The settings toggle is a display preference, not authorization:
 				// the core still applies blocks, mutes and visibility itself.
 				const hideBoosts = appState.preferences?.show_boosts === false;
-				return api.homeTimelinePage(PAGE_SIZE, beforeTime, beforeId, hideBoosts).then((page) => ({
+				const showReplies = appState.preferences?.show_replies === true;
+				return api.homeTimelinePage(PAGE_SIZE, beforeTime, beforeId, hideBoosts, showReplies).then((page) => ({
 					posts: page.posts,
 					consumed: page.posts.length,
 					nextCursor: page.nextCursor,
