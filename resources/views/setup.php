@@ -155,6 +155,97 @@ declare(strict_types=1);
                 <p class="error" role="alert"><?= $escape($errors['contact']) ?></p>
             <?php endif; ?>
 
+            <h2>Email delivery (optional)</h2>
+            <p class="muted">
+                Verification and notification emails are written to the log until you
+                configure SMTP. You can also do this later in the configuration file.
+            </p>
+            <label for="setup-mail-transport">Transport</label>
+            <select id="setup-mail-transport" name="mail_transport">
+                <option value="log" <?= ($values['mail_transport'] ?? 'log') === 'log' ? 'selected' : '' ?>>Write to the log (default)</option>
+                <option value="smtp" <?= ($values['mail_transport'] ?? '') === 'smtp' ? 'selected' : '' ?>>SMTP server</option>
+            </select>
+            <?php if (isset($errors['mail_transport'])): ?>
+                <p class="error" role="alert"><?= $escape($errors['mail_transport']) ?></p>
+            <?php endif; ?>
+
+            <label for="setup-smtp-host">SMTP server</label>
+            <input
+                id="setup-smtp-host"
+                name="smtp_host"
+                type="text"
+                maxlength="255"
+                placeholder="smtp.example.org"
+                value="<?= $escape($values['smtp_host'] ?? '') ?>"
+                autocomplete="off"
+            >
+            <?php if (isset($errors['smtp_host'])): ?>
+                <p class="error" role="alert"><?= $escape($errors['smtp_host']) ?></p>
+            <?php endif; ?>
+
+            <label for="setup-smtp-port">Port</label>
+            <input
+                id="setup-smtp-port"
+                name="smtp_port"
+                type="text"
+                inputmode="numeric"
+                maxlength="5"
+                placeholder="587"
+                value="<?= $escape($values['smtp_port'] ?? '') ?>"
+                autocomplete="off"
+            >
+            <?php if (isset($errors['smtp_port'])): ?>
+                <p class="error" role="alert"><?= $escape($errors['smtp_port']) ?></p>
+            <?php endif; ?>
+
+            <label for="setup-smtp-encryption">Encryption</label>
+            <select id="setup-smtp-encryption" name="smtp_encryption">
+                <option value="starttls" <?= ($values['smtp_encryption'] ?? 'starttls') === 'starttls' ? 'selected' : '' ?>>STARTTLS (recommended)</option>
+                <option value="tls" <?= ($values['smtp_encryption'] ?? '') === 'tls' ? 'selected' : '' ?>>Implicit TLS</option>
+                <option value="none" <?= ($values['smtp_encryption'] ?? '') === 'none' ? 'selected' : '' ?>>None</option>
+            </select>
+            <?php if (isset($errors['smtp_encryption'])): ?>
+                <p class="error" role="alert"><?= $escape($errors['smtp_encryption']) ?></p>
+            <?php endif; ?>
+
+            <label for="setup-smtp-user">SMTP username</label>
+            <input
+                id="setup-smtp-user"
+                name="smtp_user"
+                type="text"
+                maxlength="255"
+                value="<?= $escape($values['smtp_user'] ?? '') ?>"
+                autocomplete="off"
+            >
+            <?php if (isset($errors['smtp_user'])): ?>
+                <p class="error" role="alert"><?= $escape($errors['smtp_user']) ?></p>
+            <?php endif; ?>
+
+            <label for="setup-smtp-password">SMTP password</label>
+            <input
+                id="setup-smtp-password"
+                name="smtp_password"
+                type="password"
+                maxlength="500"
+                autocomplete="new-password"
+            >
+            <p class="muted">Leave empty when the server needs no password. Never shown again.</p>
+
+            <label for="setup-mail-from">Sender address</label>
+            <input
+                id="setup-mail-from"
+                name="mail_from"
+                type="email"
+                maxlength="254"
+                placeholder="no-reply@<?= $escape((string) (parse_url($effectiveUrl, PHP_URL_HOST) ?: 'localhost')) ?>"
+                value="<?= $escape($values['mail_from'] ?? '') ?>"
+                autocomplete="off"
+            >
+            <p class="muted">Defaults to no-reply@ this instance's domain.</p>
+            <?php if (isset($errors['mail_from'])): ?>
+                <p class="error" role="alert"><?= $escape($errors['mail_from']) ?></p>
+            <?php endif; ?>
+
             <h2>First administrator</h2>
             <label for="setup-handle">Handle</label>
             <input

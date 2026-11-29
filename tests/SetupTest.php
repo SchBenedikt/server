@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace AlohaSocial\Server\Tests;
 
 use AlohaSocial\Core\Platform\Clock\FrozenClock;
+use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Platform\Clock\SystemClock;
 use AlohaSocial\Core\Support\Time;
 use AlohaSocial\Server\Accounts\Account;
@@ -29,6 +30,7 @@ use AlohaSocial\Server\Tests\Support\FailingConnection;
 use AlohaSocial\Server\Tests\Support\TestServer;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Throwable;
 
 final class SetupTest extends TestCase
@@ -41,6 +43,13 @@ final class SetupTest extends TestCase
             'ALOHASOCIAL_INSTANCE_DESCRIPTION',
             'ALOHASOCIAL_CONTACT_EMAIL',
             'ALOHASOCIAL_SECURE_COOKIES',
+            'ALOHASOCIAL_MAIL_TRANSPORT',
+            'ALOHASOCIAL_MAIL_FROM',
+            'ALOHASOCIAL_SMTP_HOST',
+            'ALOHASOCIAL_SMTP_PORT',
+            'ALOHASOCIAL_SMTP_USER',
+            'ALOHASOCIAL_SMTP_PASSWORD',
+            'ALOHASOCIAL_SMTP_ENCRYPTION',
         ] as $key) {
             putenv($key);
         }
@@ -502,6 +511,164 @@ final class SetupTest extends TestCase
                 "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'account'",
             ),
         );
+    }
+
+    public function testSetupConfiguresSmtpDelivery(): void
+    {
+        $server = new TestServer();
+        $token = (new SetupToken($server->config->varDirectory . '/setup.token'))->generate();
+
+        $result = $server->runtime->setup->install($this->setupInput($token, [
+            'mail_transport' => 'smtp',
+            'smtp_host' => 'smtp.example.org',
+            'smtp_port' => '2525',
+            'smtp_encryption' => 'tls',
+            'smtp_user' => 'alohasocial',
+            'smtp_password' => 's3cret smtp value',
+            'mail_from' => 'postmaster@social.example',
+        ]));
+
+        self::assertSame('admin', $result['handle']);
+
+        $env = (string) file_get_contents($server->config->envFile);
+        self::assertStringContainsString('ALOHASOCIAL_MAIL_TRANSPORT=smtp', $env);
+        self::assertStringContainsString('ALOHASOCIAL_SMTP_HOST=smtp.example.org', $env);
+        self::assertStringContainsString('ALOHASOCIAL_SMTP_PORT=2525', $env);
+        self::assertStringContainsString('ALOHASOCIAL_SMTP_ENCRYPTION=tls', $env);
+        self::assertStringContainsString('ALOHASOCIAL_SMTP_USER=alohasocial', $env);
+        self::assertStringContainsString('ALOHASOCIAL_MAIL_FROM=postmaster@social.example', $env);
+        // The password keeps its exact bytes, including spaces.
+        self::assertStringContainsString('ALOHASOCIAL_SMTP_PASSWORD=s3cret smtp value', $env);
+        self::assertFileDoesNotExist($server->config->varDirectory . '/setup.journal');
+    }
+
+    public function testSetupRejectsInvalidSmtpConfiguration(): void
+    {
+        $server = new TestServer();
+        $token = (new SetupToken($server->config->varDirectory . '/setup.token'))->generate();
+
+        try {
+            $server->runtime->setup->install($this->setupInput($token, [
+                'mail_transport' => 'smtp',
+            ]));
+            self::fail('SMTP without a host was accepted.');
+        } catch (SetupException $exception) {
+            self::assertArrayHasKey('smtp_host', $exception->fields);
+        }
+
+        self::assertSame(
+            0,
+            (int) $server->runtime->database->fetchValue('SELECT COUNT(*) FROM account'),
+        );
+
+        // Authentication over plaintext is refused instead of silently
+        // weakening the connection security.
+        $token = (new SetupToken($server->config->varDirectory . '/setup.token'))->generate();
+        try {
+            $server->runtime->setup->install($this->setupInput($token, [
+                'mail_transport' => 'smtp',
+                'smtp_host' => 'smtp.example.org',
+                'smtp_encryption' => 'none',
+                'smtp_user' => 'alohasocial',
+            ]));
+            self::fail('Plaintext SMTP authentication was accepted.');
+        } catch (SetupException $exception) {
+            self::assertArrayHasKey('smtp_user', $exception->fields);
+        }
+    }
+
+    public function testSetupJournalNeverContainsTheSmtpPassword(): void
+    {
+        $server = new TestServer();
+        $token = (new SetupToken($server->config->varDirectory . '/setup.token'))->generate();
+        $password = 'journal-must-not-see-this';
+
+        // Fail the audit insert, then fail every read so the recovery path
+        // cannot finish and the journal survives for inspection.
+        $inner = $server->runtime->database;
+        $broken = new class($inner) implements Connection {
+            public function __construct(private readonly Connection $inner)
+            {
+            }
+
+            public function transaction(callable $work): mixed
+            {
+                return $this->inner->transaction($work);
+            }
+
+            public bool $auditFailed = false;
+
+            public function execute(string $sql, array $parameters = []): int
+            {
+                if (!$this->auditFailed && str_contains($sql, 'INSERT INTO admin_audit')) {
+                    $this->auditFailed = true;
+                    $this->inner->execute($sql, $parameters);
+                    throw new RuntimeException('Injected database failure.');
+                }
+
+                return $this->inner->execute($sql, $parameters);
+            }
+
+            public function fetchAll(string $sql, array $parameters = []): array
+            {
+                if ($this->auditFailed) {
+                    throw new RuntimeException('Injected read failure.');
+                }
+
+                return $this->inner->fetchAll($sql, $parameters);
+            }
+
+            public function fetchOne(string $sql, array $parameters = []): ?array
+            {
+                if ($this->auditFailed) {
+                    throw new RuntimeException('Injected read failure.');
+                }
+
+                return $this->inner->fetchOne($sql, $parameters);
+            }
+
+            public function fetchValue(string $sql, array $parameters = []): mixed
+            {
+                if ($this->auditFailed) {
+                    throw new RuntimeException('Injected read failure.');
+                }
+
+                return $this->inner->fetchValue($sql, $parameters);
+            }
+
+            public function driver(): string
+            {
+                return $this->inner->driver();
+            }
+        };
+
+        $setup = new SetupService(
+            $server->config,
+            $broken,
+            new AccountRepository($broken, $server->runtime->clock),
+            new PasswordHasher(),
+            $server->runtime->clock,
+        );
+
+        try {
+            $setup->install($this->setupInput($token, [
+                'mail_transport' => 'smtp',
+                'smtp_host' => 'smtp.example.org',
+                'smtp_user' => 'alohasocial',
+                'smtp_password' => $password,
+            ]));
+            self::fail('The injected audit failure did not abort setup.');
+        } catch (Throwable) {
+            // Expected: the audit write fails and the recovery read fails too.
+        }
+
+        $journalPath = $server->config->varDirectory . '/setup.journal';
+        self::assertFileExists($journalPath);
+        $journal = (string) file_get_contents($journalPath);
+        self::assertStringNotContainsString($password, $journal);
+        self::assertStringNotContainsString('ALOHASOCIAL_SMTP_PASSWORD', $journal);
+        // The non-secret SMTP settings are still recorded for diagnostics.
+        self::assertStringContainsString('ALOHASOCIAL_SMTP_HOST', $journal);
     }
 
     /**
