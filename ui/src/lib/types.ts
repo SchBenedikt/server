@@ -141,12 +141,46 @@ export interface FollowRequestData {
 
 export interface BlueskyAccountStatus {
 	connected: boolean;
+	kind?: 'linked';
 	did?: string;
 	handle?: string;
 	pds_url?: string;
 	connected_at?: string;
 	updated_at?: string;
 	auth_method?: 'app_password' | 'oauth';
+	scopes?: string[];
+}
+
+export interface BlueskyAppPassword {
+	name: string;
+	created_at: string;
+	privileged: boolean;
+}
+
+export interface BlueskyAppPasswordCreated extends BlueskyAppPassword {
+	password: string;
+}
+
+export interface BlueskyAppPasswordList {
+	supported: boolean;
+	passwords: BlueskyAppPassword[];
+}
+
+export interface BlueskyPdsSession {
+	did: string | null;
+	handle: string | null;
+	email: string | null;
+	email_confirmed: boolean;
+	active: boolean;
+	created_at: string | null;
+	expires_at: string | null;
+	last_seen_at: string | null;
+	current: boolean;
+}
+
+export interface BlueskyPdsSessionList {
+	supported: boolean;
+	sessions: BlueskyPdsSession[];
 }
 
 export interface BlueskyDiagnosticsCheck {
@@ -165,6 +199,7 @@ export interface BlueskyDiagnostics {
 		handle?: BlueskyDiagnosticsCheck;
 		pds?: BlueskyDiagnosticsCheck;
 	};
+	handle_verified?: boolean;
 	healthy?: boolean;
 }
 
