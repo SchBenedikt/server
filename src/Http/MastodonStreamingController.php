@@ -29,7 +29,7 @@ use Throwable;
 /** Authenticated, bounded SSE transport for the supported Mastodon channels. */
 final class MastodonStreamingController
 {
-    private const STREAMS = ['home', 'public', 'public:local', 'user', 'user:notification', 'direct', 'list', 'hashtag'];
+    private const STREAMS = ['home', 'public', 'public:local', 'user', 'user:notification', 'direct', 'list', 'hashtag', 'conversation'];
 
     private readonly MastodonOAuthRepository $oauth;
 
@@ -113,8 +113,13 @@ final class MastodonStreamingController
         }
 
         try {
-            $channels = [$stream];
-            if ($stream === 'user'
+            // `conversation` reuses the durable `direct` and
+            // `user:notification` channels: direct-message statuses plus
+            // mention notifications are exactly what Mastodon delivers on
+            // that stream, and StreamSubscription only accepts the core's
+            // channel names.
+            $channels = [$stream === 'conversation' ? 'direct' : $stream];
+            if (in_array($stream, ['user', 'conversation'], true)
                 && (in_array('read', $request->scopes, true) || in_array('read:notifications', $request->scopes, true))) {
                 $channels[] = 'user:notification';
             }
@@ -183,12 +188,19 @@ final class MastodonStreamingController
 
                 $cursor = $event->id;
                 if ($event->name === 'notification.created') {
-                    if ($stream === 'user:notification' || ($stream === 'user' && $this->tokenHasScope($token, 'read:notifications'))) {
+                    $wantsNotifications = $stream === 'user:notification'
+                        || (in_array($stream, ['user', 'conversation'], true)
+                            && $this->tokenHasScope($token, 'read:notifications'));
+                    if ($wantsNotifications) {
                         $notificationId = $event->payload['notification_id'] ?? null;
                         $notification = is_string($notificationId)
                             ? $this->notificationFor($userId, $notificationId)
                             : null;
-                        if (is_array($notification)) {
+                        // The conversation channel carries mentions only;
+                        // follows, favourites and the rest stay on `user`.
+                        $deliverable = is_array($notification)
+                            && ($stream !== 'conversation' || ($notification['type'] ?? null) === 'mention');
+                        if ($deliverable) {
                             try {
                                 $json = json_encode($notification, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
                                 yield 'id: ' . $this->sseField($event->id) . "\nevent: notification\ndata: " . $json . "\n\n";
@@ -278,7 +290,7 @@ final class MastodonStreamingController
         if ($stream === 'user') {
             return $event->actorId === $userId;
         }
-        if ($stream === 'direct') {
+        if ($stream === 'direct' || $stream === 'conversation') {
             return $event->audience->value === 'direct' && in_array($userId, $event->recipientIds, true);
         }
         if ($stream === 'hashtag') {
