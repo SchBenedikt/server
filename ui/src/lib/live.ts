@@ -70,14 +70,25 @@ export function useLiveUpdates(enabled: Ref<boolean>): void {
 	}, { immediate: true });
 
 	if (typeof window !== 'undefined') {
+		// Returning to a hidden tab should catch up immediately instead of
+		// waiting for the next interval tick — the feed may be half an
+		// interval stale otherwise.
+		const onVisibility = (): void => {
+			if (document.visibilityState === 'visible') {
+				void poll();
+			}
+		};
+		document.addEventListener('visibilitychange', onVisibility);
+
 		timer = window.setInterval(() => {
 			void poll();
 		}, POLL_INTERVAL_MS);
-	}
 
-	onUnmounted(() => {
-		if (timer !== 0) {
-			window.clearInterval(timer);
-		}
-	});
+		onUnmounted(() => {
+			document.removeEventListener('visibilitychange', onVisibility);
+			if (timer !== 0) {
+				window.clearInterval(timer);
+			}
+		});
+	}
 }
