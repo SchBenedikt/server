@@ -117,6 +117,40 @@ async function refreshWithAnchor(): Promise<void> {
 	restoreScrollAnchor(anchor);
 }
 
+// Arrow keys walk the list card to card so keyboard readers can skim a feed
+// without tabbing through every action on every card. Editable fields keep
+// their arrows (a reply draft must still move its caret).
+function onListKeydown(event: KeyboardEvent): void {
+	if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
+		return;
+	}
+	const target = event.target;
+	if (!(target instanceof HTMLElement)) {
+		return;
+	}
+	if (target.closest('input, textarea, select, [contenteditable="true"]') !== null) {
+		return;
+	}
+
+	const list = section.value?.querySelector('.a-feed__list');
+	if (list === null || list === undefined) {
+		return;
+	}
+	const items = Array.from(list.querySelectorAll<HTMLElement>('li[data-feed-post-id]'));
+	const current = target.closest('li[data-feed-post-id]');
+	const index = current === null ? -1 : items.indexOf(current as HTMLElement);
+	const next = event.key === 'ArrowDown' ? index + 1 : index - 1;
+	if (next < 0 || next >= items.length) {
+		return;
+	}
+
+	event.preventDefault();
+	const item = items[next];
+	const article = item.querySelector<HTMLElement>('article.a-post');
+	(article ?? item).focus();
+	item.scrollIntoView({ block: 'nearest' });
+}
+
 defineExpose({
 	refresh: refreshWithAnchor,
 });
@@ -159,6 +193,7 @@ defineExpose({
 			name="a-post-in"
 			tag="ol"
 			class="a-feed__list"
+			@keydown="onListKeydown"
 		>
 			<li v-for="post in timeline.posts.value" :key="post.id" :data-feed-post-id="post.id">
 				<PostCard :post="post" :for-you="kind === 'for-you'" />
