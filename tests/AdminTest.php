@@ -996,4 +996,246 @@ final class AdminTest extends TestCase
         self::assertSame('bob.new@example.test', $users[0]['pending_email']);
         self::assertArrayHasKey('email_verified_at', $users[0]);
     }
+
+    public function testDomainAllowListIsManagedAndAudited(): void
+    {
+        ['server' => $server, 'cookies' => $cookies, 'csrf' => $csrf] = $this->admin();
+
+        $empty = $this->decoded($server->send('GET', '/api/v1/host/admin/domain-allows', ['cookies' => $cookies]));
+        self::assertSame([], $empty['domains']);
+        self::assertFalse($empty['restricted']);
+
+        $added = $server->json('POST', '/api/v1/host/admin/domain-allows', [
+            'domain' => 'https://friends.example/',
+            'note' => 'Trusted partner server',
+        ], $cookies, $csrf);
+        self::assertSame(201, $added->status);
+        self::assertSame('friends.example', $this->decoded($added)['domain']['domain']);
+
+        $duplicate = $server->json('POST', '/api/v1/host/admin/domain-allows', [
+            'domain' => 'friends.example',
+        ], $cookies, $csrf);
+        self::assertSame(409, $duplicate->status);
+
+        $invalid = $server->json('POST', '/api/v1/host/admin/domain-allows', [
+            'domain' => 'not a domain',
+        ], $cookies, $csrf);
+        self::assertSame(422, $invalid->status);
+
+        $listed = $this->decoded($server->send('GET', '/api/v1/host/admin/domain-allows', ['cookies' => $cookies]));
+        self::assertTrue($listed['restricted']);
+        self::assertSame('friends.example', $listed['domains'][0]['domain']);
+        self::assertSame('Trusted partner server', $listed['domains'][0]['note']);
+
+        $removed = $server->json('DELETE', '/api/v1/host/admin/domain-allows/friends.example', [], $cookies, $csrf);
+        self::assertSame(200, $removed->status);
+
+        $missing = $server->json('DELETE', '/api/v1/host/admin/domain-allows/friends.example', [], $cookies, $csrf);
+        self::assertSame(404, $missing->status);
+
+        $audit = $this->decoded($server->send('GET', '/api/v1/host/admin/audit', ['cookies' => $cookies]));
+        $actions = array_column($audit['entries'], 'action');
+        self::assertContains('domain_allow.add', $actions);
+        self::assertContains('domain_allow.remove', $actions);
+    }
+
+    public function testDomainAllowListStaysAdministratorOnly(): void
+    {
+        $server = new TestServer();
+        $server->createAccount('root', 'root@example.test', TestServer::PASSWORD, true);
+        $server->createAccount('mod', 'mod@example.test', TestServer::PASSWORD, false, Account::ROLE_MODERATOR);
+        $mod = $server->signIn('mod');
+
+        // Reading the list for context is part of the moderation console.
+        self::assertSame(200, $server->send('GET', '/api/v1/host/admin/domain-allows', ['cookies' => $mod['cookies']])->status);
+
+        // Writing it is instance-wide federation policy: administrators only.
+        self::assertSame(403, $server->send(
+            'POST',
+            '/api/v1/host/admin/domain-allows',
+            ['cookies' => $mod['cookies']],
+        )->status);
+        self::assertSame(403, $server->send(
+            'DELETE',
+            '/api/v1/host/admin/domain-allows/example.com',
+            ['cookies' => $mod['cookies']],
+        )->status);
+    }
+
+    public function testAllowListRefusesNonListedDomainsThroughTheModerationPolicy(): void
+    {
+        $server = new TestServer();
+        $server->createAccount('alice', 'alice@example.test', TestServer::PASSWORD, true);
+        $session = $server->signIn('alice');
+        $db = $server->runtime->database;
+
+        $policy = static function () use ($db): \AlohaSocial\Core\Domain\Moderation\ModerationPolicy {
+            return new \AlohaSocial\Core\Domain\Moderation\StoredModerationPolicy(
+                new \AlohaSocial\Server\Admin\AllowListModerationActions(
+                    new \AlohaSocial\Core\Domain\Moderation\PdoModerationActionRepository($db),
+                    new \AlohaSocial\Server\Admin\DomainAllows($db),
+                    'localhost',
+                ),
+            );
+        };
+
+        // An empty allow list imposes no restriction.
+        self::assertTrue($policy()->allowsDomain('anything.example'));
+        self::assertTrue($policy()->allowsActor('https://anything.example/users/bob'));
+
+        $server->json('POST', '/api/v1/host/admin/domain-allows', [
+            'domain' => 'friends.example',
+        ], $session['cookies'], $session['csrf']);
+
+        $restricted = $policy();
+        self::assertFalse($restricted->allowsDomain('strangers.example'));
+        self::assertFalse($restricted->allowsActor('https://strangers.example/users/bob'));
+        self::assertTrue($restricted->allowsDomain('friends.example'));
+        self::assertTrue($restricted->allowsActor('https://friends.example/users/bob'));
+        // Subdomains are exact-match, like domain blocks; the instance's own
+        // domain is always admitted so local actors keep working.
+        self::assertFalse($restricted->allowsDomain('sub.friends.example'));
+        self::assertTrue($restricted->allowsDomain('localhost'));
+
+        // Removing the last entry reopens federation.
+        $server->json('DELETE', '/api/v1/host/admin/domain-allows/friends.example', [], $session['cookies'], $session['csrf']);
+        self::assertTrue($policy()->allowsDomain('strangers.example'));
+    }
+
+    public function testBulkModerationPreviewsThenApplies(): void
+    {
+        ['server' => $server, 'cookies' => $cookies, 'csrf' => $csrf] = $this->admin();
+
+        $payload = [
+            'kind' => 'block_domain',
+            'targets' => [
+                'spam.example',
+                'https://worse.example/@ring',
+                'spam.example',
+                'not a domain',
+                'https://spam.example/actor',
+            ],
+        ];
+
+        $dry = $server->json('POST', '/api/v1/host/admin/moderation/bulk', $payload, $cookies, $csrf);
+        self::assertSame(200, $dry->status);
+        $preview = $this->decoded($dry);
+        self::assertFalse($preview['applied']);
+        self::assertSame(['new' => 2, 'duplicate' => 2, 'invalid' => 1], $preview['counts']);
+        self::assertSame(0, $preview['applied_count']);
+
+        $applied = $server->json('POST', '/api/v1/host/admin/moderation/bulk', $payload + ['apply' => true], $cookies, $csrf);
+        self::assertSame(201, $applied->status);
+        $result = $this->decoded($applied);
+        self::assertTrue($result['applied']);
+        self::assertSame(2, $result['applied_count']);
+
+        $actions = $this->decoded($server->send('GET', '/api/v1/host/admin/moderation', ['cookies' => $cookies]));
+        self::assertSame(2, $actions['active']);
+        self::assertSame(
+            ['spam.example', 'worse.example'],
+            array_column($actions['actions'], 'target'),
+        );
+
+        // A moderator may run the same preview/apply flow.
+        $server->createAccount('mod', 'mod@example.test', TestServer::PASSWORD, false, Account::ROLE_MODERATOR);
+        $mod = $server->signIn('mod');
+        $modDry = $server->json('POST', '/api/v1/host/admin/moderation/bulk', [
+            'kind' => 'silence_actor',
+            'targets' => ['https://remote.example/users/bad'],
+        ], $mod['cookies'], $mod['csrf']);
+        self::assertSame(200, $modDry->status);
+        self::assertSame(['new' => 1, 'duplicate' => 0, 'invalid' => 0], $this->decoded($modDry)['counts']);
+
+        $audit = $this->decoded($server->send('GET', '/api/v1/host/admin/audit', ['cookies' => $cookies]));
+        self::assertContains('moderation.bulk', array_column($audit['entries'], 'action'));
+    }
+
+    public function testReporterSeesStatusAndCanAppealWithoutPrivateNotes(): void
+    {
+        ['server' => $server, 'cookies' => $cookies, 'csrf' => $csrf] = $this->admin();
+        $server->createAccount('bob', 'bob@example.test', TestServer::PASSWORD);
+        $reporter = $server->signIn('bob');
+        $post = $server->json('POST', '/api/v1/posts', [
+            'content' => 'A post that will be appealed',
+            'visibility' => 'public',
+        ], $reporter['cookies'], $reporter['csrf']);
+        self::assertSame(201, $post->status);
+        $postId = $this->decoded($post)['post']['id'];
+
+        $report = $server->json('POST', '/api/v1/host/reports', [
+            'target_type' => 'post',
+            'target_id' => $postId,
+            'category' => 'spam',
+        ], $reporter['cookies'], $reporter['csrf']);
+        self::assertSame(201, $report->status);
+        $reportId = $this->decoded($report)['report']['id'];
+
+        $resolved = $server->json('POST', '/api/v1/host/admin/reports/' . $reportId . '/resolve', [
+            'state' => 'dismissed',
+            'note' => 'Private moderator note that must never leak.',
+        ], $cookies, $csrf);
+        self::assertSame(200, $resolved->status);
+
+        // The reporter sees the outcome but never the private resolution note.
+        $mine = $server->send('GET', '/api/v1/host/reports/mine', ['cookies' => $reporter['cookies']]);
+        self::assertSame(200, $mine->status);
+        $mineReport = $this->decoded($mine)['reports'][0];
+        self::assertSame($reportId, $mineReport['id']);
+        self::assertSame('dismissed', $mineReport['state']);
+        self::assertArrayNotHasKey('resolution_note', $mineReport);
+        self::assertArrayNotHasKey('resolved_by', $mineReport);
+        self::assertStringNotContainsString('Private moderator note', $mine->body);
+
+        // Someone else's report cannot be appealed.
+        $other = $server->signIn('alice');
+        $foreign = $server->json('POST', '/api/v1/host/reports/' . $reportId . '/appeal', [], $other['cookies'], $other['csrf']);
+        self::assertSame(404, $foreign->status);
+
+        $appeal = $server->json('POST', '/api/v1/host/reports/' . $reportId . '/appeal', [
+            'note' => 'This was reviewed too quickly.',
+        ], $reporter['cookies'], $reporter['csrf']);
+        self::assertSame(200, $appeal->status);
+        $appealed = $this->decoded($appeal)['report'];
+        self::assertSame('open', $appealed['state']);
+        self::assertSame(1, $appealed['appeal_count']);
+        self::assertNull($appealed['resolved_at']);
+
+        // The queue shows the appeal count to moderators.
+        $queue = $this->decoded($server->send('GET', '/api/v1/host/admin/reports?state=open', ['cookies' => $cookies]));
+        self::assertSame(1, $queue['reports'][0]['appeal_count']);
+
+        // An open report cannot be appealed again.
+        $again = $server->json('POST', '/api/v1/host/reports/' . $reportId . '/appeal', [], $reporter['cookies'], $reporter['csrf']);
+        self::assertSame(409, $again->status);
+
+        $audit = $this->decoded($server->send('GET', '/api/v1/host/admin/audit', ['cookies' => $cookies]));
+        self::assertContains('report.appeal', array_column($audit['entries'], 'action'));
+    }
+
+    public function testAdminMutationsAreRateLimitedPerAdministrator(): void
+    {
+        ['server' => $server, 'cookies' => $cookies, 'csrf' => $csrf] = $this->admin();
+
+        // Every mutating admin call counts, even one that ends in a 404.
+        for ($i = 0; $i < 240; $i++) {
+            self::assertSame(404, $server->send('POST', '/api/v1/host/admin/not-a-route', [
+                'cookies' => $cookies,
+                'headers' => ['X-CSRF-Token' => $csrf],
+            ])->status, 'mutation ' . $i . ' should pass the limiter');
+        }
+
+        $limited = $server->send('POST', '/api/v1/host/admin/not-a-route', [
+            'cookies' => $cookies,
+            'headers' => ['X-CSRF-Token' => $csrf],
+        ]);
+        self::assertSame(429, $limited->status);
+        self::assertSame('rate_limited', $this->decoded($limited)['error']['code']);
+        self::assertNotNull($limited->header('Retry-After'));
+
+        // Reads are never throttled.
+        self::assertSame(404, $server->send('GET', '/api/v1/host/admin/not-a-route', [
+            'cookies' => $cookies,
+        ])->status);
+    }
 }

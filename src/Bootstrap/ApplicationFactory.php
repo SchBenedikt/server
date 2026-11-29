@@ -39,6 +39,8 @@ use AlohaSocial\Core\Security\SecretBox;
 use AlohaSocial\Core\Service\Federation\FederationTargetGuard;
 use AlohaSocial\Core\Service\Federation\RemotePostAccess;
 use AlohaSocial\Core\Support\RandomIdGenerator;
+use AlohaSocial\Server\Admin\AllowListModerationActions;
+use AlohaSocial\Server\Admin\DomainAllows;
 use AlohaSocial\Server\Federation\Atproto\AtprotoBackoff;
 use AlohaSocial\Server\Federation\Atproto\AtprotoReconciler;
 use AlohaSocial\Server\Federation\Atproto\HandleVerifier;
@@ -173,9 +175,19 @@ final class ApplicationFactory
             $httpClient = new FederationHttpDiagnostics($httpClient, $logger);
         }
         $hostResolver = $this->hostResolver ?? new DnsHostResolver();
+        // The host's federation allow list rides on the moderation-action
+        // repository the core turns into its ModerationPolicy; core has no
+        // separate allow-list port, so the decorator answers the policy's
+        // domain question for it. The same instance guards remote fetches.
+        $instanceHost = parse_url($this->config->instanceUrl, PHP_URL_HOST);
+        $moderationActions = new AllowListModerationActions(
+            new PdoModerationActionRepository($database),
+            new DomainAllows($database),
+            is_string($instanceHost) ? $instanceHost : null,
+        );
         $targetGuard = new FederationTargetGuard(
             $hostResolver,
-            new StoredModerationPolicy(new PdoModerationActionRepository($database)),
+            new StoredModerationPolicy($moderationActions),
         );
         // Authorized-fetch peers refuse unsigned actor and object reads. One
         // local actor signs those GETs; every local actor shares the instance
@@ -298,6 +310,7 @@ final class ApplicationFactory
                 $preferences,
                 $this->config->instanceName,
             ),
+            moderationActions: $moderationActions,
         );
 
         $mailer = $this->config->mailTransport === 'smtp'
