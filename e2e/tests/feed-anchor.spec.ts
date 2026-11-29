@@ -73,8 +73,21 @@ test.describe('feed scroll anchor (#169)', () => {
 		);
 		await page.getByRole('button', { name: 'Feed refresh' }).click();
 		await reloaded;
-		// restoreScrollAnchor runs after the list re-renders.
-		await page.waitForTimeout(400);
+
+		// The refreshed list must contain the new post before the anchor
+		// restore runs; restoreScrollAnchor executes in the same render
+		// pass, so once the fresh card is in the DOM the scroll position
+		// is final. Poll the anchor card's viewport offset until the
+		// restore lands — bounded, no fixed delay.
+		await expect(page.locator('.a-feed__list')).toContainText(`${marker}-fresh`);
+		await expect
+			.poll(async () => {
+				const anchor = await readAnchor(page);
+				return anchor !== null
+					&& anchor.id === before!.id
+					&& Math.abs(anchor.top - before!.top) < 24;
+			}, { timeout: 10_000, intervals: [100, 250, 500] })
+			.toBe(true);
 
 		const after = await readAnchor(page);
 		expect(after, 'a card is visible after refresh').not.toBeNull();
