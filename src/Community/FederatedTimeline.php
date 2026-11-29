@@ -27,6 +27,7 @@ use function explode;
 use function implode;
 use function is_array;
 use function is_string;
+use function in_array;
 use function ltrim;
 use function max;
 use function mb_strlen;
@@ -91,6 +92,7 @@ final class FederatedTimeline
         ?string $before = null,
         ?string $beforeId = null,
         ?string $tag = null,
+        ?string $media = null,
     ): array {
         $limit = max(1, min(self::MAX_LIMIT, $limit));
 
@@ -107,6 +109,20 @@ final class FederatedTimeline
             // SQLite; lowering both sides gives the same result on both.
             $where[] = 'LOWER(content) LIKE :tag';
             $parameters['tag'] = '%#' . strtolower($tag) . '%';
+        }
+
+        // Media-first views (#181) page over the same public audience, so the
+        // filter joins the cached attachment rows instead of filtering the
+        // rendered page — a media page never comes back short because the
+        // first N posts happened to be text-only.
+        $mediaKind = is_string($media) && in_array($media, ['image', 'video'], true) ? $media : null;
+        if ($mediaKind !== null) {
+            $where[] = 'EXISTS ('
+                . 'SELECT 1 FROM social_remote_post_attachment ra'
+                . ' JOIN social_attachment a ON a.id = ra.attachment_id'
+                . ' WHERE ra.activity_id = social_remote_post.activity_id'
+                . ' AND a.media_kind = :media_kind)';
+            $parameters['media_kind'] = $mediaKind;
         }
 
         $before = $before !== null ? trim($before) : null;
