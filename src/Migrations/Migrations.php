@@ -107,6 +107,7 @@ final class Migrations
             new Version202611290005FeedPreferences(),
             new Version202611290006CoreSchemaColumns(),
             new Version202611290007LinkCards(),
+            new Version202611290008GroupedConversations(),
         ];
     }
 }
