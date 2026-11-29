@@ -421,7 +421,19 @@ final class ApplicationFactory
         );
 
         $instancePages = new InstancePages($database, $clock);
-        $imports = new Imports($database, $clock, $preferences, $featuredTags, $app->blocks, $app->following, $this->config);
+        $imports = new Imports(
+            $database,
+            $clock,
+            $preferences,
+            $featuredTags,
+            $app->blocks,
+            $app->following,
+            $app->followers,
+            $app->posts,
+            $queue,
+            $accounts,
+            $this->config,
+        );
 
         return new Runtime(
             config: $this->config,

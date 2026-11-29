@@ -1157,7 +1157,7 @@ final class CommunityApiController
                 ]);
             }
 
-            if (preg_match('#^/api/v1/host/import/jobs/([a-f0-9]{32})(?:/(cancel|resume))?$#', $path, $matches) === 1) {
+            if (preg_match('#^/api/v1/host/import/jobs/([a-f0-9]{32})(?:/(cancel|resume|rollback))?$#', $path, $matches) === 1) {
                 if ($userId === null) {
                     return $this->error(401, 'not_authenticated', 'Sign in to manage imports.');
                 }
@@ -1177,6 +1177,11 @@ final class CommunityApiController
                 if ($method === 'POST' && ($matches[2] ?? '') === 'resume') {
                     return Response::json([
                         'job' => $this->runtime->importJobs->resume($userId, $matches[1]),
+                    ]);
+                }
+                if ($method === 'POST' && ($matches[2] ?? '') === 'rollback') {
+                    return Response::json([
+                        'job' => $this->runtime->importJobs->rollback($userId, $matches[1]),
                     ]);
                 }
             }
