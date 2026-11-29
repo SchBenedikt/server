@@ -8,11 +8,13 @@ declare(strict_types=1);
  */
 
 use AlohaSocial\Core\Platform\Clock\SystemClock;
+use AlohaSocial\Core\Platform\Http\CurlHttpClient;
 use AlohaSocial\Server\Bootstrap\InstallationIdentity;
 use AlohaSocial\Server\Config\HostConfig;
 use AlohaSocial\Server\Db\PdoFactory;
 use AlohaSocial\Server\Migrations\MigrationRunner;
 use AlohaSocial\Server\Migrations\Migrations;
+use AlohaSocial\Server\Setup\FederationPreflight;
 use AlohaSocial\Server\Storage\StorageFactory;
 use AlohaSocial\Server\Support\DatabaseBackup;
 use AlohaSocial\Server\Support\CoreVersion;
@@ -21,6 +23,7 @@ $root = dirname(__DIR__);
 require $root . '/vendor/autoload.php';
 
 $json = in_array('--json', array_slice($argv, 1), true);
+$externalChecks = in_array('--external', array_slice($argv, 1), true);
 
 try {
     $config = HostConfig::load($root);
@@ -190,6 +193,16 @@ try {
         $problems[] = 'The mail log directory is not writable: ' . $config->mailLogDirectory;
     }
 
+    // The same check definitions the admin UI and the setup wizard render —
+    // doctor JSON never grows a parallel, drifting copy of them.
+    $report['preflight'] = (new FederationPreflight(
+        $config,
+        $database,
+        new CurlHttpClient(),
+        new SystemClock(),
+        $runner,
+    ))->run($externalChecks);
+
     $report['problems'] = $problems;
     $report['healthy'] = $problems === [];
 
@@ -216,6 +229,23 @@ try {
     fwrite(STDOUT, "  Database file:  " . ($databaseFile ?? 'server-managed') . ($databaseWritable ? ' (writable)' : ' (NOT writable)') . "\n");
     fwrite(STDOUT, "  Mail:           " . $config->mailTransport . ' -> ' . $config->mailLogDirectory . ($mailWritable ? ' (writable)' : ' (NOT writable)') . "\n");
     fwrite(STDOUT, "  Backups:        " . count($backupFiles) . " in " . $report['backup_directory'] . "\n");
+
+    $preflightIssues = array_values(array_filter(
+        $report['preflight']['checks'],
+        static fn (array $check): bool => in_array($check['status'], ['warn', 'fail'], true),
+    ));
+    if ($preflightIssues !== []) {
+        fwrite(STDOUT, "\nPreflight:\n");
+        foreach ($preflightIssues as $check) {
+            fwrite(STDOUT, '  [' . strtoupper($check['status']) . '] ' . $check['id'] . ': ' . $check['summary'] . "\n");
+            if ($check['remediation'] !== null) {
+                fwrite(STDOUT, '      → ' . $check['remediation'] . "\n");
+            }
+        }
+        if (!$externalChecks) {
+            fwrite(STDOUT, "  (external checks skipped — rerun with --external to verify DNS/HTTPS/NodeInfo/WebFinger/PDS)\n");
+        }
+    }
 
     if ($problems !== []) {
         fwrite(STDERR, "\nProblems:\n");
