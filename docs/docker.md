@@ -63,14 +63,23 @@ curl -fsS http://localhost:3000/api/v1/instance
 docker compose logs -f app worker
 ```
 
-The app and firehose should report `healthy`; the worker should be `running`.
-The firehose health check verifies that its WebSocket listener accepts local
-connections on port 2584. It does not verify public relay discovery.
-Both background services wait for the app healthcheck, so migrations never run
-twice. When native PDS is enabled, the app proxies
+The app, firehose and stream services should report `healthy`; the worker
+should be `running`. The firehose health check verifies that its WebSocket
+listener accepts local connections on port 2584. It does not verify public
+relay discovery. Both background services wait for the app healthcheck, so
+migrations never run twice. When native PDS is enabled, the app proxies
 `/xrpc/com.atproto.sync.subscribeRepos` to the firehose process. It shares the
 same configured database as the app, including setup-managed database settings
 and the PostgreSQL overlay.
+
+The `stream` service runs the Mastodon WebSocket stream daemon
+(`bin/mastodon-stream.php`) on port 2585. Apache sends `Upgrade: websocket`
+requests on `*/streaming` paths to it, while plain GETs stay SSE in the app
+container; both transports share the same durable event broker, so SSE and
+WebSocket clients see identical events. Its health check opens a local TCP
+connection to the listener. `ALOHASOCIAL_MASTODON_STREAM_*` variables tune the
+bind address, port and connection limits (see
+[configuration](configuration.md#uploads-and-federation)).
 
 ## Images and tags
 
