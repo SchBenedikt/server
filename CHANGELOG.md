@@ -13,6 +13,12 @@ entry below. `tests/VersionTest.php` fails when those three drift apart.
 
 ### Added
 
+- **Grouped conversations in the feed:** with "Show replies" enabled, the
+  Following timeline requests the core's grouped presentation and renders
+  each verified reply chain as one expandable card — canonical parent
+  context, member replies and a link into the full thread — instead of a
+  row per reply. Works for local and remote authors; restricted parents
+  stay neutral placeholders.
 - **Starter packs:** members can bundle local accounts, fediverse actors and
   Bluesky identities into a named pack and share it. A pack shows each
   member's network and display profile, and **Follow all** follows the members

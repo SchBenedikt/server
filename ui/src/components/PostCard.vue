@@ -9,6 +9,7 @@ import AddToCollectionDialog from './AddToCollectionDialog.vue';
 import AppIcon from './AppIcon.vue';
 import Avatar from './Avatar.vue';
 import EditHistoryDialog from './EditHistoryDialog.vue';
+import ConversationGroupCard from './ConversationGroup.vue';
 import MediaGrid from './MediaGrid.vue';
 import SourceDialog from './SourceDialog.vue';
 import ReportDialog from './ReportDialog.vue';
@@ -1297,6 +1298,12 @@ onUnmounted(() => {
 			</div>
 			<p v-if="pollError" class="a-form-error" role="alert">{{ pollError }}</p>
 		</div>
+
+		<ConversationGroupCard
+			v-if="post.conversation"
+			:group="post.conversation"
+			:anchor="post"
+		/>
 
 		<ul v-if="emojiReactions.length > 0" class="a-post__reactions">
 			<li v-for="reaction in emojiReactions" :key="reaction.emoji" :title="t(reaction.count === 1 ? 'card.reactionsTitleOne' : 'card.reactionsTitle', { count: reaction.count })">
