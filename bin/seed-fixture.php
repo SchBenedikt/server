@@ -20,6 +20,7 @@ declare(strict_types=1);
  * Usage:
  *   php bin/seed-fixture.php [--accounts=N] [--posts=N] [--follows=K]
  *                            [--likes] [--boosts] [--bench] [--bench-out=FILE]
+ *                            [--digest-out=FILE]
  *                            [--seed=S] [--dry-run]
  *
  * Fixture accounts sign in with the handle as the local part of
@@ -42,9 +43,9 @@ if (PHP_SAPI !== 'cli') {
     exit(2);
 }
 
-$options = getopt('', ['accounts::', 'posts::', 'follows::', 'likes', 'boosts', 'bench', 'bench-out::', 'seed::', 'dry-run', 'help']);
+$options = getopt('', ['accounts::', 'posts::', 'follows::', 'likes', 'boosts', 'bench', 'bench-out::', 'digest-out::', 'seed::', 'dry-run', 'help']);
 if (isset($options['help'])) {
-    fwrite(STDOUT, "Usage: php bin/seed-fixture.php [--accounts=N] [--posts=N] [--follows=K] [--likes] [--boosts] [--bench] [--bench-out=FILE] [--seed=S] [--dry-run]\n");
+    fwrite(STDOUT, "Usage: php bin/seed-fixture.php [--accounts=N] [--posts=N] [--follows=K] [--likes] [--boosts] [--bench] [--bench-out=FILE] [--digest-out=FILE] [--seed=S] [--dry-run]\n");
     exit(0);
 }
 
@@ -55,6 +56,7 @@ $likes = array_key_exists('likes', $options);
 $boosts = array_key_exists('boosts', $options);
 $bench = array_key_exists('bench', $options);
 $benchOut = isset($options['bench-out']) && is_string($options['bench-out']) ? $options['bench-out'] : null;
+$digestOut = isset($options['digest-out']) && is_string($options['digest-out']) ? $options['digest-out'] : null;
 $seedOption = (int) ($options['seed'] ?? 187);
 $seed = $seedOption;
 $dryRun = array_key_exists('dry-run', $options);
@@ -256,6 +258,28 @@ if ($likes || $boosts) {
     $check('likes', true, sprintf('%d likes, %d boosts', $likeCount, $boostCount));
 }
 
+// Pinned versions let a later run prove it measured the same code
+// and dataset; without them a number cannot be compared across runs.
+$provenance = static function () use ($root, $config): array {
+    $installed = json_decode((string) file_get_contents($root . '/vendor/composer/installed.json'), true);
+    $core = null;
+    foreach (($installed['packages'] ?? []) as $package) {
+        if (($package['name'] ?? null) === 'alohasocial/core') {
+            $core = [
+                'version' => $package['version'] ?? null,
+                'reference' => $package['dist']['reference'] ?? $package['source']['reference'] ?? null,
+            ];
+            break;
+        }
+    }
+
+    return [
+        'php' => PHP_VERSION,
+        'core' => $core,
+        'database' => ['driver' => explode(':', $config->databaseDsn, 2)[0]],
+    ];
+};
+
 if ($bench && $realActors !== [] && !$dryRun) {
     // Reproducible read-path timings: one warmup, then the best of three
     // runs so scheduler noise does not dominate the number.
@@ -279,26 +303,10 @@ if ($bench && $realActors !== [] && !$dryRun) {
     }
 
     if ($benchOut !== null) {
-        // Pinned versions let a later run prove it measured the same code
-        // and dataset; without them a number cannot be compared across runs.
-        $installed = json_decode((string) file_get_contents($root . '/vendor/composer/installed.json'), true);
-        $core = null;
-        foreach (($installed['packages'] ?? []) as $package) {
-            if (($package['name'] ?? null) === 'alohasocial/core') {
-                $core = [
-                    'version' => $package['version'] ?? null,
-                    'reference' => $package['dist']['reference'] ?? $package['source']['reference'] ?? null,
-                ];
-                break;
-            }
-        }
-        $driver = explode(':', $config->databaseDsn, 2)[0];
         $artifact = [
             'tool' => 'bin/seed-fixture.php',
             'created_at' => gmdate('c'),
-            'php' => PHP_VERSION,
-            'core' => $core,
-            'database' => ['driver' => $driver],
+        ] + $provenance() + [
             'dataset' => [
                 'seed' => $seedOption,
                 'accounts' => count($realActors),
@@ -315,6 +323,96 @@ if ($bench && $realActors !== [] && !$dryRun) {
         }
         fwrite(STDOUT, "bench artifact written to {$benchOut}\n");
     }
+}
+
+if ($digestOut !== null && !$dryRun) {
+    // Semantic graph digest for the differential contract suite (#187): the
+    // same --seed parameters on another host must produce the same document,
+    // so ids are the deterministic fixture ids and actor references are
+    // handles/URLs with the instance origin stripped.
+    $db = $runtime->database;
+    // Post ids embed the PRNG state after generation, not --seed directly;
+    // the fxp- prefix is the stable fixture marker.
+    $postPrefix = 'fxp-%';
+
+    $actors = array_map(
+        static fn (array $row): string => (string) $row['handle'],
+        $db->fetchAll("SELECT handle FROM account WHERE handle LIKE 'fx-actor-%' ORDER BY handle"),
+    );
+
+    $likesByPost = [];
+    foreach ($db->fetchAll(
+        'SELECT post_id, COUNT(*) AS c FROM social_favourite WHERE post_id LIKE :prefix GROUP BY post_id',
+        ['prefix' => $postPrefix],
+    ) as $row) {
+        $likesByPost[(string) $row['post_id']] = (int) $row['c'];
+    }
+    $boostsByPost = [];
+    foreach ($db->fetchAll(
+        'SELECT post_id, COUNT(*) AS c FROM social_boost WHERE post_id LIKE :prefix GROUP BY post_id',
+        ['prefix' => $postPrefix],
+    ) as $row) {
+        $boostsByPost[(string) $row['post_id']] = (int) $row['c'];
+    }
+    $repliesByPost = [];
+    foreach ($db->fetchAll(
+        'SELECT in_reply_to_id, COUNT(*) AS c FROM social_post WHERE in_reply_to_id LIKE :prefix GROUP BY in_reply_to_id',
+        ['prefix' => $postPrefix],
+    ) as $row) {
+        $repliesByPost[(string) $row['in_reply_to_id']] = (int) $row['c'];
+    }
+
+    $posts = [];
+    foreach ($db->fetchAll(
+        'SELECT id, author_id, visibility, in_reply_to_id, content_warning, language'
+        . ' FROM social_post WHERE id LIKE :prefix ORDER BY id',
+        ['prefix' => $postPrefix],
+    ) as $row) {
+        $id = (string) $row['id'];
+        $posts[] = [
+            'id' => $id,
+            'author' => (string) $row['author_id'],
+            'visibility' => (string) $row['visibility'],
+            'reply_to' => $row['in_reply_to_id'] === null ? null : (string) $row['in_reply_to_id'],
+            'content_warning' => $row['content_warning'] === null ? null : (string) $row['content_warning'],
+            'language' => $row['language'] === null ? null : (string) $row['language'],
+            'likes' => $likesByPost[$id] ?? 0,
+            'boosts' => $boostsByPost[$id] ?? 0,
+            'replies' => $repliesByPost[$id] ?? 0,
+        ];
+    }
+
+    $follows = [];
+    foreach ($db->fetchAll(
+        "SELECT local_user_id, actor_id FROM social_follower"
+        . " WHERE is_local = 1 AND actor_id LIKE '%/@fx-actor-%' ORDER BY actor_id, local_user_id",
+    ) as $row) {
+        $actor = (string) $row['actor_id'];
+        $follows[] = [
+            'followed' => (string) substr($actor, (int) strrpos($actor, '/@') + 2),
+            'follower' => (string) $row['local_user_id'],
+        ];
+    }
+
+    $digest = [
+        'tool' => 'bin/seed-fixture.php',
+        'created_at' => gmdate('c'),
+    ] + $provenance() + [
+        'dataset' => [
+            'seed' => $seedOption,
+            'accounts' => count($actors),
+            'posts' => count($posts),
+            'follows' => count($follows),
+        ],
+        'actors' => $actors,
+        'posts' => $posts,
+        'follows' => $follows,
+    ];
+    if (file_put_contents($digestOut, json_encode($digest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n") === false) {
+        fwrite(STDERR, "Cannot write graph digest to {$digestOut}\n");
+        exit(2);
+    }
+    fwrite(STDOUT, "graph digest written to {$digestOut}\n");
 }
 
 fwrite(STDOUT, sprintf(
