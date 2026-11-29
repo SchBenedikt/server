@@ -82,6 +82,17 @@ final class AdminApiController
 
                 $body = $this->jsonBody($request);
 
+                // Report spam would flood the moderation queue; cap each
+                // account generously — legitimate reporters never notice.
+                $retryAfter = $this->runtime->rateLimiter->attempt('host.reports', $userId, 20, 3600);
+                if ($retryAfter !== null) {
+                    return Response::json(
+                        ['error' => ['code' => 'rate_limited', 'message' => 'Too many reports. Please wait before reporting again.']],
+                        429,
+                        ['Retry-After' => (string) $retryAfter],
+                    );
+                }
+
                 return Response::json([
                     'report' => $this->runtime->admin->createReport(
                         $userId,
