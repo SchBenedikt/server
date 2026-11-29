@@ -31,6 +31,51 @@ function sourceKey(source: TimelineSource): string {
 	return `${source.kind}:${source.tag ?? ''}:${source.media ?? ''}`;
 }
 
+// The core bounds feed names to lowercase tokens; tag feeds carry the tag so
+// each tag timeline keeps its own read position. Sources whose name cannot be
+// expressed (non-ASCII tags) simply get no marker.
+function feedNameFor(source: TimelineSource): string | null {
+	const media = source.media === undefined ? '' : `:${source.media}`;
+	switch (source.kind) {
+		case 'home':
+			return 'home';
+		case 'for-you':
+			return 'for-you';
+		case 'trending':
+			return 'trending';
+		case 'public':
+			return `public${media}`;
+		case 'federated':
+			return `federated${media}`;
+		case 'followed':
+			return 'followed';
+		case 'tag': {
+			const name = `tag:${(source.tag ?? '').toLowerCase()}`;
+			return /^[a-z0-9][a-z0-9:._-]{0,62}$/.test(name) ? name : null;
+		}
+		default:
+			return null;
+	}
+}
+
+interface FeedAnchor {
+	postId: string;
+	at: string;
+}
+
+// A post counts as unread when it sorts before the stored anchor in timeline
+// order: newer timestamp, or the same second with a later id.
+function isNewerThanAnchor(post: TimelineItem, anchor: FeedAnchor): boolean {
+	const published = Date.parse(post.published_at);
+	const anchorAt = Date.parse(anchor.at);
+	if (Number.isNaN(published) || Number.isNaN(anchorAt)) {
+		return false;
+	}
+
+	return published > anchorAt
+		|| (published === anchorAt && post.id > anchor.postId);
+}
+
 function matchesMediaKind(post: TimelineItem, kind: 'image' | 'video'): boolean {
 	return (post.attachments ?? []).some((attachment) => kind === 'video'
 		? attachment.media_type === 'video' || attachment.mime_type.startsWith('video/')
@@ -59,6 +104,7 @@ export function useTimeline(source: () => TimelineSource) {
 	const hasMore = ref(true);
 	const loaded = ref(false);
 	const interests = ref<FeedInterest[]>([]);
+	const anchor = ref<FeedAnchor | null>(null);
 
 	let cursor: TimelineCursor | null = null;
 	let generation = 0;
@@ -234,6 +280,42 @@ export function useTimeline(source: () => TimelineSource) {
 		return load(true);
 	}
 
+	// The unread boundary sits after the newest posts the reader has not seen:
+	// the feed is newest-first, so the leading run of posts newer than the
+	// stored anchor is exactly the unread prefix.
+	const unreadCount = computed(() => {
+		const current = anchor.value;
+		if (current === null) {
+			return 0;
+		}
+
+		let count = 0;
+		for (const post of posts.value) {
+			if (!isNewerThanAnchor(post, current)) {
+				break;
+			}
+			count += 1;
+		}
+
+		return count;
+	});
+
+	async function markRead(): Promise<void> {
+		const feed = feedNameFor(source());
+		const newest = posts.value[0];
+		if (feed === null || newest === undefined || newest.published_at === '') {
+			return;
+		}
+
+		try {
+			await getApi().advanceFeedMarker(feed, newest.id, newest.published_at);
+			anchor.value = null;
+		} catch {
+			// The marker is best-effort: a signed-out or failing host simply
+			// keeps showing the boundary until the next visit.
+		}
+	}
+
 	function showNewPosts(): void {
 		const fresh = pendingNew.value
 			.filter((post) => !posts.value.some((item) => item.id === post.id))
@@ -331,7 +413,39 @@ export function useTimeline(source: () => TimelineSource) {
 		cursor = null;
 		hasMore.value = true;
 		loaded.value = false;
-		void load(true);
+		anchor.value = null;
+
+		const feed = feedNameFor(source());
+		const markerKey = key.value;
+		void (async () => {
+			let markerSeen = false;
+			if (feed !== null) {
+				try {
+					const marker = await getApi().feedMarker(feed);
+					markerSeen = true;
+					// A fast tab switch must not paint the previous feed's anchor.
+					if (key.value === markerKey && marker !== null) {
+						anchor.value = { postId: marker.anchorPostId, at: marker.anchorAt };
+					}
+				} catch {
+					// Signed-out visitors and hosts without the marker API have no
+					// read position; the feed renders without a boundary.
+				}
+			}
+
+			if (key.value !== markerKey) {
+				return;
+			}
+			await load(true);
+
+			// First visit (or an explicit reset): everything on screen counts as
+			// read, so the next visit can show a real unread boundary.
+			const newest = posts.value[0];
+			if (markerSeen && anchor.value === null && feed !== null
+				&& newest !== undefined && newest.published_at !== '') {
+				void getApi().advanceFeedMarker(feed, newest.id, newest.published_at).catch(() => {});
+			}
+		})();
 	}, { immediate: true });
 
 	onUnmounted(() => {
@@ -351,6 +465,8 @@ export function useTimeline(source: () => TimelineSource) {
 		hasMore,
 		loaded,
 		interests,
+		unreadCount,
+		markRead,
 		refresh,
 		loadMore,
 		showNewPosts,
