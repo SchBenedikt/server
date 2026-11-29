@@ -2350,6 +2350,11 @@ final class FrontController
             $defaults[$key] = is_string($value) ? $value : $default;
         }
 
+        // Local readiness only: external origin checks need the instance to
+        // be reachable already, which a first-run wizard cannot assume. The
+        // locked view never shows the form, so it skips the checks entirely.
+        $checks = $tokenValid ? $this->runtime->preflight->run(false)['checks'] : [];
+
         return [
             'instance' => $this->runtime->config->instanceName,
             'csrf' => $session?->session->csrfToken ?? '',
@@ -2359,6 +2364,7 @@ final class FrontController
             'effectiveUrl' => $this->runtime->config->instanceUrl,
             'envFile' => $this->runtime->config->envFile,
             'environmentWarnings' => $this->runtime->setup->environmentWarnings(),
+            'checks' => $checks,
             'error' => $error,
             'errors' => $errors,
             'values' => $defaults,
