@@ -300,7 +300,7 @@ export interface Api {
 	publicTimelinePage(limit?: number, before?: string | null, beforeId?: string | null, media?: string): Promise<TimelinePageData>;
 	federatedTimelinePage(limit?: number, before?: string | null, beforeId?: string | null, tag?: string, media?: string): Promise<TimelinePageData>;
 	homeTimeline(limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelineItem[]>;
-	homeTimelinePage(limit?: number, before?: string | null, beforeId?: string | null, hideBoosts?: boolean, showReplies?: boolean): Promise<TimelinePageData>;
+	homeTimelinePage(limit?: number, before?: string | null, beforeId?: string | null, hideBoosts?: boolean, showReplies?: boolean, grouped?: boolean): Promise<TimelinePageData>;
 	directTimelinePage(limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelinePageData>;
 	markConversationRead(postId: string): Promise<void>;
 	dismissConversation(postId: string): Promise<void>;
@@ -594,6 +594,7 @@ export function normalizeTimelineItem(value: unknown): TimelineItem | null {
 			: null,
 		attachments,
 		poll: isRecord(value.poll) ? (value.poll as unknown as TimelineItem['poll']) : null,
+		conversation: normalizeConversationGroup(value.conversation),
 		kind: value.kind === 'boost' ? 'boost' : 'post',
 		object_id: typeof value.object_id === 'string' ? value.object_id : null,
 		object_author_id: typeof value.object_author_id === 'string' ? value.object_author_id : null,
@@ -602,6 +603,38 @@ export function normalizeTimelineItem(value: unknown): TimelineItem | null {
 		replies_count: typeof value.replies_count === 'number' ? value.replies_count : null,
 		boosts_count: typeof value.boosts_count === 'number' ? value.boosts_count : null,
 		external_url: typeof value.external_url === 'string' ? value.external_url : null,
+	};
+}
+
+function normalizeConversationGroup(value: unknown): TimelineItem['conversation'] {
+	if (!isRecord(value)) {
+		return null;
+	}
+
+	const root = isRecord(value.root) ? value.root : null;
+	const replies = Array.isArray(value.replies)
+		? value.replies
+			.map((reply) => normalizeTimelineItem(reply))
+			.filter((reply): reply is TimelineItem => reply !== null)
+		: [];
+
+	return {
+		root_ref: typeof value.root_ref === 'string' ? value.root_ref : '',
+		root_verified: value.root_verified === true,
+		root: root === null ? null : {
+			ref: typeof root.ref === 'string' ? root.ref : '',
+			author_id: typeof root.author_id === 'string' ? root.author_id : '',
+			content: typeof root.content === 'string' ? root.content : '',
+			content_warning: typeof root.content_warning === 'string' ? root.content_warning : null,
+			visibility: typeof root.visibility === 'string' ? root.visibility : null,
+			published_at: typeof root.published_at === 'string' ? root.published_at : '',
+			kind: root.kind === 'remote' ? 'remote' : 'local',
+		},
+		participants: Array.isArray(value.participants)
+			? value.participants.filter((id): id is string => typeof id === 'string')
+			: [],
+		replies,
+		collapsed_count: typeof value.collapsed_count === 'number' ? value.collapsed_count : 0,
 	};
 }
 
@@ -1465,13 +1498,16 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 		};
 	}
 
-	function homeTimelinePage(limit: number, before?: string | null, beforeId?: string | null, hideBoosts = false, showReplies = false): Promise<TimelinePageData> {
+	function homeTimelinePage(limit: number, before?: string | null, beforeId?: string | null, hideBoosts = false, showReplies = false, grouped = false): Promise<TimelinePageData> {
 		const extra: Record<string, string> = {};
 		if (hideBoosts) {
 			extra.hide_boosts = 'true';
 		}
 		if (showReplies) {
 			extra.hide_replies = 'false';
+		}
+		if (grouped) {
+			extra.grouped = 'true';
 		}
 
 		return pagedTimeline('/api/v1/timelines/home', limit, before, beforeId,
@@ -1577,8 +1613,8 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 			return homeTimelinePage(limit, before, beforeId).then((page) => page.posts);
 		},
 
-		homeTimelinePage(limit = 20, before = null, beforeId = null, hideBoosts = false, showReplies = false): Promise<TimelinePageData> {
-			return homeTimelinePage(limit, before, beforeId, hideBoosts, showReplies);
+		homeTimelinePage(limit = 20, before = null, beforeId = null, hideBoosts = false, showReplies = false, grouped = false): Promise<TimelinePageData> {
+			return homeTimelinePage(limit, before, beforeId, hideBoosts, showReplies, grouped);
 		},
 
 		directTimelinePage(limit = 20, before = null, beforeId = null): Promise<TimelinePageData> {
