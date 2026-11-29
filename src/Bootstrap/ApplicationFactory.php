@@ -97,6 +97,7 @@ use AlohaSocial\Server\Community\ImportJobs;
 use AlohaSocial\Server\Community\Imports;
 use AlohaSocial\Server\Community\FeaturedTags;
 use AlohaSocial\Server\Community\FederatedTimeline;
+use AlohaSocial\Server\Community\FeedInterests;
 use AlohaSocial\Server\Community\FollowRequests;
 use AlohaSocial\Server\Community\ForYouFeed;
 use AlohaSocial\Server\Community\InstancePages;
@@ -123,7 +124,10 @@ use AlohaSocial\Server\Push\NotificationPushSink;
 use AlohaSocial\Server\Push\PushSender;
 use AlohaSocial\Server\Push\PushService;
 use AlohaSocial\Server\Recommendation\DiscoverableRecommendationEligibility;
+use AlohaSocial\Server\Recommendation\ForYouAdapter;
 use AlohaSocial\Server\Recommendation\PdoRecommendationSnapshotCache;
+use AlohaSocial\Server\Recommendation\RecommendationConsent;
+use AlohaSocial\Server\Recommendation\TopLevelPostCandidateSource;
 use AlohaSocial\Server\Storage\StorageFactory;
 use AlohaSocial\Server\Interactions\PostInteractions;
 use AlohaSocial\Server\Interactions\AtprotoRemoteInteractions;
@@ -266,7 +270,15 @@ final class ApplicationFactory
                 new NativePdsPublisher($nativePds, $pdsRepository),
                 $externalAtprotoPublisher,
             );
-        $preferences = new Preferences($database, $clock);
+        // The core recommendation row is the consent source of truth; this
+        // object mirrors the legacy host opt-out flag onto it (and back) and
+        // materializes the implicit-consent row the legacy feed implied.
+        $recommendationConsent = new RecommendationConsent(
+            $database,
+            $clock,
+            new PdoRecommendationRepository($database),
+        );
+        $preferences = new Preferences($database, $clock, $recommendationConsent);
         $featuredTags = new FeaturedTags($database, $clock);
         $socialGraph = new SocialGraph($database, $this->config->instanceUrl);
         $remoteActorProfiles = new RemoteActorProfiles($database, $remoteDirectory, $clock);
@@ -340,12 +352,16 @@ final class ApplicationFactory
         //
         // Consent (unification step 2): the core
         // `social_recommendation_preference` row is authoritative for these
-        // endpoints. The legacy `account_preference.recommendations_opt_out`
-        // flag still governs only the host `/api/v1/host/for-you*` routes;
-        // mapping the two stores onto each other is the pending dual-write.
+        // endpoints. `RecommendationConsent` mirrors the legacy
+        // `account_preference.recommendations_opt_out` flag onto it on every
+        // host preferences write and back onto the flag on every core
+        // preferences write, so both surfaces agree.
         $recommendationService = new RecommendationService(
             config: $coreConfig,
-            candidates: new PdoRecommendationCandidateSource($database),
+            candidates: new TopLevelPostCandidateSource(
+                new PdoRecommendationCandidateSource($database),
+                $database,
+            ),
             store: new PdoRecommendationRepository($database),
             eligibility: new DiscoverableRecommendationEligibility(
                 new StoredRecommendationEligibility(
@@ -527,7 +543,14 @@ final class ApplicationFactory
             starterPacks: new StarterPacks($database, $clock, $accounts, $remoteDirectory),
             drafts: new Drafts($database, $clock),
             archives: new Archives($database, $clock, $app->posts),
-            forYou: new ForYouFeed($database, $clock, null, $socialGraph),
+            forYou: new ForYouAdapter(
+                $database,
+                $clock,
+                $recommendationService,
+                $recommendationConsent,
+                new FeedInterests($database, $clock),
+                new ForYouFeed($database, $clock),
+            ),
             remoteEngagement: new RemoteEngagement($database, $clock),
             remoteEngagementRefresher: new RemoteEngagementRefresher(
                 $database,
@@ -594,6 +617,7 @@ final class ApplicationFactory
             pds: $app->pds,
             pdsRepository: $pdsRepository,
             recommendations: $recommendationService,
+            recommendationConsent: $recommendationConsent,
             atprotoReconciler: $atprotoJetstream === null
                 ? null
                 : new AtprotoReconciler($database, $clock, $atprotoJetstream->name()),

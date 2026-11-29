@@ -9,46 +9,60 @@ declare(strict_types=1);
 
 namespace AlohaSocial\Server\Community;
 
-use AlohaSocial\Core\Domain\Atproto\AtprotoFollowSchema;
 use AlohaSocial\Core\Platform\Clock\Clock;
 use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Support\Time;
 use JsonException;
 
+use function array_column;
+use function array_count_values;
 use function array_filter;
-use function array_intersect;
 use function array_keys;
 use function array_map;
 use function array_merge;
 use function array_slice;
+use function array_splice;
 use function array_unique;
 use function array_values;
+use function base64_decode;
+use function base64_encode;
+use function bin2hex;
 use function count;
-use function in_array;
+use function hash;
+use function implode;
+use function is_array;
+use function is_int;
+use function is_string;
+use function json_decode;
+use function json_encode;
 use function log;
 use function max;
 use function mb_strtolower;
 use function min;
+use function preg_match;
 use function preg_match_all;
+use function random_bytes;
+use function str_repeat;
+use function str_starts_with;
 use function strcmp;
+use function strtr;
+use function strlen;
 use function strtolower;
+use function substr;
 use function usort;
 
+use const JSON_THROW_ON_ERROR;
+use const JSON_UNESCAPED_SLASHES;
+
 /**
- * A first-party "For You" ranking over local and federated public posts.
+ * The instance-wide trending page.
  *
- * The core owns the social graph, the engagement rows and the cache of remote
- * posts. This host service only reads them: it scores recent public posts by
- * engagement, freshness, followed authors and followed hashtags, then removes
- * muted and blocked authors, then spreads authors and primary hashtags so a
- * single account or topic cannot fill the page. Remote candidates come from
- * accepted ActivityPub and active AT Protocol follows, so the feed reaches
- * connected networks without turning into a public firehose.
- *
- * On top of those signals the learner in FeedInterests adds what the reader
- * actually did: likes, boosts, bookmarks, replies and reading time. Posts that
- * were already on screen are pushed down so the next page move on, and a
- * stable per-post jitter makes two refreshes differ without breaking paging.
+ * The personal For You feed moved to the core `RecommendationService`; this
+ * class only keeps the anonymous trending ranking, which has no core
+ * equivalent. It ranks the last week of local public posts by engagement and
+ * freshness. Cached federated posts are included by recency because this host
+ * has no reliable global engagement counts for them. Repeat authors are
+ * damped so one account cannot fill the page.
  *
  * The rank is deterministic for a given database state, which keeps cursor
  * paging stable within one session. No remote call is made, so the feed still
@@ -84,8 +98,6 @@ final class ForYouFeed
      * stored pages instead of serving ids ranked under the old rules. Rows
      * under the old kinds are unreachable and expire on their own TTL.
      */
-    private const KIND_FOR_YOU = 'for-you.v2';
-
     private const KIND_TRENDING = 'trending.v2';
 
     /**
@@ -95,216 +107,13 @@ final class ForYouFeed
      */
     private const MAX_ROUNDS = 20;
 
-    private readonly FeedInterests $interests;
-
-    private readonly SocialGraph $graph;
-
     public function __construct(
         private readonly Connection $db,
         private readonly Clock $clock,
-        ?FeedInterests $interests = null,
-        ?SocialGraph $graph = null,
     ) {
-        $this->interests = $interests ?? new FeedInterests($this->db, $this->clock);
-        $this->graph = $graph ?? new SocialGraph($this->db);
     }
 
     /**
-     * @return array{
-     *     posts: list<string>,
-     *     reasons: array<string, string>,
-     *     next: string|int|null,
-     *     total: int
-     * }
-     */
-    public function page(
-        string $accountId,
-        int $limit = 20,
-        int $offset = 0,
-        ?string $cursor = null,
-        int $round = 0,
-        ?string $olderThan = null,
-    ): array
-    {
-        $limit = max(1, min(self::MAX_LIMIT, $limit));
-        $offset = max(0, $offset);
-
-        if ($this->recommendationsOptedOut($accountId)) {
-            return ['posts' => [], 'reasons' => [], 'next' => null, 'total' => 0];
-        }
-
-        if ($cursor !== null) {
-            return $this->continueSnapshot(self::KIND_FOR_YOU, $accountId, $cursor, $limit);
-        }
-
-        $candidates = $this->candidates($accountId, $olderThan);
-        if ($candidates === []) {
-            return ['posts' => [], 'reasons' => [], 'next' => null, 'total' => 0];
-        }
-
-        $followedAuthors = $this->followedAuthors($accountId);
-        $followedTags = $this->followedTags($accountId);
-        $localPostIds = [];
-        foreach ($candidates as $candidate) {
-            if ((int) ($candidate['remote'] ?? 0) !== 1) {
-                $localPostIds[] = (string) $candidate['id'];
-            }
-        }
-        $tagsByPost = $this->postTagsForPosts($localPostIds);
-        $feedback = $this->feedback($accountId);
-        $model = $this->interests->model($accountId);
-        $seen = $this->interests->seen($accountId);
-        $now = $this->clock->now()->getTimestamp();
-
-        $scored = [];
-        foreach ($candidates as $candidate) {
-            $postId = (string) $candidate['id'];
-            $authorId = (string) $candidate['author_id'];
-            $remote = (int) ($candidate['remote'] ?? 0) === 1;
-
-            // A post the reader asked to see less of never enters the feed.
-            if (($feedback[$postId] ?? '') === 'less') {
-                continue;
-            }
-
-            $published = Time::parse((string) $candidate['published_at'])->getTimestamp();
-            $ageHours = max(0, ($now - $published) / 3600);
-            $engagement = $remote ? 0 : (int) $candidate['favourites'] * 2
-                + (int) $candidate['boosts'] * 3
-                + (int) $candidate['replies'] * 1.5;
-            $score = log(1 + $engagement) * 3.2;
-            $score += max(0, 6.0 * (1 - $ageHours / 168));
-            $reason = $remote
-                ? 'From an account you follow on a connected network'
-                : 'From the instance and your circles';
-
-            if (isset($followedAuthors[$authorId])) {
-                $score += 5.0;
-                $reason = 'Because you follow this account';
-            }
-            $tags = $remote
-                ? $this->tagsFromText((string) ($candidate['content'] ?? ''))
-                : ($tagsByPost[$postId] ?? []);
-            $matching = array_values(array_intersect($tags, $followedTags));
-            if ($matching !== []) {
-                $score += min(3.0, count($matching) * 1.5);
-                $reason = 'Because you follow #' . $matching[0];
-            }
-            if (!$remote && (int) $candidate['boosts'] > 0) {
-                $score += 2.0;
-            }
-            if (($feedback[$postId] ?? '') === 'more') {
-                $score += 4.0;
-                $reason = 'Because you want to see more of this';
-            }
-
-            $authorAffinity = $model['authors'][$authorId] ?? 0.0;
-            $tagAffinity = 0.0;
-            $bestTag = '';
-            foreach ($tags as $tag) {
-                $weight = $model['tags'][$tag] ?? 0.0;
-                if ($weight > $tagAffinity) {
-                    $tagAffinity = $weight;
-                    $bestTag = $tag;
-                }
-            }
-            if ($authorAffinity > 0.0) {
-                $score += 2.6 * $authorAffinity;
-            }
-            if ($tagAffinity > 0.0) {
-                $score += 2.0 * $tagAffinity;
-            }
-            // Explicit reasons (a follow, a followed tag, "show more") are
-            // what the reader asked for; the learned interest only explains a
-            // post that has no stronger reason.
-            $explicitReason = $matching !== []
-                || isset($followedAuthors[$authorId])
-                || ($feedback[$postId] ?? '') === 'more';
-            if (!$explicitReason && $tagAffinity >= 0.3) {
-                $reason = 'Because you engage with #' . $bestTag;
-            } elseif (!$explicitReason && $authorAffinity >= 0.35) {
-                $reason = 'Because you engage with this account';
-            }
-
-            // A post that was already on screen should not lead the next page.
-            // Recent impressions sink further than older ones, so a small
-            // instance recycles its archive instead of ending the feed.
-            $seenAt = $seen[$postId] ?? null;
-            if ($seenAt === null) {
-                $score += 1.2;
-            } else {
-                $daysSinceSeen = max(0.0, ($now - $seenAt) / 86400);
-                $score -= 2.4 / (1 + $daysSinceSeen);
-            }
-
-            $scored[] = [
-                'id' => $postId,
-                'author_id' => $authorId,
-                'tags' => $tags,
-                'score' => $score,
-                'reason' => $reason,
-            ];
-        }
-
-        usort($scored, static function (array $a, array $b): int {
-            if ($a['score'] === $b['score']) {
-                return $b['id'] <=> $a['id'];
-            }
-
-            return $b['score'] <=> $a['score'];
-        });
-
-        $seenAuthors = [];
-        foreach ($scored as $index => $entry) {
-            $author = $entry['author_id'];
-            $repeat = $seenAuthors[$author] ?? 0;
-            $scored[$index]['score'] -= $repeat * 1.6;
-            $seenAuthors[$author] = $repeat + 1;
-        }
-        usort($scored, static function (array $a, array $b): int {
-            if ($a['score'] === $b['score']) {
-                return $b['id'] <=> $a['id'];
-            }
-
-            return $b['score'] <=> $a['score'];
-        });
-
-        $scored = $this->spreadAuthorsAndTags($scored);
-
-        // Keep already-seen posts out while enough unseen material exists.
-        // Otherwise they come back, oldest impression first, so the feed keeps
-        // going instead of stopping at the last unseen post.
-        $unseen = array_values(array_filter(
-            $scored,
-            static fn (array $entry): bool => !isset($seen[(string) $entry['id']]),
-        ));
-        if (count($unseen) >= $limit * 2) {
-            $scored = $unseen;
-        }
-
-        $page = $this->rankedPage(
-            self::KIND_FOR_YOU,
-            $accountId,
-            $scored,
-            $limit,
-            $offset,
-            $round,
-            $this->oldestPublished($candidates, $olderThan),
-        );
-        $page['interests'] = $model['top'];
-
-        return $page;
-    }
-
-    /**
-     * The instance-wide trending page.
-     *
-     * Unlike For You this is the same for every reader and needs no account:
-     * it ranks the last week of local public posts by engagement and freshness.
-     * Cached federated posts are included by recency because this host has no
-     * reliable global engagement counts for them. Repeat authors are damped
-     * exactly as in the personal feed.
-     *
      * @return array{
      *     posts: list<string>,
      *     reasons: array<string, string>,
@@ -318,8 +127,7 @@ final class ForYouFeed
         ?string $cursor = null,
         int $round = 0,
         ?string $olderThan = null,
-    ): array
-    {
+    ): array {
         $limit = max(1, min(self::MAX_LIMIT, $limit));
         $offset = max(0, $offset);
 
@@ -517,8 +325,7 @@ final class ForYouFeed
         int $offset,
         int $round = 0,
         ?string $oldest = null,
-    ): array
-    {
+    ): array {
         $entries = array_map(
             static fn (array $entry): array => ['id' => (string) $entry['id'], 'reason' => (string) $entry['reason']],
             array_slice($scored, 0, self::CANDIDATE_LIMIT),
@@ -541,8 +348,7 @@ final class ForYouFeed
         ?string $snapshotToken = null,
         int $round = 0,
         ?string $oldest = null,
-    ): array
-    {
+    ): array {
         $total = count($entries);
         $window = array_slice($entries, $offset, $limit);
         $posts = array_column($window, 'id');
@@ -578,8 +384,7 @@ final class ForYouFeed
         int $offset,
         int $round = 0,
         ?string $oldest = null,
-    ): string
-    {
+    ): string {
         $now = $this->clock->now();
         $createdAt = Time::format($now);
         $expiresAt = Time::format($now->modify('+' . self::SNAPSHOT_TTL_SECONDS . ' seconds'));
@@ -698,9 +503,7 @@ final class ForYouFeed
         // This ranking snapshot is used up. Rank an older slice of the archive
         // and return it as the next page, so scrolling continues with older
         // posts instead of stopping at "You're all caught up".
-        $next = $kind === self::KIND_FOR_YOU && $accountId !== null
-            ? $this->page($accountId, $limit, 0, null, $decoded['round'] + 1, $decoded['oldest'])
-            : $this->trending($limit, 0, null, $decoded['round'] + 1, $decoded['oldest']);
+        $next = $this->trending($limit, 0, null, $decoded['round'] + 1, $decoded['oldest']);
 
         // An empty older slice means the archive really is exhausted; keep the
         // last page's own counters and end state.
@@ -751,169 +554,6 @@ final class ForYouFeed
     /**
      * @return list<array<string, mixed>>
      */
-    private function candidates(string $accountId, ?string $olderThan = null): array
-    {
-        $olderLocal = $olderThan === null ? '' : ' AND p.published_at < :older_local';
-        $olderRemote = $olderThan === null ? '' : ' AND r.published_at < :older_remote';
-
-        $now = $this->clock->now();
-        $since = Time::format($now->modify('-7 days'));
-
-        $local = $this->db->fetchAll(
-            'SELECT p.id, p.author_id, p.published_at, p.content, 0 AS remote,'
-            . ' (SELECT COUNT(*) FROM social_favourite f WHERE f.post_id = p.id) AS favourites,'
-            . ' (SELECT COUNT(*) FROM social_boost b WHERE b.post_id = p.id) AS boosts,'
-            . ' (SELECT COUNT(*) FROM social_post r WHERE r.in_reply_to_id = p.id AND r.deleted_at IS NULL) AS replies'
-            . ' FROM social_post p'
-            . " WHERE p.deleted_at IS NULL AND p.visibility = 'public' AND p.in_reply_to_id IS NULL"
-            // Own posts stay in the feed. A single-author instance would
-            // otherwise always see an empty feed even though posts exist.
-            // No age window here: the 500 newest posts are candidates and the
-            // score already damps older ones, so a quiet instance still has a
-            // feed instead of an empty page after seven days.
-            . ' AND p.author_id NOT IN ('
-            . 'SELECT actor_id FROM social_mute WHERE user_id = :muted_viewer'
-            . ' AND (expires_at IS NULL OR expires_at > :local_mute_now))'
-            . ' AND p.author_id NOT IN (SELECT actor_id FROM social_block WHERE local_user_id = :blocked_viewer)'
-            // An author who turned off discoverability leaves every
-            // recommendation surface for other readers; their own feed
-            // still shows their posts.
-            . ' AND NOT EXISTS ('
-            . ' SELECT 1 FROM account_preference ap'
-            . ' WHERE ap.account_id = p.author_id AND ap.discoverable = 0'
-            . ' AND p.author_id <> :discoverable_viewer)'
-            . $olderLocal
-            . ' ORDER BY p.published_at DESC LIMIT ' . self::CANDIDATE_LIMIT,
-            array_merge(
-                [
-                    'muted_viewer' => $accountId,
-                    'local_mute_now' => Time::format($now),
-                    'blocked_viewer' => $accountId,
-                    'discoverable_viewer' => $accountId,
-                ],
-                $olderThan === null ? [] : ['older_local' => $olderThan],
-            ),
-        );
-
-        $remote = $this->db->fetchAll(
-            'SELECT r.activity_id AS id, r.actor_id AS author_id, r.object_author_id,'
-            . ' r.content, r.published_at, 0 AS favourites, 0 AS boosts, 0 AS replies, 1 AS remote'
-            . ' FROM social_remote_post r'
-            . " WHERE r.deleted_at IS NULL AND r.kind = 'post' AND r.in_reply_to_id IS NULL AND r.published_at >= :since"
-            . ' AND (r.actor_id IN ('
-            . " SELECT f.actor_id FROM social_following f WHERE f.local_user_id = :remote_viewer AND f.state = 'accepted'"
-            . ') OR EXISTS (SELECT 1 FROM ' . AtprotoFollowSchema::TABLE . ' af'
-            . " WHERE af.local_user_id = :atproto_viewer AND af.subject_did = r.actor_id AND af.state = 'active'))"
-            . ' AND NOT EXISTS ('
-            . ' SELECT 1 FROM social_mute m WHERE m.user_id = :remote_mute_viewer'
-            . ' AND (m.actor_id = r.actor_id OR m.actor_id = r.object_author_id)'
-            . ' AND (m.expires_at IS NULL OR m.expires_at > :mute_now)'
-            . ')'
-            . ' AND NOT EXISTS ('
-            . ' SELECT 1 FROM social_block b WHERE b.local_user_id = :remote_block_viewer'
-            . ' AND (b.actor_id = r.actor_id OR b.actor_id = r.object_author_id)'
-            . ')'
-            // Audience rule, mirroring RemotePostAccess: a verified public post
-            // is fine once its deliverer is followed; followers-only and
-            // unknown audiences additionally need a follow of the content
-            // author (object_author_id, falling back to the delivering actor
-            // for plain posts). Unlisted stays out of listings and direct is
-            // never stored, so both fall through the predicate.
-            . ' AND ('
-            . " r.audience = 'public'"
-            . ' OR ('
-            . " (r.audience IS NULL OR r.audience = 'followers')"
-            . ' AND ('
-            . ' COALESCE(NULLIF(r.object_author_id, \'\'), r.actor_id) IN ('
-            . ' SELECT f.actor_id FROM social_following f'
-            . ' WHERE f.local_user_id = :remote_author_viewer AND f.state = \'accepted\''
-            . ' )'
-            . ' OR EXISTS (SELECT 1 FROM ' . AtprotoFollowSchema::TABLE . ' af2'
-            . ' WHERE af2.local_user_id = :atproto_author_viewer'
-            . ' AND af2.subject_did = COALESCE(NULLIF(r.object_author_id, \'\'), r.actor_id)'
-            . " AND af2.state = 'active')"
-            . ' )'
-            . ' )'
-            . ')'
-            . $olderRemote
-            . ' ORDER BY r.published_at DESC LIMIT ' . self::CANDIDATE_LIMIT,
-            array_merge(
-                [
-                    'since' => $since,
-                    'remote_viewer' => $accountId,
-                    'atproto_viewer' => $accountId,
-                    'remote_mute_viewer' => $accountId,
-                    'remote_block_viewer' => $accountId,
-                    'remote_author_viewer' => $accountId,
-                    'atproto_author_viewer' => $accountId,
-                    'mute_now' => Time::format($now),
-                ],
-                $olderThan === null ? [] : ['older_remote' => $olderThan],
-            ),
-        );
-
-        $candidates = array_merge($local, $remote);
-        usort($candidates, static fn (array $a, array $b): int => strcmp(
-            (string) $b['published_at'],
-            (string) $a['published_at'],
-        ));
-
-        return array_slice($candidates, 0, self::CANDIDATE_LIMIT);
-    }
-
-    /**
-     * The oldest publish timestamp in a candidate set, used as the boundary of
-     * the next archive round.
-     *
-     * @param list<array<string, mixed>> $candidates
-     */
-    private function oldestPublished(array $candidates, ?string $fallback = null): ?string
-    {
-        $oldest = $fallback;
-        foreach ($candidates as $candidate) {
-            $published = (string) ($candidate['published_at'] ?? '');
-            if ($published === '') {
-                continue;
-            }
-            if ($oldest === null || strcmp($published, $oldest) < 0) {
-                $oldest = $published;
-            }
-        }
-
-        return $oldest;
-    }
-
-    /**
-     * @return array<string, true>
-     */
-    private function followedAuthors(string $accountId): array
-    {
-        // Local posts carry the local handle as `author_id`; remote posts use
-        // the actor URL or AT Protocol DID. The graph merges both id spaces so
-        // a local follow gets the same ranking bonus as a remote follow.
-        return $this->graph->followedAuthorIds($accountId);
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function followedTags(string $accountId): array
-    {
-        $rows = $this->db->fetchAll(
-            'SELECT hashtag FROM social_followed_hashtag WHERE user_id = :account_id',
-            ['account_id' => $accountId],
-        );
-
-        return array_values(array_filter(
-            array_map(static fn (array $row): string => strtolower((string) ($row['hashtag'] ?? '')), $rows),
-            static fn (string $tag): bool => $tag !== '',
-        ));
-    }
-
-    /**
-     * @return list<string>
-     */
-    /** @param list<string> $postIds @return array<string, list<string>> */
     private function postTagsForPosts(array $postIds): array
     {
         $postIds = array_values(array_unique(array_filter($postIds, static fn (string $id): bool => $id !== '')));
@@ -971,93 +611,24 @@ final class ForYouFeed
     }
 
     /**
-     * Records which posts the reader actually saw and for how long.
+     * The oldest publish timestamp in a candidate set, used as the boundary of
+     * the next archive round.
      *
-     * @param list<mixed> $items
+     * @param list<array<string, mixed>> $candidates
      */
-    public function recordImpressions(string $accountId, array $items): int
+    private function oldestPublished(array $candidates, ?string $fallback = null): ?string
     {
-        if ($this->recommendationsOptedOut($accountId)) {
-            return 0;
-        }
-
-        return $this->interests->record($accountId, $items);
-    }
-
-    /**
-     * Stores a private "less/more of this" marker for the viewer.
-     *
-     * The marker is scoped to the account and the post, so it never changes
-     * what anyone else sees and cannot be used to target another account.
-     *
-     * @return array{post_id: string, kind: string}
-     */
-    public function setFeedback(string $accountId, string $postId, string $kind): array
-    {
-        $postId = trim($postId);
-        if ($postId === '') {
-            throw CommunityException::invalid('The post is missing.', ['post_id' => 'Please choose a post.']);
-        }
-        if (!in_array($kind, ['less', 'more'], true)) {
-            throw CommunityException::invalid(
-                'This feedback is invalid.',
-                ['kind' => 'Allowed values are "less" and "more".'],
-            );
-        }
-        if ($this->recommendationsOptedOut($accountId)) {
-            throw CommunityException::invalid(
-                'Personalized recommendations are turned off.',
-                ['recommendations' => 'Enable personalized recommendations in Settings first.'],
-            );
-        }
-
-        $now = Time::format($this->clock->now());
-        $this->db->execute(
-            'INSERT INTO recommendation_feedback (account_id, post_id, kind, created_at)'
-            . ' VALUES (:account_id, :post_id, :kind, :created_at)'
-            . ' ON CONFLICT (account_id, post_id) DO UPDATE SET kind = excluded.kind, created_at = excluded.created_at',
-            [
-                'account_id' => $accountId,
-                'post_id' => $postId,
-                'kind' => $kind,
-                'created_at' => $now,
-            ],
-        );
-
-        return ['post_id' => $postId, 'kind' => $kind];
-    }
-
-    /**
-     * Whether the account turned personalized recommendations off. Opted-out
-     * accounts get an empty feed and no new interest signals are stored.
-     */
-    private function recommendationsOptedOut(string $accountId): bool
-    {
-        return (bool) $this->db->fetchValue(
-            'SELECT recommendations_opt_out FROM account_preference WHERE account_id = :account_id',
-            ['account_id' => $accountId],
-        );
-    }
-
-    /**
-     * @return array<string, string> post id to "less" or "more"
-     */
-    private function feedback(string $accountId): array
-    {
-        $rows = $this->db->fetchAll(
-            'SELECT post_id, kind FROM recommendation_feedback WHERE account_id = :account_id',
-            ['account_id' => $accountId],
-        );
-
-        $result = [];
-        foreach ($rows as $row) {
-            $postId = (string) ($row['post_id'] ?? '');
-            $kind = (string) ($row['kind'] ?? '');
-            if ($postId !== '' && ($kind === 'less' || $kind === 'more')) {
-                $result[$postId] = $kind;
+        $oldest = $fallback;
+        foreach ($candidates as $candidate) {
+            $published = (string) ($candidate['published_at'] ?? '');
+            if ($published === '') {
+                continue;
+            }
+            if ($oldest === null || strcmp($published, $oldest) < 0) {
+                $oldest = $published;
             }
         }
 
-        return $result;
+        return $oldest;
     }
 }
