@@ -98,7 +98,7 @@ declare(strict_types=1);
             <input type="hidden" name="_csrf" value="<?= $escape($csrf) ?>">
             <input type="hidden" name="token" value="<?= $escape($token) ?>">
 
-            <h2>Public identity</h2>
+            <h2><span class="setup-step" aria-hidden="true">1</span> Public identity</h2>
             <label for="setup-url">Public URL</label>
             <input
                 id="setup-url"
@@ -155,7 +155,7 @@ declare(strict_types=1);
                 <p class="error" role="alert"><?= $escape($errors['contact']) ?></p>
             <?php endif; ?>
 
-            <h2>Email delivery (optional)</h2>
+            <h2><span class="setup-step" aria-hidden="true">2</span> Email delivery (optional)</h2>
             <p class="muted">
                 Verification and notification emails are written to the log until you
                 configure SMTP. You can also do this later in the configuration file.
@@ -246,7 +246,7 @@ declare(strict_types=1);
                 <p class="error" role="alert"><?= $escape($errors['mail_from']) ?></p>
             <?php endif; ?>
 
-            <h2>First administrator</h2>
+            <h2><span class="setup-step" aria-hidden="true">3</span> First administrator</h2>
             <label for="setup-handle">Handle</label>
             <input
                 id="setup-handle"
@@ -317,6 +317,18 @@ declare(strict_types=1);
             <?php if (isset($errors['password_confirm'])): ?>
                 <p class="error" role="alert"><?= $escape($errors['password_confirm']) ?></p>
             <?php endif; ?>
+
+            <h2><span class="setup-step" aria-hidden="true">4</span> Review</h2>
+            <dl class="setup-review">
+                <dt>Public URL</dt><dd><?= $escape($values['url']) ?></dd>
+                <dt>Instance name</dt><dd><?= $escape($values['name']) ?></dd>
+                <dt>Handle</dt><dd><?= $escape($values['handle']) ?>@<?= $escape((string) (parse_url($values['url'], PHP_URL_HOST) ?: 'localhost')) ?></dd>
+                <dt>Email delivery</dt><dd><?= ($values['mail_transport'] ?? 'log') === 'smtp' ? 'SMTP' : 'Log (no emails sent)' ?></dd>
+            </dl>
+            <p class="muted">
+                The public URL becomes part of every actor ID and federation
+                link — it cannot be changed later without breaking them.
+            </p>
 
             <button type="submit">Create the instance</button>
         </form>
