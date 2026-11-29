@@ -2,9 +2,10 @@
  * SPDX-FileCopyrightText: 2026 Aloha Social contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * Final visual layer. It replaces the competing legacy skins with one quiet,
- * editorial system: warm paper, forest ink, a clay accent and clear rules
- * instead of glows, gradients and stacked cards.
+ * Final visual layer. It replaces the competing legacy skins with one calm
+ * system built on the Aloha brand palette — coral primary, deep-sea ink and
+ * teal accents — and clear rules instead of glows, gradients and stacked
+ * cards.
  */
 
 /* ------------------------------------------------------------------ tokens */
@@ -12,51 +13,51 @@
 :root,
 :root[data-theme='light'] {
 	color-scheme: light;
-	--a-bg: #f1eee7;
-	--a-bg-soft: #eae6dd;
-	--a-main: #fcfbf8;
+	--a-bg: #fbf4ea;
+	--a-bg-soft: #f7efe3;
+	--a-main: #fffdf9;
 	--a-surface: #ffffff;
-	--a-surface-raised: #f8f6f1;
-	--a-surface-hover: #f2efe8;
-	--a-hover: rgba(24, 54, 46, 0.055);
-	--a-border: #e2ddd2;
-	--a-border-strong: #c9c2b4;
-	--a-text: #202a27;
-	--a-text-strong: #14211d;
-	--a-muted: #59655f;
-	--a-faint: #5a6660;
-	--a-primary: #1f6b59;
-	--a-primary-strong: #175446;
-	--a-primary-soft: #e3efe9;
+	--a-surface-raised: #fdf8f0;
+	--a-surface-hover: #f7efe3;
+	--a-hover: rgba(15, 76, 92, 0.05);
+	--a-border: #e9dfd1;
+	--a-border-strong: #d9cdba;
+	--a-text: #1c2f37;
+	--a-text-strong: #0f4c5c;
+	--a-muted: #57676d;
+	--a-faint: #4f5f66;
+	--a-primary: #b14330;
+	--a-primary-strong: #963a2b;
+	--a-primary-soft: #fbe3de;
 	--a-primary-ink: #ffffff;
-	--a-accent: #b75b44;
-	--a-accent-soft: #f5e7e0;
-	--a-coral-brand: var(--a-accent);
-	--a-coral-on-dark: #f0b09e;
-	--a-sea: #1f6b59;
-	--a-sea-soft: #e3efe9;
-	--a-deepsea: #14211d;
-	--a-sand: #f1eee7;
+	--a-accent: #0f4c5c;
+	--a-accent-soft: #e2edf0;
+	--a-coral-brand: #e8604c;
+	--a-coral-on-dark: #ffc0b4;
+	--a-sea: #0f4c5c;
+	--a-sea-soft: #e2edf0;
+	--a-deepsea: #0f4c5c;
+	--a-sand: #fbf4ea;
 	--a-mint: #1d6b55;
-	--a-mint-soft: #e3efe9;
-	--a-violet: #4b5f76;
-	--a-violet-soft: #e9edf2;
-	--a-amber: #8a601d;
-	--a-amber-soft: #f7eedc;
-	--a-rose: #a44f5c;
-	--a-rose-soft: #f6e7e9;
-	--a-danger: #a33b35;
-	--a-danger-soft: #f7e5e1;
+	--a-mint-soft: #e7f2ed;
+	--a-violet: #0f4c5c;
+	--a-violet-soft: #e2edf0;
+	--a-amber: #946018;
+	--a-amber-soft: #f8eedb;
+	--a-rose: #a84757;
+	--a-rose-soft: #f8e6e8;
+	--a-danger: #a53232;
+	--a-danger-soft: #f8e3df;
 	--a-success: #1d6b55;
-	--a-shadow: 0 1px 2px rgba(32, 42, 39, 0.04), 0 18px 44px -26px rgba(32, 42, 39, 0.28);
-	--a-shadow-soft: 0 1px 2px rgba(32, 42, 39, 0.035);
+	--a-shadow: 0 1px 2px rgba(72, 48, 30, 0.04), 0 18px 44px -26px rgba(72, 48, 30, 0.18);
+	--a-shadow-soft: 0 1px 2px rgba(72, 48, 30, 0.035);
 	--a-glow-one: transparent;
 	--a-glow-two: transparent;
-	--a-cover-overlay: rgba(20, 33, 29, 0.16);
-	--a-dialog-backdrop: rgba(20, 33, 29, 0.48);
+	--a-cover-overlay: rgb(15 76 92 / 0.2);
+	--a-dialog-backdrop: rgb(15 32 38 / 0.55);
 	--a-font-sans: 'Public Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-	--a-font-brand: var(--a-font-sans);
-	--a-font-display: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+	--a-font-brand: 'Fredoka', 'Public Sans', ui-sans-serif, system-ui, sans-serif;
+	--a-font-display: 'Fredoka', 'Public Sans', ui-sans-serif, system-ui, sans-serif;
 	--a-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 	--a-radius-sm: 8px;
 	--a-radius-md: 12px;
@@ -67,48 +68,52 @@
 
 :root[data-theme='dark'] {
 	color-scheme: dark;
-	--a-bg: #0d1311;
-	--a-bg-soft: #0a0f0d;
-	--a-main: #121916;
-	--a-surface: #17201c;
-	--a-surface-raised: #1b2621;
-	--a-surface-hover: #202c27;
-	--a-hover: rgba(235, 243, 238, 0.055);
-	--a-border: rgba(235, 243, 238, 0.09);
-	--a-border-strong: rgba(235, 243, 238, 0.19);
-	--a-text: #e8efe9;
-	--a-text-strong: #f5faf6;
-	--a-muted: #a0ada6;
-	--a-faint: #8a9994;
-	--a-primary: #7fd1ba;
-	--a-primary-strong: #9fe3cf;
-	--a-primary-soft: rgba(127, 209, 186, 0.12);
-	--a-primary-ink: #08231c;
-	--a-accent: #e6a18d;
-	--a-accent-soft: rgba(230, 161, 141, 0.13);
-	--a-coral-brand: var(--a-accent);
-	--a-coral-on-dark: #f2b7a7;
-	--a-sea: #8ed8c4;
-	--a-sea-soft: rgba(142, 216, 196, 0.12);
-	--a-deepsea: #08110e;
-	--a-sand: #e8efe9;
-	--a-mint: #8ed8c4;
-	--a-mint-soft: rgba(142, 216, 196, 0.12);
-	--a-violet: #a9bdd2;
-	--a-violet-soft: rgba(169, 189, 210, 0.12);
-	--a-amber: #e9c27d;
-	--a-amber-soft: rgba(233, 194, 125, 0.12);
-	--a-rose: #eaa0ab;
-	--a-rose-soft: rgba(234, 160, 171, 0.12);
-	--a-danger: #f59a8b;
-	--a-danger-soft: rgba(245, 154, 139, 0.12);
-	--a-success: #8ed8c4;
-	--a-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 18px 44px -26px rgba(0, 0, 0, 0.55);
+	--a-bg: #0d2029;
+	--a-bg-soft: #0a1a21;
+	--a-main: #102630;
+	--a-surface: #132b35;
+	--a-surface-raised: #17323e;
+	--a-surface-hover: #1b3945;
+	--a-hover: rgba(255, 255, 255, 0.05);
+	--a-border: rgb(255 255 255 / 0.11);
+	--a-border-strong: rgb(255 255 255 / 0.22);
+	--a-text: #f4eee4;
+	--a-text-strong: #fdf8ef;
+	--a-muted: #a0b2b9;
+	--a-faint: #83979e;
+	--a-primary: #ef7a66;
+	--a-primary-strong: #f5917f;
+	--a-primary-soft: rgb(232 96 76 / 0.16);
+	--a-primary-ink: #0d2029;
+	--a-accent: #9ed4e6;
+	--a-accent-soft: rgb(158 212 230 / 0.14);
+	--a-coral-brand: #ef7a66;
+	--a-coral-on-dark: #ffc0b4;
+	--a-sea: #9ed4e6;
+	--a-sea-soft: rgb(158 212 230 / 0.14);
+	--a-deepsea: #0a1a21;
+	--a-sand: #fbf4ea;
+	--a-mint: #87cbb6;
+	--a-mint-soft: rgb(135 203 182 / 0.14);
+	--a-violet: #9ed4e6;
+	--a-violet-soft: rgb(158 212 230 / 0.14);
+	--a-amber: #f0c47a;
+	--a-amber-soft: rgb(240 196 122 / 0.14);
+	--a-rose: #f0a0ab;
+	--a-rose-soft: rgb(240 160 171 / 0.14);
+	--a-danger: #ff9b8c;
+	--a-danger-soft: rgb(255 155 140 / 0.14);
+	--a-success: #8ad5bd;
+	--a-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 18px 44px -26px rgba(0, 0, 0, 0.45);
 	--a-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.18);
 	--a-glow-one: transparent;
 	--a-glow-two: transparent;
-	--a-cover-overlay: rgba(4, 10, 8, 0.2);
-	--a-dialog-backdrop: rgba(3, 8, 6, 0.72);
+	--a-cover-overlay: rgb(13 32 41 / 0.3);
+	--a-dialog-backdrop: rgb(4 12 16 / 0.72);
+	--a-font-sans: 'Public Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--a-font-brand: 'Fredoka', 'Public Sans', ui-sans-serif, system-ui, sans-serif;
+	--a-font-display: 'Fredoka', 'Public Sans', ui-sans-serif, system-ui, sans-serif;
+	--a-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 /* -------------------------------------------------------------------- base */
@@ -2086,7 +2091,7 @@ body.app-shell {
 		border-radius: 50%;
 		background: var(--a-primary);
 		color: var(--a-primary-ink);
-		box-shadow: 0 8px 24px rgba(20, 33, 29, 0.22);
+		box-shadow: 0 8px 24px rgba(15, 76, 92, 0.22);
 	}
 
 	.a-mobile-fab:hover {
