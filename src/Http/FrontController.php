@@ -79,6 +79,8 @@ final class FrontController
 
     private readonly MastodonInstanceController $mastodonInstance;
 
+    private readonly RecommendationApiController $recommendationApi;
+
     public function __construct(
         private readonly Runtime $runtime,
     ) {
@@ -92,6 +94,7 @@ final class FrontController
         $this->mastodonStreaming = new MastodonStreamingController($runtime);
         $this->clientApiCors = new ClientApiCors($runtime->config->mastodonPrefix);
         $this->mastodonInstance = new MastodonInstanceController($runtime);
+        $this->recommendationApi = new RecommendationApiController($runtime->recommendations);
     }
 
     private ?string $requestId = null;
@@ -1503,9 +1506,13 @@ final class FrontController
             );
         }
 
+        // The core recommendation routes are served by the host-wired
+        // service (PDO snapshot cache, discoverability eligibility); the
+        // assembly inside `forHost()` cannot provide either under PHP-FPM.
         $response = $this->federation->decorate(
             $request,
-            $this->runtime->app->handle($authenticated),
+            $this->recommendationApi->handle($authenticated)
+                ?? $this->runtime->app->handle($authenticated),
         );
         $response = $this->withMastodonNotificationTargets($request, $response, $userId);
 

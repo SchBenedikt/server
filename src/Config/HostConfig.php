@@ -463,6 +463,10 @@ final readonly class HostConfig
             'atproto.pds.enabled' => $this->atprotoPds ? 'true' : 'false',
             'atproto.pds.public_url' => $this->atprotoPdsUrl,
             'atproto.pds.handle_domain' => $this->atprotoPdsHandleDomain,
+            // The core recommendation routes are served by the host-wired
+            // service assembled in ApplicationFactory; the flag gates them
+            // (and the capability manifest) exactly as core intends.
+            'recommendations.enabled' => 'true',
         ];
 
         if ($this->atprotoPds && $this->atprotoPdsHandleDomain === '') {
