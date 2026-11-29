@@ -350,6 +350,104 @@ final class ImportJobsTest extends TestCase
         self::assertSame(404, $foreignCancel->status);
     }
 
+    public function testRollbackReversesMappedSectionWrites(): void
+    {
+        $post = $this->server->runtime->app->posts->create(
+            new \AlohaSocial\Core\Service\CreatePost('alice', 'rollback target', \AlohaSocial\Core\Domain\Post\Visibility::Public),
+        );
+        $document = $this->importDocument();
+        $document['favourites'] = [
+            [
+                'post_id' => $post->id,
+                'created_at' => '2026-11-20T10:00:00+00:00',
+                'post_url' => 'http://localhost:3000/api/v1/posts/' . $post->id,
+            ],
+        ];
+        $document['drafts'] = [
+            [
+                'context' => 'rollback',
+                'content' => 'draft to reverse',
+                'content_warning' => null,
+                'visibility' => 'public',
+                'language' => null,
+                'attachment_ids' => '[]',
+                'in_reply_to_id' => null,
+                'quoted_post_id' => null,
+                'poll_options' => null,
+                'poll_multiple' => 0,
+                'poll_hide_totals' => 0,
+                'poll_expires_in' => null,
+                'updated_at' => '2026-11-20T10:00:00+00:00',
+            ],
+        ];
+
+        $job = $this->createJob($document);
+        self::assertSame(1, $this->server->runtime->importJobs->runBatch());
+
+        $db = $this->server->runtime->database;
+        self::assertSame(1, (int) $db->fetchValue(
+            'SELECT COUNT(*) FROM social_favourite WHERE user_id = :id AND post_id = :post',
+            ['id' => 'alice', 'post' => $post->id],
+        ));
+        self::assertSame(1, (int) $db->fetchValue(
+            'SELECT COUNT(*) FROM draft WHERE account_id = :id AND context = :context',
+            ['id' => 'alice', 'context' => 'rollback'],
+        ));
+
+        $rollback = $this->server->json(
+            'POST',
+            '/api/v1/host/import/jobs/' . $job['id'] . '/rollback',
+            [],
+            $this->cookies,
+            $this->csrf,
+        );
+        self::assertSame(200, $rollback->status, $rollback->body);
+        $full = json_decode($rollback->body, true, 512, JSON_THROW_ON_ERROR)['job'];
+        self::assertSame('completed', $full['status']);
+        self::assertSame(2, $full['rollback']['undone']);
+        self::assertSame(0, $full['rollback']['failed']);
+
+        self::assertSame(0, (int) $db->fetchValue(
+            'SELECT COUNT(*) FROM social_favourite WHERE user_id = :id AND post_id = :post',
+            ['id' => 'alice', 'post' => $post->id],
+        ));
+        self::assertSame(0, (int) $db->fetchValue(
+            'SELECT COUNT(*) FROM draft WHERE account_id = :id AND context = :context',
+            ['id' => 'alice', 'context' => 'rollback'],
+        ));
+        // Local graph sections are not covered by rollback: the re-requested
+        // follow and the mute stay, exactly as documented.
+        self::assertSame(1, (int) $db->fetchValue(
+            'SELECT COUNT(*) FROM social_following WHERE local_user_id = :id',
+            ['id' => 'alice'],
+        ));
+
+        // A second rollback is refused: the recorded operations are consumed.
+        $again = $this->server->json(
+            'POST',
+            '/api/v1/host/import/jobs/' . $job['id'] . '/rollback',
+            [],
+            $this->cookies,
+            $this->csrf,
+        );
+        self::assertSame(409, $again->status);
+        self::assertSame('import_already_rolled_back', json_decode($again->body, true)['error']['code']);
+    }
+
+    public function testRollbackRefusesAnUnfinishedJob(): void
+    {
+        $job = $this->createJob($this->importDocument());
+        $response = $this->server->json(
+            'POST',
+            '/api/v1/host/import/jobs/' . $job['id'] . '/rollback',
+            [],
+            $this->cookies,
+            $this->csrf,
+        );
+        self::assertSame(409, $response->status);
+        self::assertSame('import_still_running', json_decode($response->body, true)['error']['code']);
+    }
+
     /**
      * @param array<string, string> $cookies
      *
