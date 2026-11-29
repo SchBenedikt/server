@@ -19,7 +19,6 @@ use function array_keys;
 use function array_slice;
 use function array_values;
 use function arsort;
-use function count;
 use function exp;
 use function implode;
 use function is_array;
@@ -44,9 +43,10 @@ use function trim;
  * post as already seen so the next page can move on.
  *
  * Every signal is decayed over a thirty-day half-life, so old enthusiasm fades
- * and the feed follows changing interests. The result is a small, normalised
- * weight per author and per hashtag; the ranker multiplies it into its score.
- * Nothing here leaves the instance and nothing is shared between accounts.
+ * and the model follows changing interests. The result is a small, normalised
+ * weight per author and per hashtag; the feed shows its top tags as the
+ * reader's current interests. Nothing here leaves the instance and nothing is
+ * shared between accounts.
  */
 final class FeedInterests
 {
@@ -55,8 +55,6 @@ final class FeedInterests
     private const HISTORY_DAYS = 180;
 
     private const DECAY_DAYS = 30.0;
-
-    private const SEEN_LIMIT = 4000;
 
     private const MAX_TOP_TAGS = 5;
 
@@ -175,29 +173,6 @@ final class FeedInterests
         }
 
         return $authors;
-    }
-
-    /**
-     * @return array<string, int> post id to the timestamp it was last seen
-     */
-    public function seen(string $accountId): array
-    {
-        $rows = $this->db->fetchAll(
-            'SELECT post_id, seen_at FROM recommendation_impression'
-            . ' WHERE account_id = :account_id ORDER BY seen_at DESC LIMIT ' . self::SEEN_LIMIT,
-            ['account_id' => $accountId],
-        );
-
-        $seen = [];
-        foreach ($rows as $row) {
-            $postId = (string) ($row['post_id'] ?? '');
-            if ($postId === '') {
-                continue;
-            }
-            $seen[$postId] = Time::parse((string) $row['seen_at'])->getTimestamp();
-        }
-
-        return $seen;
     }
 
     /**

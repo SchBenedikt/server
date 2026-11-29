@@ -57,15 +57,6 @@ final class RecommendationConsent
     }
 
     /**
-     * The stored core preference, or null when the account never touched the
-     * recommendation surfaces.
-     */
-    public function preference(string $accountId): ?RecommendationPreference
-    {
-        return $this->store->preference($accountId);
-    }
-
-    /**
      * Returns the stored preference, creating the implicit-consent row the
      * legacy feed had: every account that never opted out was learning from
      * impressions, so the first host-side signal write materializes
