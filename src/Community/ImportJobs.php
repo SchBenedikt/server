@@ -272,6 +272,77 @@ final class ImportJobs
     }
 
     /**
+     * Job-level compensation for the mapped sections: every applied section
+     * recorded the rows it created in its result's `undo` list, and this
+     * walks those operations in reverse section order through
+     * {@see Imports::undo()}. The outcome is stored on the checkpoint so the
+     * report shows what was reversed; a second call is refused because the
+     * first already consumed the recorded operations.
+     *
+     * Local graph sections carry no undo data on purpose — follows, blocks
+     * and mutes federate signed activities whose Undo pair belongs to the
+     * interactive paths — so this reverses the private markers only. That
+     * limit is documented on {@see Imports} and echoed in the checkpoint.
+     *
+     * @return array<string, mixed>
+     */
+    public function rollback(string $accountId, string $jobId): array
+    {
+        $account = $this->accounts->find($accountId);
+        if ($account === null) {
+            throw CommunityException::notFound('This account no longer exists.');
+        }
+        $row = $this->ownedRow($accountId, $jobId);
+        $status = (string) $row['status'];
+
+        if (in_array($status, self::ACTIVE_STATUSES, true)) {
+            throw new CommunityException(409, 'import_still_running', 'Wait for the import to finish before rolling it back.');
+        }
+
+        $checkpoint = $this->checkpoint($row);
+        if (isset($checkpoint['rollback']) && is_array($checkpoint['rollback'])) {
+            throw new CommunityException(409, 'import_already_rolled_back', 'This import was already rolled back.');
+        }
+
+        $order = is_array($checkpoint['order'] ?? null) ? $checkpoint['order'] : [];
+        $results = is_array($checkpoint['results'] ?? null) ? $checkpoint['results'] : [];
+
+        $operations = [];
+        for ($index = count($order) - 1; $index >= 0; --$index) {
+            $name = $order[$index];
+            if (!is_string($name)) {
+                continue;
+            }
+            $result = is_array($results[$name] ?? null) ? $results[$name] : [];
+            $undo = is_array($result['undo'] ?? null) ? $result['undo'] : [];
+            for ($op = count($undo) - 1; $op >= 0; --$op) {
+                $operations[] = $undo[$op];
+            }
+        }
+
+        $outcome = $operations === []
+            ? ['undone' => 0, 'failed' => 0]
+            : $this->imports->undo($account, $operations);
+        $outcome['at'] = Time::format($this->clock->now());
+        $outcome['note'] = 'Reversed the private markers recorded by mapped sections; local graph sections federate their own Undo activities and are not covered.';
+
+        $checkpoint['rollback'] = $outcome;
+        $this->db->execute(
+            'UPDATE account_import_job SET checkpoint = :checkpoint, updated_at = :now WHERE id = :id',
+            [
+                'checkpoint' => json_encode($checkpoint, JSON_THROW_ON_ERROR),
+                'now' => Time::format($this->clock->now()),
+                'id' => $jobId,
+            ],
+        );
+
+        $detail = $this->summary($this->ownedRow($accountId, $jobId));
+        $detail['rollback'] = $outcome;
+
+        return $detail;
+    }
+
+    /**
      * Worker entry point: requeue stale running jobs, then drain up to
      * `$maxJobs` queued jobs to completion, cancellation or failure.
      *
