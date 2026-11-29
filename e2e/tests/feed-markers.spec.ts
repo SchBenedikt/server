@@ -98,4 +98,35 @@ test.describe('feed read markers (#173)', () => {
 		await expect(feed.getByText(second)).toBeVisible({ timeout: 15_000 });
 		await expect(page.locator('.a-feed__unread')).toHaveCount(0);
 	});
+
+	test('the unread divider offers an explicit mark-all-as-read action', async ({ page }) => {
+		const csrf = await signIn(page, 'alice');
+		expect(csrf).not.toBe('');
+
+		await createPost(page, csrf, `markread-a-${Date.now().toString(36)}`);
+		await putMarker(page, csrf, { reset: true });
+
+		await page.goto('/app');
+		await page.getByRole('tab', { name: 'Local' }).click();
+		const feed = page.locator('.a-feed__list');
+		await expect(feed.locator('.a-post').first()).toBeVisible({ timeout: 15_000 });
+
+		await page.waitForTimeout(1100);
+		const marker = `markread-b-${Date.now().toString(36)}`;
+		const postId = await createPost(page, csrf, marker);
+
+		await page.reload();
+		await expect(feed.getByText(marker)).toBeVisible({ timeout: 15_000 });
+
+		const divider = page.locator('.a-feed__unread');
+		await expect(divider).toBeVisible({ timeout: 10_000 });
+
+		// The explicit action advances the anchor without leaving the feed.
+		await divider.getByRole('button', { name: 'Mark all as read' }).click();
+		await expect(page.locator('.a-feed__unread')).toHaveCount(0, { timeout: 10_000 });
+		await expect
+			.poll(async () => (await (await page.request.get(MARKER_PATH)).json()).marker?.anchor_post_id,
+				{ timeout: 10_000 })
+			.toBe(postId);
+	});
 });
