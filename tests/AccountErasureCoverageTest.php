@@ -35,6 +35,7 @@ final class AccountErasureCoverageTest extends TestCase
         'atproto_oauth_account',
         'atproto_oauth_flow',
         'atproto_session',
+        'core_recommendation_snapshot',
         'draft',
         'email_change',
         'email_verification',

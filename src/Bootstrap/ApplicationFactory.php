@@ -16,7 +16,14 @@ use AlohaSocial\Core\Domain\Atproto\PdoAtprotoFollowRepository;
 use AlohaSocial\Core\Domain\Atproto\PdoAtprotoInboundRepository;
 use AlohaSocial\Core\Domain\Federation\PdoBlockRepository;
 use AlohaSocial\Core\Domain\Federation\PdoFollowingRepository;
+use AlohaSocial\Core\Domain\Federation\PdoHiddenDomainRepository;
 use AlohaSocial\Core\Domain\Federation\PdoInboundBlockRepository;
+use AlohaSocial\Core\Domain\Federation\PdoMuteRepository;
+use AlohaSocial\Core\Domain\Federation\PdoRemotePostRepository;
+use AlohaSocial\Core\Domain\Post\PdoPostRepository;
+use AlohaSocial\Core\Domain\Preference\PdoUserPreferenceRepository;
+use AlohaSocial\Core\Domain\Recommendation\PdoRecommendationCandidateSource;
+use AlohaSocial\Core\Domain\Recommendation\PdoRecommendationRepository;
 use AlohaSocial\Core\Protocol\Atproto\PlcDirectoryClient;
 use AlohaSocial\Core\Protocol\Atproto\XrpcAtprotoPublisher;
 use AlohaSocial\Core\Domain\Federation\PdoActivityLog;
@@ -36,8 +43,14 @@ use AlohaSocial\Core\Protocol\ActivityPub\ActivityFactory;
 use AlohaSocial\Core\Protocol\ActivityPub\HttpActorResolver;
 use AlohaSocial\Core\Security\OpenSslSecretBox;
 use AlohaSocial\Core\Security\SecretBox;
+use AlohaSocial\Core\Service\AiContentService;
 use AlohaSocial\Core\Service\Federation\FederationTargetGuard;
 use AlohaSocial\Core\Service\Federation\RemotePostAccess;
+use AlohaSocial\Core\Service\Recommendation\DefaultRecommendationRanker;
+use AlohaSocial\Core\Service\Recommendation\LiveRecommendationCandidates;
+use AlohaSocial\Core\Service\Recommendation\RecommendationService;
+use AlohaSocial\Core\Service\Recommendation\StoredRecommendationEligibility;
+use AlohaSocial\Core\Service\UserPreferenceService;
 use AlohaSocial\Core\Support\RandomIdGenerator;
 use AlohaSocial\Server\Admin\AllowListModerationActions;
 use AlohaSocial\Server\Admin\DomainAllows;
@@ -109,6 +122,8 @@ use AlohaSocial\Server\Http\View;
 use AlohaSocial\Server\Push\NotificationPushSink;
 use AlohaSocial\Server\Push\PushSender;
 use AlohaSocial\Server\Push\PushService;
+use AlohaSocial\Server\Recommendation\DiscoverableRecommendationEligibility;
+use AlohaSocial\Server\Recommendation\PdoRecommendationSnapshotCache;
 use AlohaSocial\Server\Storage\StorageFactory;
 use AlohaSocial\Server\Interactions\PostInteractions;
 use AlohaSocial\Server\Interactions\AtprotoRemoteInteractions;
@@ -186,9 +201,10 @@ final class ApplicationFactory
             new DomainAllows($database),
             is_string($instanceHost) ? $instanceHost : null,
         );
+        $moderationPolicy = new StoredModerationPolicy($moderationActions);
         $targetGuard = new FederationTargetGuard(
             $hostResolver,
-            new StoredModerationPolicy($moderationActions),
+            $moderationPolicy,
         );
         // Authorized-fetch peers refuse unsigned actor and object reads. One
         // local actor signs those GETs; every local actor shares the instance
@@ -275,8 +291,9 @@ final class ApplicationFactory
         $remotePostImporter = new RemotePostImporter($database, $remoteDirectory, $clock);
         $pushSubscriptions = new PushService($database, $clock, $this->secretBox());
 
+        $coreConfig = $this->config->coreConfig();
         $app = Application::forHost(
-            config: $this->config->coreConfig(),
+            config: $coreConfig,
             database: $database,
             httpClient: $httpClient,
             signingKey: $signingKey,
@@ -312,6 +329,53 @@ final class ApplicationFactory
                 $this->config->instanceName,
             ),
             moderationActions: $moderationActions,
+        );
+
+        // Core's `forHost()` wires its own RecommendationService with a
+        // process-local snapshot cache and no host eligibility hook, which
+        // cannot survive PHP-FPM. The host assembles the same service with
+        // PDO stores, the shared snapshot cache and the discoverability
+        // decorator; the front controller dispatches the seven core
+        // recommendation routes to it.
+        //
+        // Consent (unification step 2): the core
+        // `social_recommendation_preference` row is authoritative for these
+        // endpoints. The legacy `account_preference.recommendations_opt_out`
+        // flag still governs only the host `/api/v1/host/for-you*` routes;
+        // mapping the two stores onto each other is the pending dual-write.
+        $recommendationService = new RecommendationService(
+            config: $coreConfig,
+            candidates: new PdoRecommendationCandidateSource($database),
+            store: new PdoRecommendationRepository($database),
+            eligibility: new DiscoverableRecommendationEligibility(
+                new StoredRecommendationEligibility(
+                    new PdoBlockRepository($database),
+                    new PdoMuteRepository($database),
+                    $moderationPolicy,
+                    $clock,
+                    new PdoHiddenDomainRepository($database),
+                    new UserPreferenceService(
+                        new PdoUserPreferenceRepository($database),
+                        $coreConfig,
+                        $clock,
+                    ),
+                    new AiContentService($coreConfig),
+                ),
+                $database,
+            ),
+            ranker: new DefaultRecommendationRanker(),
+            clock: $clock,
+            ids: $ids,
+            snapshots: new PdoRecommendationSnapshotCache($database),
+            refresher: new LiveRecommendationCandidates(
+                new PdoPostRepository($database),
+                new PdoRemotePostRepository($database),
+                new RemotePostAccess(
+                    new PdoFollowingRepository($database),
+                    new PdoBlockRepository($database),
+                    new PdoInboundBlockRepository($database),
+                ),
+            ),
         );
 
         $mailer = $this->config->mailTransport === 'smtp'
@@ -517,6 +581,7 @@ final class ApplicationFactory
             atprotoOAuth: new AtprotoOAuthService($database, $httpClient, $this->secretBox(), $clock, $targetGuard, $blueskyAccounts, $this->config),
             pds: $app->pds,
             pdsRepository: $pdsRepository,
+            recommendations: $recommendationService,
             atprotoReconciler: $atprotoJetstream === null
                 ? null
                 : new AtprotoReconciler($database, $clock, $atprotoJetstream->name()),
