@@ -53,6 +53,19 @@ const primaryItems = computed(() => primaryCatalogItems(canAccess).map((item) =>
 	href: itemHref(item),
 })));
 
+// The unread badge is visible text, so the accessible name must carry the
+// same count or axe's label-content-name-mismatch fires whenever unread > 0.
+const unreadBadge = computed(() => (appState.unread > 9 ? '9+' : appState.unread));
+
+function navLabel(item: SidebarItem): string {
+	const base = labelFor(item);
+	if (item.id === 'notifications' && appState.unread > 0) {
+		return `${base} — ${t('notif.unreadCount', { count: unreadBadge.value })}`;
+	}
+
+	return base;
+}
+
 const moreGroups = computed(() => {
 	const pinned = new Set(primaryItems.value.map((item) => item.id));
 	const groups: Array<{ title: string; titleKey?: string; items: SidebarItem[] }> = [
@@ -206,7 +219,7 @@ onUnmounted(() => {
 				:href="item.href"
 				class="a-nav__item"
 				:class="{ 'a-nav__item--active': isActive(item.id) }"
-				:aria-label="labelFor(item)"
+				:aria-label="navLabel(item)"
 				:aria-current="isActive(item.id) ? 'page' : undefined"
 			>
 				<span class="a-nav__icon">
