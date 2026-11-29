@@ -151,7 +151,7 @@ describe('homeTimelinePage boost preference', () => {
 		return { bridge, queries };
 	}
 
-	it('sends hide_boosts only when the account disabled boosts', async () => {
+	it('sends hide_boosts and hide_replies only when the account changed them', async () => {
 		const { bridge, queries } = captureBridge();
 		const api = createApi(bridge, async () => {
 			throw new Error('unused');
@@ -159,9 +159,13 @@ describe('homeTimelinePage boost preference', () => {
 
 		await api.homeTimelinePage(20, null, null, false);
 		expect(queries[0]).not.toHaveProperty('hide_boosts');
+		expect(queries[0]).not.toHaveProperty('hide_replies');
 
 		await api.homeTimelinePage(20, null, null, true);
 		expect(queries[1]?.hide_boosts).toBe('true');
+
+		await api.homeTimelinePage(20, null, null, false, true);
+		expect(queries[2]?.hide_replies).toBe('false');
 	});
 });
 

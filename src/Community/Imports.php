@@ -127,6 +127,7 @@ final class Imports
         'default_quote_policy',
         'dm_policy',
         'show_boosts',
+        'show_replies',
         'discoverable',
         'locked',
         'notify_follows',

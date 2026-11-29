@@ -63,6 +63,7 @@ final class Preferences
      *     default_quote_policy: string,
      *     dm_policy: string,
      *     show_boosts: bool,
+     *     show_replies: bool,
      *     discoverable: bool,
      *     locked: bool,
      *     notify_follows: bool,
@@ -104,6 +105,7 @@ final class Preferences
                 ? (string) $row['dm_policy']
                 : self::DEFAULT_DM_POLICY,
             'show_boosts' => (bool) ($row['show_boosts'] ?? true),
+            'show_replies' => (bool) ($row['show_replies'] ?? false),
             'discoverable' => (bool) ($row['discoverable'] ?? true),
             'locked' => (bool) ($row['locked'] ?? false),
             'notify_follows' => (bool) ($row['notify_follows'] ?? true),
@@ -165,7 +167,7 @@ final class Preferences
             );
         }
 
-        foreach (['show_boosts', 'discoverable', 'locked', 'notify_follows', 'notify_favourites', 'notify_boosts', 'notify_mentions', 'mirror_likes_to_atproto', 'mirror_boosts_to_atproto', 'recommendations_opt_out'] as $flag) {
+        foreach (['show_boosts', 'discoverable', 'locked', 'notify_follows', 'notify_favourites', 'notify_boosts', 'notify_mentions', 'mirror_likes_to_atproto', 'mirror_boosts_to_atproto', 'recommendations_opt_out', 'show_replies'] as $flag) {
             if (array_key_exists($flag, $payload)) {
                 if (!is_bool($payload[$flag])) {
                     throw CommunityException::invalid(
@@ -237,14 +239,15 @@ final class Preferences
         $now = Time::format($this->clock->now());
         $this->db->execute(
             'INSERT INTO account_preference (account_id, default_visibility, default_quote_policy, dm_policy,'
-            . ' show_boosts, discoverable, locked, notify_follows, notify_favourites, notify_boosts, notify_mentions, mirror_likes_to_atproto, mirror_boosts_to_atproto, recommendations_opt_out, mirror_atproto_account_did, onboarding_dismissed_at, dismissed_announcements, ui_locale, ui_density, updated_at)'
+            . ' show_boosts, show_replies, discoverable, locked, notify_follows, notify_favourites, notify_boosts, notify_mentions, mirror_likes_to_atproto, mirror_boosts_to_atproto, recommendations_opt_out, mirror_atproto_account_did, onboarding_dismissed_at, dismissed_announcements, ui_locale, ui_density, updated_at)'
             . ' VALUES (:account_id, :default_visibility, :default_quote_policy, :dm_policy,'
-            . ' :show_boosts, :discoverable, :locked, :notify_follows, :notify_favourites, :notify_boosts, :notify_mentions, :mirror_likes_to_atproto, :mirror_boosts_to_atproto, :recommendations_opt_out, :mirror_atproto_account_did, :onboarding_dismissed_at, :dismissed_announcements, :ui_locale, :ui_density, :updated_at)'
+            . ' :show_boosts, :show_replies, :discoverable, :locked, :notify_follows, :notify_favourites, :notify_boosts, :notify_mentions, :mirror_likes_to_atproto, :mirror_boosts_to_atproto, :recommendations_opt_out, :mirror_atproto_account_did, :onboarding_dismissed_at, :dismissed_announcements, :ui_locale, :ui_density, :updated_at)'
             . ' ON CONFLICT (account_id) DO UPDATE SET'
             . ' default_visibility = excluded.default_visibility,'
             . ' default_quote_policy = excluded.default_quote_policy,'
             . ' dm_policy = excluded.dm_policy,'
             . ' show_boosts = excluded.show_boosts,'
+            . ' show_replies = excluded.show_replies,'
             . ' discoverable = excluded.discoverable,'
             . ' locked = excluded.locked,'
             . ' notify_follows = excluded.notify_follows,'
@@ -266,6 +269,7 @@ final class Preferences
                 'default_quote_policy' => $next['default_quote_policy'],
                 'dm_policy' => $next['dm_policy'],
                 'show_boosts' => $next['show_boosts'] ? 1 : 0,
+                'show_replies' => $next['show_replies'] ? 1 : 0,
                 'discoverable' => $next['discoverable'] ? 1 : 0,
                 'locked' => $next['locked'] ? 1 : 0,
                 'notify_follows' => $next['notify_follows'] ? 1 : 0,
@@ -309,6 +313,7 @@ final class Preferences
             'default_quote_policy' => self::DEFAULT_QUOTE_POLICY,
             'dm_policy' => self::DEFAULT_DM_POLICY,
             'show_boosts' => true,
+            'show_replies' => false,
             'discoverable' => true,
             'locked' => false,
             'notify_follows' => true,
