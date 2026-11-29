@@ -208,6 +208,28 @@ final readonly class AccountErasureCleanup
                 'DELETE FROM recommendation_impression WHERE account_id = :account_id',
                 $user,
             );
+            // Core recommendation state is keyed by user_id, which is the
+            // same local account id.
+            $delete(
+                'core_recommendation_preference',
+                'DELETE FROM social_recommendation_preference WHERE user_id = :account_id',
+                $user,
+            );
+            $delete(
+                'core_recommendation_feedback',
+                'DELETE FROM social_recommendation_feedback WHERE user_id = :account_id',
+                $user,
+            );
+            $delete(
+                'core_recommendation_signals',
+                'DELETE FROM social_recommendation_signal WHERE user_id = :account_id',
+                $user,
+            );
+            $delete(
+                'core_recommendation_snapshots',
+                'DELETE FROM core_recommendation_snapshot WHERE user_id = :account_id',
+                $user,
+            );
             $delete('featured_tags', 'DELETE FROM featured_tag WHERE account_id = :account_id', $user);
             $delete('account_preferences', 'DELETE FROM account_preference WHERE account_id = :account_id', $user);
             $delete(
