@@ -9,6 +9,9 @@ declare(strict_types=1);
 
 namespace AlohaSocial\Server\Tests;
 
+use AlohaSocial\Core\Domain\Post\Visibility;
+use AlohaSocial\Core\Service\CreatePost;
+use AlohaSocial\Core\Support\Time;
 use AlohaSocial\Server\Tests\Support\TestServer;
 use PHPUnit\Framework\TestCase;
 
@@ -77,5 +80,30 @@ final class LiveUpdatesTest extends TestCase
         self::assertSame(5, $update['likes_count']);
         self::assertSame(1, $update['boosts_count']);
         self::assertSame(2, $update['replies_count']);
+    }
+
+    public function testPostsStampedInTheCursorSecondAreNotLost(): void
+    {
+        $server = new TestServer();
+        $alice = $server->createAccount('alice', 'alice@example.test');
+        $database = $server->runtime->database;
+
+        $post = $server->runtime->app->posts->create(
+            new CreatePost($alice->id, 'Published in the cursor second', Visibility::Public),
+        );
+
+        // Timestamps are stored at second precision, so a post published
+        // during the same second the previous poll returned as its cursor
+        // must still be reported — a strict `>` comparison would drop it
+        // forever.
+        $stamp = Time::format($server->runtime->clock->now()->modify('-60 seconds'));
+        $database->execute(
+            'UPDATE social_post SET published_at = :stamp WHERE id = :id',
+            ['stamp' => $stamp, 'id' => $post->id],
+        );
+
+        $changes = $server->runtime->liveUpdates->changes('alice', $stamp);
+
+        self::assertContains($post->id, $changes['created']);
     }
 }
