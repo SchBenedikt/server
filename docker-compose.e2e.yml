@@ -1,0 +1,24 @@
+# E2E overlay for the release gate (#198).
+#
+#   ALOHASOCIAL_E2E_MAIL_DIR=/host/dir docker compose \
+#       -f docker-compose.yml -f docker-compose.e2e.yml up -d
+#
+# The Playwright specs read the log-mail transport's .eml files on the CI
+# host, so the directory the app writes inside the container must be a shared
+# mount. The container writes .eml files as www-data mode 0640, so the host
+# directory must be setgid (chmod 2777) for the files to inherit the runner's
+# group and stay readable to the specs — the compose-smoke workflow does this. Only `app` (web requests can queue mail) and `worker` (the
+# outbox drainer that actually sends it) need the mount; the daemon services
+# never touch the mail log.
+#
+# Everything else the journeys need — registrations, email verification, the
+# fixture accounts — comes from ordinary ALOHASOCIAL_* settings in `.env`.
+
+services:
+  app:
+    volumes:
+      - ${ALOHASOCIAL_E2E_MAIL_DIR:?set ALOHASOCIAL_E2E_MAIL_DIR to the host mail directory}:/e2e-mail
+
+  worker:
+    volumes:
+      - ${ALOHASOCIAL_E2E_MAIL_DIR:?set ALOHASOCIAL_E2E_MAIL_DIR to the host mail directory}:/e2e-mail
