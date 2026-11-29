@@ -9,8 +9,13 @@ declare(strict_types=1);
 
 namespace AlohaSocial\Server\Tests;
 
+use AlohaSocial\Core\Platform\Clock\SystemClock;
+use AlohaSocial\Server\Accounts\AccountRepository;
 use AlohaSocial\Server\Accounts\RegistrationException;
+use AlohaSocial\Server\Accounts\RegistrationService;
+use AlohaSocial\Server\Auth\PasswordHasher;
 use AlohaSocial\Server\Tests\Support\TestServer;
+use AlohaSocial\Server\Tests\Support\UniqueViolationConnection;
 use PHPUnit\Framework\TestCase;
 
 final class RegistrationTest extends TestCase
@@ -85,6 +90,30 @@ final class RegistrationTest extends TestCase
         $this->expectException(RegistrationException::class);
         $this->expectExceptionMessage('already in use');
         $server->runtime->registration->register('newbie', 'other@example.test', 'correct-horse');
+    }
+
+    public function testPostgresUniqueViolationStillMapsToAConflict(): void
+    {
+        $server = new TestServer(['registrations' => true, 'registration_approval' => false]);
+
+        // PostgreSQL reports a duplicate key as SQLSTATE 23505, not the
+        // 23000 SQLite and MySQL produce; the conflict mapping must cover
+        // both or a racing signup 500s on Postgres (#194).
+        $connection = new UniqueViolationConnection($server->runtime->database, 'INSERT INTO account');
+        $registration = new RegistrationService(
+            $server->config,
+            new AccountRepository($connection, new SystemClock()),
+            new PasswordHasher(),
+            $connection,
+        );
+
+        try {
+            $registration->register('racer', 'racer@example.test', 'correct-horse');
+            self::fail('The injected unique violation should surface as a conflict.');
+        } catch (RegistrationException $exception) {
+            self::assertSame(409, $exception->status);
+            self::assertStringContainsString('already in use', $exception->getMessage());
+        }
     }
 
     public function testAccountSearchDoesNotMatchPrivateEmailAddresses(): void
