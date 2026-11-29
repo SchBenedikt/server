@@ -147,6 +147,30 @@ final class SocialGraph
     }
 
     /**
+     * Whether the follower account has an accepted follow edge on the followee.
+     *
+     * `social_follower` rows name the followee in `local_user_id` and the
+     * follower's ActivityPub actor id in `actor_id`, matching how
+     * {@see localFolloweeIds()} reads them.
+     */
+    public function hasAcceptedFollower(string $followeeId, string $followerId): bool
+    {
+        $followeeId = trim($followeeId);
+        $followerId = trim($followerId);
+        $actor = $this->actorId($followerId);
+        if ($followeeId === '' || $actor === '') {
+            return false;
+        }
+
+        return $this->db->fetchOne(
+            'SELECT 1 FROM social_follower'
+            . " WHERE is_local = 1 AND state = 'accepted'"
+            . ' AND local_user_id = :followee AND actor_id = :actor LIMIT 1',
+            ['followee' => $followeeId, 'actor' => $actor],
+        ) !== null;
+    }
+
+    /**
      * @return array{0: string, 1: array<string, string>}
      */
     private function localActorCondition(string $viewerId, string $actorColumn, string $prefix): array
