@@ -13,6 +13,7 @@ export type FeedKind = 'home' | 'for-you' | 'trending' | 'public' | 'federated' 
 export interface TimelineSource {
 	kind: FeedKind;
 	tag?: string;
+	media?: 'image' | 'video';
 }
 
 const PAGE_SIZE = 20;
@@ -27,7 +28,13 @@ type TimelineBatch = {
 };
 
 function sourceKey(source: TimelineSource): string {
-	return `${source.kind}:${source.tag ?? ''}`;
+	return `${source.kind}:${source.tag ?? ''}:${source.media ?? ''}`;
+}
+
+function matchesMediaKind(post: TimelineItem, kind: 'image' | 'video'): boolean {
+	return (post.attachments ?? []).some((attachment) => kind === 'video'
+		? attachment.media_type === 'video' || attachment.mime_type.startsWith('video/')
+		: attachment.media_type === 'image' || attachment.media_type === 'gifv' || attachment.mime_type.startsWith('image/'));
 }
 
 function messageFor(error: unknown): string {
@@ -64,7 +71,13 @@ export function useTimeline(source: () => TimelineSource) {
 			return post.visibility === 'public' && post.is_remote !== true;
 		}
 		if (current.kind === 'federated') {
-			return post.is_remote === true;
+			if (post.is_remote !== true) {
+				return false;
+			}
+
+			// Live events carry no media filter, so a media feed checks the
+			// hydrated attachments itself before buffering the post.
+			return current.media === undefined || matchesMediaKind(post, current.media);
 		}
 		if (current.kind === 'tag') {
 			const tag = (current.tag ?? '').toLowerCase();
@@ -141,7 +154,7 @@ export function useTimeline(source: () => TimelineSource) {
 					hasMore: page.hasMore,
 				}));
 			case 'federated':
-				return api.federatedTimelinePage(PAGE_SIZE, beforeTime, beforeId).then((page) => ({
+				return api.federatedTimelinePage(PAGE_SIZE, beforeTime, beforeId, current.tag ?? '', current.media ?? '').then((page) => ({
 					posts: page.posts,
 					consumed: page.posts.length,
 					nextCursor: page.nextCursor,
