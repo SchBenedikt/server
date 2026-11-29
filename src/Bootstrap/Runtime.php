@@ -40,6 +40,7 @@ use AlohaSocial\Server\Community\FederatedTimeline;
 use AlohaSocial\Server\Community\FollowRequests;
 use AlohaSocial\Server\Community\ForYouFeed;
 use AlohaSocial\Server\Community\InstancePages;
+use AlohaSocial\Server\Community\ImportJobs;
 use AlohaSocial\Server\Community\Imports;
 use AlohaSocial\Server\Community\KokuaBoard;
 use AlohaSocial\Server\Community\LiveUpdates;
@@ -130,6 +131,7 @@ final readonly class Runtime
         public Preferences $preferences,
         public Exports $exports,
         public Imports $imports,
+        public ImportJobs $importJobs,
         public FollowRequests $followRequests,
         public PinnedPosts $pinnedPosts,
         public KokuaBoard $kokua,
