@@ -15,8 +15,11 @@ import { appState, setSession, showToast } from '../lib/state';
 import type {
 	AccountPreferences,
 	BlueskyAccountStatus,
+	BlueskyAppPasswordCreated,
+	BlueskyAppPasswordList,
 	BlueskyDiagnostics,
 	BlueskyDiagnosticsCheck,
+	BlueskyPdsSessionList,
 	DomainHide,
 	NotificationPolicy,
 	NotificationPolicyAction,
@@ -53,6 +56,15 @@ const blueskyBusy = ref(false);
 const blueskyDiagnostics = ref<BlueskyDiagnostics | null>(null);
 const blueskyCheckBusy = ref(false);
 const blueskyConfirmDisconnect = ref(false);
+const blueskyReconnecting = ref(false);
+const blueskyAuthMethod = ref<'oauth' | 'app_password'>('oauth');
+const blueskyAppPasswordInput = ref('');
+const blueskyAppPasswords = ref<BlueskyAppPasswordList | null>(null);
+const blueskySessions = ref<BlueskyPdsSessionList | null>(null);
+const blueskyNewSecret = ref<BlueskyAppPasswordCreated | null>(null);
+const blueskyAppPasswordName = ref('');
+const blueskyCredentialBusy = ref(false);
+const blueskyDetailsBusy = ref(false);
 
 const blueskyCheckEntries = computed(() => {
 	const checks = blueskyDiagnostics.value?.checks;
@@ -92,6 +104,7 @@ const atprotoHandle = ref('');
 const atprotoBusy = ref(false);
 const atprotoSessions = ref<AtprotoSessionEntry[]>([]);
 const atprotoSessionBusy = ref('');
+const atprotoConfirmRotate = ref(false);
 const handleVerification = ref<AtprotoHandleVerification | null>(null);
 const handleVerifyBusy = ref(false);
 
@@ -186,9 +199,20 @@ async function load(): Promise<void> {
 			bluesky.value = data.account;
 			blueskyDiagnostics.value = null;
 			blueskyConfirmDisconnect.value = false;
+			blueskyReconnecting.value = false;
+			blueskyNewSecret.value = null;
+			blueskyAppPasswordInput.value = '';
 			blueskyPublishEnabled.value = data.publish_enabled;
+			if (data.account.connected) {
+				void loadBlueskyDetails();
+			} else {
+				blueskyAppPasswords.value = null;
+				blueskySessions.value = null;
+			}
 		} catch {
 			bluesky.value = { connected: false };
+			blueskyAppPasswords.value = null;
+			blueskySessions.value = null;
 		}
 		try {
 			atproto.value = await getApi().atprotoIdentity();
@@ -297,8 +321,13 @@ async function rotateIdentityKeys(): Promise<void> {
 	if (atprotoBusy.value) {
 		return;
 	}
+	if (!atprotoConfirmRotate.value) {
+		atprotoConfirmRotate.value = true;
+		return;
+	}
 
 	atprotoBusy.value = true;
+	atprotoConfirmRotate.value = false;
 	try {
 		await getApi().rotateAtprotoKeys();
 		showToast(t('settings.keysRotated'), 'success');
@@ -346,7 +375,21 @@ async function verifyHandle(): Promise<void> {
 	}
 }
 
-async function connectBluesky(): Promise<void> {
+async function loadBlueskyDetails(): Promise<void> {
+	blueskyDetailsBusy.value = true;
+	try {
+		const [passwords, sessions] = await Promise.all([
+			getApi().blueskyAppPasswords().catch(() => null),
+			getApi().blueskySessions().catch(() => null),
+		]);
+		blueskyAppPasswords.value = passwords;
+		blueskySessions.value = sessions;
+	} finally {
+		blueskyDetailsBusy.value = false;
+	}
+}
+
+async function startBlueskyOAuth(): Promise<void> {
 	if (blueskyBusy.value) {
 		return;
 	}
@@ -359,6 +402,79 @@ async function connectBluesky(): Promise<void> {
 		showToast(loadErrorMessage(caught, t('settings.bskyConnectFailed')), 'error');
 	} finally {
 		blueskyBusy.value = false;
+	}
+}
+
+async function submitBlueskyConnect(): Promise<void> {
+	if (blueskyCredentialBusy.value) {
+		return;
+	}
+
+	if (blueskyAuthMethod.value === 'oauth') {
+		await startBlueskyOAuth();
+		return;
+	}
+
+	blueskyCredentialBusy.value = true;
+	try {
+		const account = await getApi().connectBluesky(blueskyHandle.value, blueskyAppPasswordInput.value);
+		bluesky.value = account;
+		blueskyAppPasswordInput.value = '';
+		blueskyReconnecting.value = false;
+		blueskyConfirmDisconnect.value = false;
+		showToast(t('settings.bskyConnected'), 'success');
+		void loadBlueskyDetails();
+	} catch (caught) {
+		showToast(loadErrorMessage(caught, t('settings.bskyConnectFailed')), 'error');
+	} finally {
+		blueskyCredentialBusy.value = false;
+	}
+}
+
+async function createBlueskyAppPassword(): Promise<void> {
+	if (blueskyCredentialBusy.value || blueskyAppPasswordName.value.trim() === '') {
+		return;
+	}
+
+	blueskyCredentialBusy.value = true;
+	try {
+		blueskyNewSecret.value = await getApi().createBlueskyAppPassword(blueskyAppPasswordName.value.trim());
+		blueskyAppPasswordName.value = '';
+		blueskyAppPasswords.value = await getApi().blueskyAppPasswords().catch(() => blueskyAppPasswords.value);
+	} catch (caught) {
+		showToast(loadErrorMessage(caught, t('settings.bskyAppPasswordCreateFailed')), 'error');
+	} finally {
+		blueskyCredentialBusy.value = false;
+	}
+}
+
+async function revokeBlueskyAppPassword(name: string): Promise<void> {
+	if (blueskyCredentialBusy.value) {
+		return;
+	}
+
+	blueskyCredentialBusy.value = true;
+	try {
+		blueskyAppPasswords.value = await getApi().revokeBlueskyAppPassword(name);
+		showToast(t('settings.appSignedOut'), 'success');
+	} catch (caught) {
+		showToast(loadErrorMessage(caught, t('settings.bskyAppPasswordRevokeFailed')), 'error');
+	} finally {
+		blueskyCredentialBusy.value = false;
+	}
+}
+
+async function copyBlueskySecret(): Promise<void> {
+	const secret = blueskyNewSecret.value?.password ?? '';
+	if (secret === '') {
+		return;
+	}
+
+	try {
+		await navigator.clipboard.writeText(secret);
+		showToast(t('common.copiedToClipboard'), 'success');
+	} catch {
+		showToast(secret, 'info');
 	}
 }
 
@@ -393,6 +509,11 @@ async function disconnectBluesky(): Promise<void> {
 		bluesky.value = { connected: false };
 		blueskyDiagnostics.value = null;
 		blueskyConfirmDisconnect.value = false;
+		blueskyReconnecting.value = false;
+		blueskyNewSecret.value = null;
+		blueskyAppPasswordInput.value = '';
+		blueskyAppPasswords.value = null;
+		blueskySessions.value = null;
 		showToast(t('settings.bskyDisconnected'), 'success');
 	} catch (caught) {
 		blueskyConfirmDisconnect.value = false;
@@ -1200,7 +1321,7 @@ watch(signedIn, (value) => {
 						<AppIcon name="check" :size="18" />
 						<span>
 							<strong>@{{ atproto.identity.handle }}</strong>
-							<small>{{ atproto.identity.did }}</small>
+							<small>{{ atproto.identity.did }} · {{ t('settings.bskyKindNative') }}</small>
 						</span>
 					</div>
 					<p class="a-settings__hint">
@@ -1241,10 +1362,13 @@ watch(signedIn, (value) => {
 						</div>
 					</div>
 
-					<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="atprotoBusy" @click="rotateIdentityKeys">
+					<button type="button" class="a-btn a-btn--ghost a-btn--small" :class="{ 'a-btn--danger': atprotoConfirmRotate }" :disabled="atprotoBusy" @click="rotateIdentityKeys">
 						<AppIcon name="refresh" :size="15" :class="{ 'a-spin': atprotoBusy }" />
-						{{ t('settings.rotateKeys') }}
+						{{ atprotoConfirmRotate ? t('settings.rotateKeysConfirm') : t('settings.rotateKeys') }}
 					</button>
+					<p v-if="atprotoConfirmRotate" class="a-settings__hint">
+						{{ t('settings.rotateKeysConfirmHint') }}
+					</p>
 
 					<div v-if="atprotoSessions.length > 0" class="a-settings__sessions">
 						<strong>{{ t('settings.connectedApps') }}</strong>
@@ -1298,7 +1422,11 @@ watch(signedIn, (value) => {
 						<AppIcon name="check" :size="18" />
 						<span>
 							<strong>@{{ bluesky.handle }}</strong>
-							<small>{{ t('settings.connectedTo', { url: bluesky.pds_url }) }}<template v-if="bluesky.auth_method"> · {{ t(bluesky.auth_method === 'oauth' ? 'settings.bskyViaOAuth' : 'settings.bskyViaAppPassword') }}</template></small>
+							<small>
+								{{ t('settings.connectedTo', { url: bluesky.pds_url }) }}<template v-if="bluesky.auth_method"> · {{ t(bluesky.auth_method === 'oauth' ? 'settings.bskyViaOAuth' : 'settings.bskyViaAppPassword') }}</template> · {{ t('settings.bskyKindLinked') }}
+							</small>
+							<small v-if="bluesky.did">{{ bluesky.did }}</small>
+							<small v-if="bluesky.scopes && bluesky.scopes.length > 0">{{ t('settings.bskyScopes') }}: {{ bluesky.scopes.join(' ') }}</small>
 						</span>
 					</div>
 					<p v-if="blueskyPublishEnabled" class="a-settings__hint">
@@ -1308,6 +1436,15 @@ watch(signedIn, (value) => {
 						<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="blueskyCheckBusy" @click="checkBluesky">
 							<AppIcon :name="blueskyCheckBusy ? 'refresh' : 'check'" :size="15" :class="{ 'a-spin': blueskyCheckBusy }" />
 							{{ t('settings.bskyCheck') }}
+						</button>
+						<button
+							type="button"
+							class="a-btn a-btn--ghost a-btn--small"
+							:disabled="blueskyBusy"
+							@click="blueskyReconnecting = !blueskyReconnecting"
+						>
+							<AppIcon name="refresh" :size="15" />
+							{{ t('settings.bskyReconnect') }}
 						</button>
 						<button
 							type="button"
@@ -1329,10 +1466,97 @@ watch(signedIn, (value) => {
 							<AppIcon :name="entry.check?.ok ? 'check' : 'alert'" :size="14" />
 							<span>{{ blueskyCheckLabel(entry.kind, entry.check) }}</span>
 						</li>
+						<li v-if="blueskyDiagnostics.handle_verified === true">
+							<AppIcon name="check" :size="14" />
+							<span>{{ t('settings.bskyHandleVerified') }}</span>
+						</li>
 					</ul>
+
+					<div v-if="blueskyNewSecret !== null" class="a-settings__sender-policy">
+						<h3>{{ t('settings.bskyAppPasswordCreatedTitle') }}</h3>
+						<p class="a-settings__hint">{{ t('settings.bskyAppPasswordCreatedHint') }}</p>
+						<p class="a-settings__verify-record">
+							<code>{{ blueskyNewSecret.password }}</code>
+							<button type="button" class="a-btn a-btn--ghost a-btn--small" @click="copyBlueskySecret">
+								{{ t('settings.bskyAppPasswordCopy') }}
+							</button>
+						</p>
+						<button type="button" class="a-btn a-btn--ghost a-btn--small" @click="blueskyNewSecret = null">
+							{{ t('settings.bskyAppPasswordDismiss') }}
+						</button>
+					</div>
+
+					<div class="a-settings__sender-policy">
+						<h3>{{ t('settings.bskyAppPasswordsTitle') }}</h3>
+						<p class="a-settings__hint">{{ t('settings.bskyAppPasswordsHint') }}</p>
+						<p v-if="blueskyAppPasswords === null" class="a-settings__hint">{{ t('settings.bskyAppPasswordsFailed') }}</p>
+						<p v-else-if="!blueskyAppPasswords.supported" class="a-settings__hint">{{ t('settings.bskyAppPasswordsUnsupported') }}</p>
+						<template v-else>
+							<ul v-if="blueskyAppPasswords.passwords.length > 0" class="a-settings__session-list">
+								<li v-for="password in blueskyAppPasswords.passwords" :key="password.name" class="a-settings__session">
+									<span class="a-settings__session-id">
+										<strong>{{ password.name }}</strong>
+										<small v-if="password.created_at !== ''"> · {{ t('settings.bskySessionSignedIn', { created: relativeTime(password.created_at) }) }}</small>
+									</span>
+									<button
+										type="button"
+										class="a-btn a-btn--ghost a-btn--small"
+										:disabled="blueskyCredentialBusy"
+										@click="revokeBlueskyAppPassword(password.name)"
+									>
+										{{ blueskyCredentialBusy ? t('settings.bskyAppPasswordRevoking') : t('settings.bskyAppPasswordRevoke') }}
+									</button>
+								</li>
+							</ul>
+							<p v-else class="a-settings__hint">{{ t('settings.bskyAppPasswordEmpty') }}</p>
+							<form class="a-settings__bluesky" @submit.prevent="createBlueskyAppPassword">
+								<label class="a-settings__field">
+									<span>{{ t('settings.bskyAppPasswordName') }}</span>
+									<input v-model="blueskyAppPasswordName" type="text" maxlength="64" required>
+								</label>
+								<button type="submit" class="a-btn a-btn--ghost a-btn--small" :disabled="blueskyCredentialBusy || blueskyAppPasswordName.trim() === ''">
+									{{ t('settings.bskyAppPasswordCreate') }}
+								</button>
+							</form>
+						</template>
+					</div>
+
+					<div class="a-settings__sender-policy">
+						<h3>{{ t('settings.bskySessionsTitle') }}</h3>
+						<p class="a-settings__hint">{{ t('settings.bskySessionsHint') }}</p>
+						<p v-if="blueskySessions === null" class="a-settings__hint">{{ t('settings.bskySessionsFailed') }}</p>
+						<p v-else-if="!blueskySessions.supported" class="a-settings__hint">{{ t('settings.bskySessionsUnsupported') }}</p>
+						<ul v-else-if="blueskySessions.sessions.length > 0" class="a-settings__session-list">
+							<li v-for="(session, index) in blueskySessions.sessions" :key="session.did ?? session.handle ?? index" class="a-settings__session">
+								<span class="a-settings__session-id">
+									<strong>{{ session.handle ?? session.did }}</strong>
+									<small v-if="session.current"> · {{ t('settings.bskySessionCurrent') }}</small>
+									<small v-else-if="!session.active"> · {{ t('settings.bskySessionThisDevice') }}</small>
+								</span>
+								<span class="a-settings__hint">
+									{{ session.created_at !== null ? t('settings.bskySessionSignedIn', { created: relativeTime(session.created_at) }) : '' }}
+									<template v-if="session.expires_at !== null"> · {{ t('settings.bskySessionExpires', { until: relativeTime(session.expires_at) }) }}</template>
+									<template v-if="session.last_seen_at !== null"> · {{ t('settings.bskySessionLastSeen', { seen: relativeTime(session.last_seen_at) }) }}</template>
+								</span>
+							</li>
+						</ul>
+						<p v-else class="a-settings__hint">{{ t('settings.bskySessionsEmpty') }}</p>
+					</div>
 				</div>
 
-				<form v-else class="a-settings__bluesky" @submit.prevent="connectBluesky">
+				<form v-if="!bluesky.connected || blueskyReconnecting" class="a-settings__bluesky" @submit.prevent="submitBlueskyConnect">
+					<p v-if="blueskyReconnecting" class="a-settings__hint">{{ t('settings.bskyReconnectHint') }}</p>
+					<fieldset class="a-settings__fieldset">
+						<legend>{{ t('settings.bskyAppPassword') }}</legend>
+						<label class="a-settings__choice a-settings__choice--inline">
+							<input v-model="blueskyAuthMethod" type="radio" name="bsky-method" value="oauth">
+							<span>{{ t('settings.bskyMethodOAuth') }}</span>
+						</label>
+						<label class="a-settings__choice a-settings__choice--inline">
+							<input v-model="blueskyAuthMethod" type="radio" name="bsky-method" value="app_password">
+							<span>{{ t('settings.bskyMethodAppPassword') }}</span>
+						</label>
+					</fieldset>
 					<label class="a-settings__field">
 						<span>{{ t('settings.handle') }}</span>
 						<input
@@ -1344,9 +1568,25 @@ watch(signedIn, (value) => {
 							required
 						>
 					</label>
-					<button type="submit" class="a-btn a-btn--primary a-btn--small" :disabled="blueskyBusy">
-						<AppIcon :name="blueskyBusy ? 'refresh' : 'plus'" :size="15" :class="{ 'a-spin': blueskyBusy }" />
-						{{ blueskyBusy ? t('settings.openingBsky') : t('settings.continueBsky') }}
+					<label v-if="blueskyAuthMethod === 'app_password'" class="a-settings__field">
+						<span>{{ t('settings.bskyAppPassword') }}</span>
+						<input
+							v-model="blueskyAppPasswordInput"
+							type="password"
+							autocomplete="off"
+							required
+						>
+						<small>{{ t('settings.bskyAppPasswordHint') }}</small>
+					</label>
+					<button
+						type="submit"
+						class="a-btn a-btn--primary a-btn--small"
+						:disabled="blueskyBusy || blueskyCredentialBusy || (blueskyAuthMethod === 'app_password' && blueskyAppPasswordInput === '')"
+					>
+						<AppIcon :name="blueskyBusy || blueskyCredentialBusy ? 'refresh' : 'plus'" :size="15" :class="{ 'a-spin': blueskyBusy || blueskyCredentialBusy }" />
+						{{ blueskyBusy || blueskyCredentialBusy
+							? (blueskyAuthMethod === 'app_password' ? t('common.working') : t('settings.openingBsky'))
+							: (blueskyReconnecting ? t('settings.bskyReconnect') : t('settings.continueBsky')) }}
 					</button>
 				</form>
 			</section>
