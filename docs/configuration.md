@@ -167,6 +167,12 @@ section flag a `/0` trusted range, an undeclared proxy that still forwards
 | `ALOHASOCIAL_MASTODON_API` | `mastodon_api` | `true` | Enables the Mastodon-compatible prefix. |
 | `ALOHASOCIAL_DISCOVERY_INSTANCE` | `discovery_instance` | `mastodon.social` | Public Mastodon-compatible instance used for federated keyword and hashtag search. Empty disables it; Bluesky search keeps working. |
 | `ALOHASOCIAL_MASTODON_PREFIX` | `mastodon_prefix` | `/api/mastodon/v1` | Compatibility route prefix. |
+| `ALOHASOCIAL_MASTODON_STREAM_HOST` | — | `127.0.0.1` | Bind address of the Mastodon WebSocket stream daemon (`bin/mastodon-stream.php`). |
+| `ALOHASOCIAL_MASTODON_STREAM_PORT` | — | `2585` | Port of the Mastodon WebSocket stream daemon. |
+| `ALOHASOCIAL_MASTODON_STREAM_MAX_CLIENTS` | — | `256` | Maximum simultaneous stream connections; excess upgrades get HTTP 503. |
+| `ALOHASOCIAL_MASTODON_STREAM_MAX_PER_ADDRESS` | — | `8` | Maximum simultaneous stream connections per client address. |
+| `ALOHASOCIAL_MASTODON_STREAM_MAX_SECONDS` | — | `86400` | Maximum lifetime of one stream connection in seconds. |
+| `ALOHASOCIAL_MASTODON_STREAM_ALLOWED_ORIGINS` | — | empty | Comma-separated extra `Origin` values allowed to open the stream; the instance origin is always allowed. |
 | `ALOHASOCIAL_ATPROTO_PUBLISH` | `atproto_publish` | `true` | Allows members to publish supported public posts to a linked AT Protocol account. The instance's native PDS is not required. |
 | `ALOHASOCIAL_ATPROTO_PDS` | `atproto_pds` | `false` | Enables the optional native AT Protocol PDS hosted by this instance. |
 | `PDS_FIREHOSE_MAX_CLIENTS` | — | `256` | Maximum simultaneous native PDS WebSocket clients (1–4096). Connections over the limit receive HTTP 503 before upgrade. |
