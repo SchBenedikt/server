@@ -13,6 +13,7 @@ use AlohaSocial\Core\Domain\Post\Visibility;
 use AlohaSocial\Core\Domain\Atproto\AtprotoFollow;
 use AlohaSocial\Core\Domain\Atproto\AtprotoAccountStatus;
 use AlohaSocial\Core\Domain\Atproto\AtprotoRemoteAccount;
+use AlohaSocial\Core\Domain\Atproto\AtprotoSyncCheckpoint;
 use AlohaSocial\Core\Domain\Atproto\PdoAtprotoFollowRepository;
 use AlohaSocial\Core\Domain\Atproto\PdoAtprotoInboundRepository;
 use AlohaSocial\Core\Platform\Db\Connection;
@@ -448,6 +449,33 @@ final class AtprotoIngestionTest extends TestCase
             static fn ($entry): string => $entry->id,
             $this->server->runtime->app->timelines->home('another-user', 20),
         ));
+    }
+
+    public function testSyncCheckpointSurvivesAWorkerRestart(): void
+    {
+        $now = $this->server->runtime->clock->now();
+        (new PdoAtprotoInboundRepository($this->db))->saveCheckpoint(new AtprotoSyncCheckpoint(
+            source: 'jetstream',
+            cursor: 'cursor-123',
+            lastSequence: 42,
+            lastEventAt: $now,
+            lastAttemptAt: $now,
+            lastError: 'timeout',
+            stale: true,
+            reconcileRequired: false,
+        ));
+
+        // A restarted worker builds a fresh repository on the same database;
+        // the cursor and the health flags the metrics read must come back
+        // intact, or every deploy would replay or skip the firehose.
+        $checkpoint = (new PdoAtprotoInboundRepository($this->db))->checkpoint('jetstream');
+
+        self::assertNotNull($checkpoint);
+        self::assertSame('cursor-123', $checkpoint->cursor);
+        self::assertSame(42, $checkpoint->lastSequence);
+        self::assertSame('timeout', $checkpoint->lastError);
+        self::assertTrue($checkpoint->stale);
+        self::assertFalse($checkpoint->reconcileRequired);
     }
 
     /**
