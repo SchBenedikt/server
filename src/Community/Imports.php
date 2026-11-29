@@ -14,18 +14,38 @@ use AlohaSocial\Core\Domain\Filter\FilterAction;
 use AlohaSocial\Core\Domain\Filter\FilterContext;
 use AlohaSocial\Core\Domain\Filter\FilterKeyword;
 use AlohaSocial\Core\Domain\Filter\PdoFilterRuleRepository;
+use AlohaSocial\Core\Domain\Media\PdoAttachmentRepository;
+use AlohaSocial\Core\Domain\Post\Bookmark;
+use AlohaSocial\Core\Domain\Post\Favourite;
+use AlohaSocial\Core\Domain\Post\PdoBookmarkRepository;
+use AlohaSocial\Core\Domain\Post\PdoFavouriteRepository;
+use AlohaSocial\Core\Domain\Post\PdoPostPinRepository;
+use AlohaSocial\Core\Domain\Post\PdoPostRepository;
+use AlohaSocial\Core\Domain\Post\Visibility;
+use AlohaSocial\Core\Domain\Scheduling\PdoScheduledPostRepository;
+use AlohaSocial\Core\Domain\Scheduling\ScheduledPoll;
+use AlohaSocial\Core\Domain\Scheduling\ScheduledPostSchema;
 use AlohaSocial\Core\Domain\Timeline\PdoFollowedHashtagRepository;
+use AlohaSocial\Core\Jobs\JobQueue;
 use AlohaSocial\Core\Platform\Clock\Clock;
 use AlohaSocial\Core\Platform\Db\Connection;
+use AlohaSocial\Core\Protocol\ActivityPub\ActivityFactory;
 use AlohaSocial\Core\Service\BlockActor;
 use AlohaSocial\Core\Service\BlockService;
+use AlohaSocial\Core\Service\CreatePost;
 use AlohaSocial\Core\Service\FilterService;
+use AlohaSocial\Core\Service\FollowActor;
 use AlohaSocial\Core\Service\FollowedHashtagService;
+use AlohaSocial\Core\Service\FollowerService;
 use AlohaSocial\Core\Service\FollowingService;
 use AlohaSocial\Core\Service\MuteService;
+use AlohaSocial\Core\Service\PinService;
+use AlohaSocial\Core\Service\PostService;
+use AlohaSocial\Core\Service\ScheduledPostService;
 use AlohaSocial\Core\Support\RandomIdGenerator;
 use AlohaSocial\Core\Support\Time;
 use AlohaSocial\Server\Accounts\Account;
+use AlohaSocial\Server\Accounts\AccountRepository;
 use AlohaSocial\Server\Config\HostConfig;
 
 use function array_key_exists;
@@ -35,28 +55,60 @@ use function array_slice;
 use function count;
 use function in_array;
 use function is_array;
+use function is_int;
 use function is_string;
+use function json_decode;
 use function json_encode;
+use function parse_url;
+use function preg_match;
+use function rawurldecode;
 use function rawurlencode;
 use function sprintf;
+use function str_starts_with;
 use function strlen;
+use function strtotime;
+use function substr;
+use function trim;
 
 /**
  * Dry-run analysis and sectioned apply for an `aloha-account-export`
  * payload. Sections are classified `local` when their rows carry no
- * source-instance object references and `deferred` when they do; only local
- * sections are ever written, each independently so a partial failure is
- * reported per section instead of aborting the whole import.
+ * source-instance object references, `mapped` when each row can be applied
+ * once its referenced local objects resolve on the target through canonical
+ * ids, and `deferred` when they cannot. Only local and mapped sections are
+ * ever written, each independently so a partial failure is reported per
+ * section instead of aborting the whole import.
  *
- * Media never crosses this boundary: the export embeds attachment metadata
- * only inside the deferred post, draft and schedule sections, and no local
+ * Canonical mapping: every post reference resolves to the `{instance}/api/v1/posts/{id}`
+ * object id the source export carries (`post_url`, or derived from the
+ * source instance URL for bare local ids). A reference applies only when the
+ * target instance hosts that exact object as a local post — the same
+ * instance re-importing its own export, or a target that already holds the
+ * post. Anything else is counted in `skipped_rows`, because post content
+ * itself still needs the deferred archive/Move semantics. Account graph
+ * rows resolve the same way: a follower or follow request applies only when
+ * the actor is a local account on the target instance; remote followers are
+ * owned by the ActivityPub Move handshake and are never fabricated here.
+ *
+ * Media never crosses this boundary: attachment ids inside draft and
+ * schedule rows are dropped rather than copied, and no local or mapped
  * section touches `social_attachment` or the blob store. When post import
  * lands, media must flow through the upload/federation quota path
  * (`MediaService` byte/dimension limits, `Post::MAX_ATTACHMENTS`,
  * `RemoteMediaService` fetch caps) — attachment rows are never copied
  * quota-free. The record-level caps the normal write paths enforce
- * (followed hashtags, keyword filters, featured tags, mute duration) apply
- * here unchanged because every section writes through the same services.
+ * (followed hashtags, keyword filters, featured tags, mute duration, pin
+ * count, draft/schedule validation, scheduling quota) apply here unchanged
+ * because every section writes through the same services.
+ *
+ * Rollback: mapped sections record the rows they created in each result's
+ * `undo` list, and {@see undo()} reverses them. That covers the private
+ * markers (favourites, bookmarks, pins, drafts, schedules, archives,
+ * follower edges and follow requests). It deliberately does not cover the
+ * `local` graph sections — follows, blocks and mutes federate signed
+ * activities whose Undo pair the interactive paths own — nor preferences,
+ * filters and featured tags, whose merge semantics have no single prior
+ * state to restore.
  */
 final class Imports
 {
@@ -87,27 +139,37 @@ final class Imports
     ];
 
     /**
+     * Sections applied per row once the objects they reference resolve on
+     * the target through canonical ids. See the class docblock for the
+     * mapping rules; rows that cannot resolve are skipped and reported.
+     *
+     * @var list<string>
+     */
+    private const MAPPED_SECTIONS = [
+        'favourites',
+        'bookmarks',
+        'pinned_posts',
+        'archived_posts',
+        'drafts',
+        'scheduled_posts',
+        'followers',
+        'follow_requests',
+    ];
+
+    /**
      * Why a section cannot be applied verbatim on the target instance.
      *
      * @var array<string, string>
      */
     private const DEFERRED_REASONS = [
         'posts' => 'Post content needs the core archive/Move semantics, including media and revision history.',
-        'favourites' => 'Rows reference source-instance post ids that do not exist on the target.',
-        'bookmarks' => 'Rows reference source-instance post ids that do not exist on the target.',
-        'followers' => 'Incoming follows are private graph data and cannot be claimed by an import.',
-        'follow_requests' => 'Incoming requests are private graph data and cannot be claimed by an import.',
         'lists' => 'Lists reference source-instance accounts and posts.',
         'collections' => 'Collections reference source-instance posts.',
         'starter_packs' => 'Packs reference source-instance accounts.',
-        'drafts' => 'Drafts reference source-instance attachments and posts.',
-        'pinned_posts' => 'Rows reference source-instance post ids.',
-        'archived_posts' => 'Rows reference source-instance post ids.',
         'recommendation_feedback' => 'Rows reference source-instance post ids and behavioral signals.',
         'recommendation_impressions' => 'Rows reference source-instance post ids and behavioral signals.',
         'kokua_posts' => 'Kokua entries need re-creation semantics on the target.',
         'kokua_responses' => 'Kokua entries need re-creation semantics on the target.',
-        'scheduled_posts' => 'Schedules reference source-instance content and attachments.',
         'announcements' => 'Announcements are authored content and need re-creation semantics.',
         'stories' => 'Stories are ephemeral and viewer-scoped.',
         'story_views' => 'Story views are private receipt data.',
@@ -166,6 +228,20 @@ final class Imports
 
     private readonly MuteService $mutes;
 
+    private readonly PinnedPosts $pinnedPosts;
+
+    private readonly Drafts $drafts;
+
+    private readonly ScheduledPostService $scheduledPosts;
+
+    private readonly PdoFavouriteRepository $favourites;
+
+    private readonly PdoBookmarkRepository $bookmarks;
+
+    private readonly PdoPostRepository $postReads;
+
+    private readonly FollowRequests $followRequests;
+
     public function __construct(
         private readonly Connection $db,
         private readonly Clock $clock,
@@ -173,6 +249,10 @@ final class Imports
         private readonly FeaturedTags $featuredTags,
         private readonly BlockService $blockService,
         private readonly FollowingService $followingService,
+        private readonly FollowerService $followerService,
+        private readonly PostService $postService,
+        private readonly JobQueue $queue,
+        private readonly AccountRepository $accounts,
         private readonly HostConfig $config,
     ) {
         $this->hashtags = new FollowedHashtagService(
@@ -185,6 +265,31 @@ final class Imports
             new RandomIdGenerator(),
         );
         $this->mutes = new MuteService(new PdoMuteRepository($db), $clock);
+        $postReads = new PdoPostRepository($db);
+        $this->postReads = $postReads;
+        $this->followRequests = new FollowRequests(
+            $db,
+            $clock,
+            $followerService,
+            new ActivityFactory($config->coreConfig()),
+        );
+        $this->pinnedPosts = new PinnedPosts(
+            $db,
+            new PinService($postReads, new PdoPostPinRepository($db), $clock),
+        );
+        $this->drafts = new Drafts($db, $clock);
+        $this->scheduledPosts = new ScheduledPostService(
+            new PdoScheduledPostRepository($db),
+            $postService,
+            $postReads,
+            new PdoAttachmentRepository($db),
+            $queue,
+            $clock,
+            new RandomIdGenerator(),
+            $config->coreConfig(),
+        );
+        $this->favourites = new PdoFavouriteRepository($db);
+        $this->bookmarks = new PdoBookmarkRepository($db);
     }
 
     /**
@@ -205,17 +310,19 @@ final class Imports
             'totals' => $analysis['totals'],
             'apply' => [
                 'available' => true,
-                'note' => 'Only local sections are applied; deferred and unknown sections are reported and skipped.',
+                'note' => 'Local and canonically mapped sections are applied; deferred and unknown sections are reported and skipped.',
             ],
         ];
     }
 
     /**
-     * Applies the `local` sections of an export to the signed-in account.
-     * Each section is independent: a failure is reported on that section and
-     * the remaining sections still run. Re-running is safe — hashtags dedupe,
-     * filters skip existing names, featured tags merge, preferences overwrite
-     * only the whitelisted keys.
+     * Applies the `local` and `mapped` sections of an export to the
+     * signed-in account. Each section is independent: a failure is reported
+     * on that section and the remaining sections still run. Re-running is
+     * safe — hashtags dedupe, filters skip existing names, featured tags
+     * merge, preferences overwrite only the whitelisted keys, and mapped
+     * sections resolve each row before writing so replayed rows either
+     * dedupe or skip.
      *
      * @param array<string, mixed> $payload decoded export document
      * @param list<string>|null $sections restrict the apply to these section names
@@ -227,6 +334,7 @@ final class Imports
         $this->assertDocumentSize($payload);
         $analysis = $this->analyze($payload);
         $wanted = $sections === null ? null : array_fill_keys($sections, true);
+        $sourceInstance = $this->sourceInstanceUrl($payload);
 
         $results = [];
         foreach ($analysis['sections'] as $section) {
@@ -241,7 +349,7 @@ final class Imports
 
                 continue;
             }
-            if ($section['disposition'] !== 'local') {
+            if (!$this->isApplicable($section['disposition'])) {
                 $results[] = [
                     'name' => $name,
                     'disposition' => $section['disposition'],
@@ -253,19 +361,12 @@ final class Imports
             }
 
             try {
-                $outcome = $this->applySection($account->id, $name, $payload[$name]);
-                $results[] = [
-                    'name' => $name,
-                    'disposition' => 'local',
-                    'status' => 'applied',
-                    'rows' => $outcome['rows'],
-                    'skipped_rows' => $outcome['skipped'],
-                    'detail' => $outcome['detail'],
-                ];
+                $outcome = $this->applySection($account, $name, $payload[$name], $sourceInstance);
+                $results[] = $this->appliedResult($name, $section['disposition'], $outcome);
             } catch (\Throwable $caught) {
                 $results[] = [
                     'name' => $name,
-                    'disposition' => 'local',
+                    'disposition' => $section['disposition'],
                     'status' => 'failed',
                     'reason' => $caught->getMessage(),
                 ];
@@ -300,7 +401,7 @@ final class Imports
             if ($section['name'] !== $name) {
                 continue;
             }
-            if ($section['disposition'] !== 'local') {
+            if (!$this->isApplicable($section['disposition'])) {
                 return [
                     'name' => $name,
                     'disposition' => $section['disposition'],
@@ -310,20 +411,18 @@ final class Imports
             }
 
             try {
-                $outcome = $this->applySection($account->id, $name, $payload[$name]);
+                $outcome = $this->applySection(
+                    $account,
+                    $name,
+                    $payload[$name],
+                    $this->sourceInstanceUrl($payload),
+                );
 
-                return [
-                    'name' => $name,
-                    'disposition' => 'local',
-                    'status' => 'applied',
-                    'rows' => $outcome['rows'],
-                    'skipped_rows' => $outcome['skipped'],
-                    'detail' => $outcome['detail'],
-                ];
+                return $this->appliedResult($name, $section['disposition'], $outcome);
             } catch (\Throwable $caught) {
                 return [
                     'name' => $name,
-                    'disposition' => 'local',
+                    'disposition' => $section['disposition'],
                     'status' => 'failed',
                     'reason' => $caught->getMessage(),
                 ];
@@ -339,8 +438,9 @@ final class Imports
      * The explicit local/remote identity mapping for an import report: the
      * source account's own id and canonical ActivityPub URL next to the
      * target account's. Graph rows carry canonical actor URLs and need no
-     * further mapping; source-local post, list and attachment ids stay
-     * deferred until canonical mapping exists for those sections.
+     * further mapping; post references resolve per row through
+     * {@see localPostId()} and stay skipped when the target does not host
+     * the object.
      *
      * @return array<string, mixed>
      */
@@ -382,7 +482,7 @@ final class Imports
         }
 
         $sections = [];
-        $totals = ['rows' => 0, 'local_rows' => 0, 'deferred_rows' => 0, 'unknown_rows' => 0];
+        $totals = ['rows' => 0, 'local_rows' => 0, 'mapped_rows' => 0, 'deferred_rows' => 0, 'unknown_rows' => 0];
         foreach ($payload as $name => $value) {
             if (!is_string($name) || in_array($name, self::META_KEYS, true) || isset(self::NOT_TRANSFERRED[$name])) {
                 continue;
@@ -393,9 +493,10 @@ final class Imports
 
             $rows = count($value);
             $local = in_array($name, self::LOCAL_SECTIONS, true);
+            $mapped = in_array($name, self::MAPPED_SECTIONS, true);
             $deferred = isset(self::DEFERRED_REASONS[$name]);
-            $disposition = $local ? 'local' : ($deferred ? 'deferred' : 'unknown');
-            $reason = $local ? null : (self::DEFERRED_REASONS[$name] ?? 'This section is not recognized by this importer.');
+            $disposition = $local ? 'local' : ($mapped ? 'mapped' : ($deferred ? 'deferred' : 'unknown'));
+            $reason = $local || $mapped ? null : (self::DEFERRED_REASONS[$name] ?? 'This section is not recognized by this importer.');
 
             $sections[] = [
                 'name' => $name,
@@ -407,6 +508,8 @@ final class Imports
             $totals['rows'] += $rows;
             if ($local) {
                 $totals['local_rows'] += $rows;
+            } elseif ($mapped) {
+                $totals['mapped_rows'] += $rows;
             } elseif ($deferred) {
                 $totals['deferred_rows'] += $rows;
             } else {
@@ -460,21 +563,72 @@ final class Imports
         }
     }
 
-    /**
-     * @return array{rows: int, skipped: int, detail: string}
-     */
-    private function applySection(string $accountId, string $name, mixed $value): array
+    private function isApplicable(string $disposition): bool
     {
+        return $disposition === 'local' || $disposition === 'mapped';
+    }
+
+    /**
+     * @param array{rows: int, skipped: int, detail: string, undo?: list<array<string, mixed>>} $outcome
+     *
+     * @return array<string, mixed>
+     */
+    private function appliedResult(string $name, string $disposition, array $outcome): array
+    {
+        $result = [
+            'name' => $name,
+            'disposition' => $disposition,
+            'status' => 'applied',
+            'rows' => $outcome['rows'],
+            'skipped_rows' => $outcome['skipped'],
+            'detail' => $outcome['detail'],
+        ];
+        if (($outcome['undo'] ?? []) !== []) {
+            $result['undo'] = $outcome['undo'];
+        }
+
+        return $result;
+    }
+
+    /**
+     * The instance URL the export was produced on, used to rebuild canonical
+     * post object ids for rows that only carry a bare local post id.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function sourceInstanceUrl(array $payload): ?string
+    {
+        $instance = is_array($payload['instance'] ?? null) ? $payload['instance'] : [];
+        $url = is_string($instance['url'] ?? null) ? trim($instance['url']) : '';
+
+        return $url === '' ? null : $url;
+    }
+
+    /**
+     * @return array{rows: int, skipped: int, detail: string, undo?: list<array<string, mixed>>}
+     */
+    private function applySection(Account $account, string $name, mixed $value, ?string $sourceInstance): array
+    {
+        $rows = is_array($value) ? $value : [];
+
         return match ($name) {
-            'preferences' => $this->applyPreferences($accountId, is_array($value) ? $value : []),
-            'followed_hashtags' => $this->applyHashtags($accountId, is_array($value) ? $value : []),
-            'filters' => $this->applyFilters($accountId, is_array($value) ? $value : []),
-            'featured_tags' => $this->applyFeaturedTags($accountId, is_array($value) ? $value : []),
-            'mutes' => $this->applyMutes($accountId, is_array($value) ? $value : []),
-            'blocks' => $this->applyBlocks($accountId, is_array($value) ? $value : []),
-            'following' => $this->applyFollows($accountId, is_array($value) ? $value : []),
+            'preferences' => $this->applyPreferences($account->id, is_array($value) ? $value : []),
+            'followed_hashtags' => $this->applyHashtags($account->id, $rows),
+            'filters' => $this->applyFilters($account->id, $rows),
+            'featured_tags' => $this->applyFeaturedTags($account->id, $rows),
+            'mutes' => $this->applyMutes($account->id, $rows),
+            'blocks' => $this->applyBlocks($account->id, $rows),
+            'following' => $this->applyFollows($account->id, $rows),
+            'favourites' => $this->applyFavourites($account, $rows, $sourceInstance),
+            'bookmarks' => $this->applyBookmarks($account, $rows, $sourceInstance),
+            'pinned_posts' => $this->applyPinnedPosts($account, $rows, $sourceInstance),
+            'archived_posts' => $this->applyArchivedPosts($account, $rows, $sourceInstance),
+            'drafts' => $this->applyDrafts($account, $rows, $sourceInstance),
+            'scheduled_posts' => $this->applyScheduledPosts($account, $rows, $sourceInstance),
+            'followers' => $this->applyFollowers($account, $rows),
+            'follow_requests' => $this->applyFollowRequests($account, $rows),
             default => throw CommunityException::invalid('This section cannot be imported.', [
-                'section' => 'Only local sections are applicable.',
+                'section' => 'Only local and mapped sections are applicable.',
             ]),
         };
     }
@@ -838,5 +992,808 @@ final class Imports
             'skipped' => $skipped,
             'detail' => sprintf('%d follow(s) requested, %d skipped.', $added, $skipped),
         ];
+    }
+
+    /**
+     * The timestamp an export row carried, falling back to now when the row
+     * has no usable `created_at`. Favourite, bookmark and pin rows keep the
+     * source ordering information they had.
+     */
+    private function rowTime(mixed $value): \DateTimeImmutable
+    {
+        if (is_string($value) && trim($value) !== '') {
+            try {
+                return new \DateTimeImmutable($value);
+            } catch (\Throwable) {
+                // Fall through to the current time.
+            }
+        }
+
+        return $this->clock->now();
+    }
+
+    /**
+     * The local post id a row's post reference resolves to on this instance,
+     * or null when the target does not host the canonical object. Rows carry
+     * either `post_url` (the canonical `{instance}/api/v1/posts/{id}` object
+     * id), `url`, or a bare source-local `post_id` that is rebuilt through
+     * the export's `instance.url`.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function localPostId(array $row, ?string $sourceInstance): ?string
+    {
+        foreach (['post_url', 'url', 'post_id'] as $key) {
+            $ref = $row[$key] ?? null;
+            if (!is_string($ref) && !is_int($ref)) {
+                continue;
+            }
+            $ref = trim((string) $ref);
+            if ($ref === '') {
+                continue;
+            }
+            $postId = $this->resolvePostReference($ref, $sourceInstance);
+            if ($postId !== null) {
+                return $postId;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Resolves one post reference — an absolute object URL or a bare local
+     * post id — to a post id hosted on this instance.
+     */
+    private function resolvePostReference(string $ref, ?string $sourceInstance): ?string
+    {
+        if (preg_match('~^https?://~', $ref) === 1) {
+            $objectId = $ref;
+        } elseif ($sourceInstance !== null && $sourceInstance !== '') {
+            $objectId = rtrim($sourceInstance, '/') . '/api/v1/posts/' . rawurlencode($ref);
+        } else {
+            // Without the source instance URL a bare id can only be checked
+            // verbatim; it resolves only when this instance hosts it.
+            return $this->existingLocalPostId($ref);
+        }
+
+        $prefix = rtrim($this->config->instanceUrl, '/') . '/api/v1/posts/';
+        if (!str_starts_with($objectId, $prefix)) {
+            return null;
+        }
+
+        return $this->existingLocalPostId(rawurldecode(substr($objectId, strlen($prefix))));
+    }
+
+    private function existingLocalPostId(string $postId): ?string
+    {
+        if ($postId === '' || strlen($postId) > 64) {
+            return null;
+        }
+        $found = $this->db->fetchValue(
+            'SELECT id FROM social_post WHERE id = :id AND deleted_at IS NULL',
+            ['id' => $postId],
+        );
+
+        return is_string($found) ? $found : null;
+    }
+
+    /**
+     * The target-local account an actor URL belongs to, or null. An actor on
+     * this instance always resolves; an actor on the source instance resolves
+     * only when the export marked the edge `is_local` (the account moved with
+     * the export). Remote actors never resolve — their edges belong to the
+     * ActivityPub Move handshake, not to an import.
+     */
+    private function localAccountIdForActor(string $actorId, mixed $isLocal): ?string
+    {
+        $host = parse_url($actorId, PHP_URL_HOST);
+        $path = parse_url($actorId, PHP_URL_PATH);
+        if (!is_string($host) || $host === '' || !is_string($path)) {
+            return null;
+        }
+        if (preg_match('~^/@([^/?#]+)$~', $path, $match) !== 1) {
+            return null;
+        }
+
+        $targetHost = parse_url($this->config->instanceUrl, PHP_URL_HOST);
+        $localEdge = is_string($targetHost) && $host === $targetHost;
+        $movedLocal = !$localEdge
+            && ($isLocal === true || $isLocal === 1 || $isLocal === '1')
+            && preg_match('~^https?://~', $actorId) === 1;
+        if (!$localEdge && !$movedLocal) {
+            return null;
+        }
+
+        $accountId = rawurldecode($match[1]);
+        if ($accountId === '' || strlen($accountId) > 64) {
+            return null;
+        }
+        $account = $this->accounts->find($accountId);
+        if ($account === null || $account->isDisabled()) {
+            return null;
+        }
+
+        return $account->id;
+    }
+
+    /**
+     * @param array<array-key, mixed> $rows
+     *
+     * @return array{rows: int, skipped: int, detail: string, undo: list<array<string, mixed>>}
+     */
+    private function applyFavourites(Account $account, array $rows, ?string $sourceInstance): array
+    {
+        $created = 0;
+        $skipped = 0;
+        $undo = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                ++$skipped;
+
+                continue;
+            }
+            $postId = $this->localPostId($row, $sourceInstance);
+            if ($postId === null || $this->favourites->exists($account->id, $postId)) {
+                ++$skipped;
+
+                continue;
+            }
+            try {
+                $this->favourites->insert(new Favourite(
+                    $account->id,
+                    $postId,
+                    $this->rowTime($row['created_at'] ?? null),
+                ));
+                ++$created;
+                $undo[] = ['op' => 'favourite.remove', 'post_id' => $postId];
+            } catch (\Throwable) {
+                ++$skipped;
+            }
+        }
+
+        return [
+            'rows' => $created,
+            'skipped' => $skipped,
+            'detail' => sprintf('%d favourite(s) restored, %d skipped.', $created, $skipped),
+            'undo' => $undo,
+        ];
+    }
+
+    /**
+     * @param array<array-key, mixed> $rows
+     *
+     * @return array{rows: int, skipped: int, detail: string, undo: list<array<string, mixed>>}
+     */
+    private function applyBookmarks(Account $account, array $rows, ?string $sourceInstance): array
+    {
+        $created = 0;
+        $skipped = 0;
+        $undo = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                ++$skipped;
+
+                continue;
+            }
+            $postId = $this->localPostId($row, $sourceInstance);
+            if ($postId === null || $this->bookmarks->exists($account->id, $postId)) {
+                ++$skipped;
+
+                continue;
+            }
+            try {
+                $this->bookmarks->insert(new Bookmark(
+                    $account->id,
+                    $postId,
+                    $this->rowTime($row['created_at'] ?? null),
+                ));
+                ++$created;
+                $undo[] = ['op' => 'bookmark.remove', 'post_id' => $postId];
+            } catch (\Throwable) {
+                ++$skipped;
+            }
+        }
+
+        return [
+            'rows' => $created,
+            'skipped' => $skipped,
+            'detail' => sprintf('%d bookmark(s) restored, %d skipped.', $created, $skipped),
+            'undo' => $undo,
+        ];
+    }
+
+    /**
+     * Pins keep the export's position order; the core service enforces the
+     * five-pin cap and own-public-post rule, so rows beyond either are
+     * reported as skipped rather than stored.
+     *
+     * @param array<array-key, mixed> $rows
+     *
+     * @return array{rows: int, skipped: int, detail: string, undo: list<array<string, mixed>>}
+     */
+    private function applyPinnedPosts(Account $account, array $rows, ?string $sourceInstance): array
+    {
+        $created = 0;
+        $skipped = 0;
+        $undo = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                ++$skipped;
+
+                continue;
+            }
+            $postId = $this->localPostId($row, $sourceInstance);
+            if ($postId === null || $this->pinnedPosts->isPinned($account->id, $postId)) {
+                ++$skipped;
+
+                continue;
+            }
+            try {
+                $this->pinnedPosts->pin($account->id, $postId);
+                ++$created;
+                $undo[] = ['op' => 'pin.remove', 'post_id' => $postId];
+            } catch (\Throwable) {
+                ++$skipped;
+            }
+        }
+
+        return [
+            'rows' => $created,
+            'skipped' => $skipped,
+            'detail' => sprintf('%d pin(s) restored, %d skipped.', $created, $skipped),
+            'undo' => $undo,
+        ];
+    }
+
+    /**
+     * Only posts this account still authors can be archived; a resolved post
+     * that is already archived counts as skipped so a replayed import does
+     * not claim it again.
+     *
+     * @param array<array-key, mixed> $rows
+     *
+     * @return array{rows: int, skipped: int, detail: string, undo: list<array<string, mixed>>}
+     */
+    private function applyArchivedPosts(Account $account, array $rows, ?string $sourceInstance): array
+    {
+        $created = 0;
+        $skipped = 0;
+        $undo = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                ++$skipped;
+
+                continue;
+            }
+            $postId = $this->localPostId($row, $sourceInstance);
+            if ($postId === null) {
+                ++$skipped;
+
+                continue;
+            }
+            $post = $this->postReads->find($postId);
+            if ($post === null || $post->isDeleted() || $post->isArchived() || $post->authorId !== $account->id) {
+                ++$skipped;
+
+                continue;
+            }
+            try {
+                $this->postService->archive($account->id, $postId);
+                ++$created;
+                $undo[] = ['op' => 'archive.revert', 'post_id' => $postId];
+            } catch (\Throwable) {
+                ++$skipped;
+            }
+        }
+
+        return [
+            'rows' => $created,
+            'skipped' => $skipped,
+            'detail' => sprintf('%d post(s) archived, %d skipped.', $created, $skipped),
+            'undo' => $undo,
+        ];
+    }
+
+    /**
+     * Drafts dedupe on (account, context): a context the account already has
+     * a draft for is skipped rather than overwritten, and reply/quote targets
+     * that do not resolve locally are dropped from the restored draft instead
+     * of pointing at a post this instance does not have. Attachment ids are
+     * always dropped — media never crosses the import boundary.
+     *
+     * @param array<array-key, mixed> $rows
+     *
+     * @return array{rows: int, skipped: int, detail: string, undo: list<array<string, mixed>>}
+     */
+    private function applyDrafts(Account $account, array $rows, ?string $sourceInstance): array
+    {
+        $taken = [];
+        foreach ($this->drafts->forAccount($account->id) as $draft) {
+            $taken[(string) ($draft['context'] ?? '')] = true;
+        }
+
+        $created = 0;
+        $skipped = 0;
+        $undo = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                ++$skipped;
+
+                continue;
+            }
+            // The empty context is the main composer draft, not a missing
+            // one: (account, context) is the dedupe key and '' is valid.
+            $context = is_string($row['context'] ?? null) ? trim($row['context']) : '';
+            if (isset($taken[$context])) {
+                ++$skipped;
+
+                continue;
+            }
+
+            $payload = [
+                'context' => $context,
+                'content' => is_string($row['content'] ?? null) ? $row['content'] : '',
+                'content_warning' => is_string($row['content_warning'] ?? null) ? $row['content_warning'] : null,
+                'visibility' => is_string($row['visibility'] ?? null) ? $row['visibility'] : 'public',
+                'language' => is_string($row['language'] ?? null) ? $row['language'] : null,
+                'attachment_ids' => [],
+                'in_reply_to_id' => $this->draftPostReference($row['in_reply_to_id'] ?? null, $sourceInstance),
+                'quoted_post_id' => $this->draftPostReference($row['quoted_post_id'] ?? null, $sourceInstance),
+                'poll' => $this->draftPoll($row),
+            ];
+
+            try {
+                $saved = $this->drafts->save($account->id, $payload);
+                $taken[$context] = true;
+                ++$created;
+                $undo[] = ['op' => 'draft.remove', 'draft_id' => (string) $saved['id']];
+            } catch (\Throwable) {
+                ++$skipped;
+            }
+        }
+
+        return [
+            'rows' => $created,
+            'skipped' => $skipped,
+            'detail' => sprintf('%d draft(s) restored, %d skipped.', $created, $skipped),
+            'undo' => $undo,
+        ];
+    }
+
+    /**
+     * A draft's reply/quote target is a bare source-local post id; it is kept
+     * only when the canonical object resolves to a post this instance hosts.
+     */
+    private function draftPostReference(mixed $value, ?string $sourceInstance): ?string
+    {
+        if (!is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        return $this->resolvePostReference(trim($value), $sourceInstance);
+    }
+
+    /**
+     * The export stores a draft poll as columns (`poll_options` JSON plus the
+     * flags); a foreign document may carry the `poll` object directly. Both
+     * are normalised to the shape {@see Drafts::save()} accepts.
+     *
+     * @param array<string, mixed> $row
+     *
+     * @return array<string, mixed>|null
+     */
+    private function draftPoll(array $row): ?array
+    {
+        $poll = $row['poll'] ?? null;
+        if (is_string($poll) && trim($poll) !== '') {
+            $decoded = json_decode($poll, true);
+            $poll = is_array($decoded) ? $decoded : null;
+        }
+        if (is_array($poll) && $poll !== []) {
+            return $poll;
+        }
+
+        $options = $row['poll_options'] ?? null;
+        if (is_string($options) && trim($options) !== '') {
+            $decoded = json_decode($options, true);
+            $options = is_array($decoded) ? $decoded : null;
+        }
+        if (!is_array($options) || $options === []) {
+            return null;
+        }
+
+        return [
+            'options' => $options,
+            'multiple' => ($row['poll_multiple'] ?? false) === true || (int) ($row['poll_multiple'] ?? 0) === 1,
+            'hide_totals' => ($row['poll_hide_totals'] ?? false) === true || (int) ($row['poll_hide_totals'] ?? 0) === 1,
+            'expires_in' => is_int($row['poll_expires_in'] ?? null) ? $row['poll_expires_in'] : 86_400,
+        ];
+    }
+
+    /**
+     * Only rows still `scheduled` are queued again; published, cancelled and
+     * failed history stays behind. Attachment ids are dropped (media never
+     * crosses the boundary) and reply targets must resolve locally, because a
+     * scheduled post that cannot find its parent would publish wrong.
+     * Recipient ids are source-local account ids: only ones that exist here
+     * are kept. A row whose content+time+visibility already exists is a
+     * replay and counts as skipped.
+     *
+     * @param array<array-key, mixed> $rows
+     *
+     * @return array{rows: int, skipped: int, detail: string, undo: list<array<string, mixed>>}
+     */
+    private function applyScheduledPosts(Account $account, array $rows, ?string $sourceInstance): array
+    {
+        $existing = [];
+        foreach ($this->db->fetchAll(
+            'SELECT content, visibility, scheduled_at FROM ' . ScheduledPostSchema::TABLE
+            . " WHERE author_id = :author AND state = 'scheduled'",
+            ['author' => $account->id],
+        ) as $row) {
+            $existing[$this->scheduleFingerprint(
+                (string) $row['content'],
+                (string) $row['visibility'],
+                (string) $row['scheduled_at'],
+            )] = true;
+        }
+
+        $created = 0;
+        $skipped = 0;
+        $undo = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                ++$skipped;
+
+                continue;
+            }
+            $state = is_string($row['state'] ?? null) ? $row['state'] : 'scheduled';
+            if ($state !== 'scheduled') {
+                ++$skipped;
+
+                continue;
+            }
+
+            try {
+                $content = is_string($row['content'] ?? null) ? trim($row['content']) : '';
+                $scheduledAt = $this->rowTime($row['scheduled_at'] ?? null);
+                $visibility = Visibility::fromString(is_string($row['visibility'] ?? null) ? $row['visibility'] : 'public');
+                $inReplyToId = $this->draftPostReference($row['in_reply_to_id'] ?? null, $sourceInstance);
+                if (is_string($row['in_reply_to_id'] ?? null) && trim((string) $row['in_reply_to_id']) !== '' && $inReplyToId === null) {
+                    ++$skipped;
+
+                    continue;
+                }
+                $recipients = $this->localRecipientIds($row['recipient_ids'] ?? null);
+                $rawPoll = $row['poll'] ?? null;
+                $poll = $this->scheduledPoll($rawPoll);
+                if ($rawPoll !== null && $rawPoll !== '' && $poll === null) {
+                    ++$skipped;
+
+                    continue;
+                }
+
+                $fingerprint = $this->scheduleFingerprint($content, $visibility->value, $scheduledAt->format('Y-m-d H:i:s'));
+                if ($content === '' || isset($existing[$fingerprint])) {
+                    ++$skipped;
+
+                    continue;
+                }
+
+                $scheduled = $this->scheduledPosts->schedule(
+                    $account->id,
+                    new CreatePost(
+                        authorId: $account->id,
+                        content: $content,
+                        visibility: $visibility,
+                        contentWarning: is_string($row['content_warning'] ?? null) ? $row['content_warning'] : null,
+                        attachmentIds: [],
+                        recipientIds: $recipients,
+                        inReplyToId: $inReplyToId,
+                        language: is_string($row['language'] ?? null) ? $row['language'] : null,
+                    ),
+                    $scheduledAt,
+                    poll: $poll,
+                );
+                $existing[$fingerprint] = true;
+                ++$created;
+                $undo[] = ['op' => 'scheduled.remove', 'scheduled_id' => $scheduled->id];
+            } catch (\Throwable) {
+                ++$skipped;
+            }
+        }
+
+        return [
+            'rows' => $created,
+            'skipped' => $skipped,
+            'detail' => sprintf('%d schedule(s) restored, %d skipped.', $created, $skipped),
+            'undo' => $undo,
+        ];
+    }
+
+    private function scheduleFingerprint(string $content, string $visibility, string $scheduledAt): string
+    {
+        return $content . '|' . $visibility . '|' . strtotime($scheduledAt);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function localRecipientIds(mixed $value): array
+    {
+        if (is_string($value) && trim($value) !== '') {
+            $decoded = json_decode($value, true);
+            $value = is_array($decoded) ? $decoded : [];
+        }
+        if (!is_array($value)) {
+            return [];
+        }
+
+        $recipients = [];
+        foreach ($value as $recipient) {
+            if (!is_string($recipient) || trim($recipient) === '') {
+                continue;
+            }
+            $account = $this->accounts->find(trim($recipient));
+            if ($account !== null && !$account->isDisabled()) {
+                $recipients[] = $account->id;
+            }
+        }
+
+        return $recipients;
+    }
+
+    private function scheduledPoll(mixed $value): ?ScheduledPoll
+    {
+        if (is_string($value) && trim($value) !== '') {
+            $decoded = json_decode($value, true);
+            $value = is_array($decoded) ? $decoded : null;
+        }
+        if (!is_array($value) || $value === []) {
+            return null;
+        }
+
+        return ScheduledPoll::fromArray($value);
+    }
+
+    /**
+     * Follower edges are recreated only for actors that resolve to a
+     * target-local account; remote followers arrive through the ActivityPub
+     * Move handshake and are never fabricated here. Local edges auto-accept,
+     * matching {@see \AlohaSocial\Core\Service\LocalRelationshipService}.
+     *
+     * @param array<array-key, mixed> $rows
+     *
+     * @return array{rows: int, skipped: int, detail: string, undo: list<array<string, mixed>>}
+     */
+    private function applyFollowers(Account $account, array $rows): array
+    {
+        $created = 0;
+        $skipped = 0;
+        $undo = [];
+        $inbox = rtrim($this->config->instanceUrl, '/') . '/inbox/shared';
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                ++$skipped;
+
+                continue;
+            }
+            $actorId = is_string($row['actor_id'] ?? null) ? trim($row['actor_id']) : '';
+            if ($actorId === '') {
+                ++$skipped;
+
+                continue;
+            }
+            $followerId = $this->localAccountIdForActor($actorId, $row['is_local'] ?? null);
+            if ($followerId === null || $followerId === $account->id) {
+                ++$skipped;
+
+                continue;
+            }
+            try {
+                $result = $this->followerService->follow(
+                    new FollowActor(
+                        localUserId: $account->id,
+                        actorId: $actorId,
+                        inboxUrl: $inbox,
+                    ),
+                    local: true,
+                );
+                if (!$result->created) {
+                    ++$skipped;
+
+                    continue;
+                }
+                ++$created;
+                $undo[] = ['op' => 'follower.remove', 'actor_id' => $actorId];
+            } catch (\Throwable) {
+                ++$skipped;
+            }
+        }
+
+        return [
+            'rows' => $created,
+            'skipped' => $skipped,
+            'detail' => sprintf('%d follower edge(s) restored, %d skipped.', $created, $skipped),
+            'undo' => $undo,
+        ];
+    }
+
+    /**
+     * Pending follow requests are recreated only for target-local followers,
+     * through the same path a local account's request takes. An existing
+     * edge or pending request makes the row a replay and counts as skipped.
+     *
+     * @param array<array-key, mixed> $rows
+     *
+     * @return array{rows: int, skipped: int, detail: string, undo: list<array<string, mixed>>}
+     */
+    private function applyFollowRequests(Account $account, array $rows): array
+    {
+        $created = 0;
+        $skipped = 0;
+        $undo = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                ++$skipped;
+
+                continue;
+            }
+            $actorId = is_string($row['actor_id'] ?? null) ? trim($row['actor_id']) : '';
+            if ($actorId === '') {
+                ++$skipped;
+
+                continue;
+            }
+            $followerId = $this->localAccountIdForActor($actorId, $row['is_local'] ?? null);
+            if ($followerId === null || $followerId === $account->id) {
+                ++$skipped;
+
+                continue;
+            }
+            $edgeActorId = $this->actorId($followerId);
+            if ($this->followerService->edge($account->id, $edgeActorId) !== null
+                || $this->followRequests->hasPending($account->id, $edgeActorId)
+            ) {
+                ++$skipped;
+
+                continue;
+            }
+            try {
+                $this->followRequests->requestFromLocal($account->id, $followerId);
+                ++$created;
+                $undo[] = ['op' => 'follow_request.remove', 'actor_id' => $edgeActorId];
+            } catch (\Throwable) {
+                ++$skipped;
+            }
+        }
+
+        return [
+            'rows' => $created,
+            'skipped' => $skipped,
+            'detail' => sprintf('%d follow request(s) restored, %d skipped.', $created, $skipped),
+            'undo' => $undo,
+        ];
+    }
+
+    /**
+     * Reverses the `undo` operations recorded by the mapped sections, in the
+     * order the caller passes them (ImportJobs walks section results in
+     * reverse). Each op is best-effort: a row that changed since the import
+     * counts as failed rather than aborting the rest. Local graph sections
+     * are deliberately absent — their federated activities have their own
+     * Undo lifecycle and are not rolled back here.
+     *
+     * @param list<array<string, mixed>> $operations
+     *
+     * @return array{undone: int, failed: int}
+     */
+    public function undo(Account $account, array $operations): array
+    {
+        $undone = 0;
+        $failed = 0;
+        foreach ($operations as $operation) {
+            if (!is_array($operation)) {
+                ++$failed;
+
+                continue;
+            }
+            try {
+                if ($this->undoOperation($account, $operation)) {
+                    ++$undone;
+                } else {
+                    ++$failed;
+                }
+            } catch (\Throwable) {
+                ++$failed;
+            }
+        }
+
+        return ['undone' => $undone, 'failed' => $failed];
+    }
+
+    /**
+     * @param array<string, mixed> $operation
+     */
+    private function undoOperation(Account $account, array $operation): bool
+    {
+        $postId = is_string($operation['post_id'] ?? null) ? $operation['post_id'] : '';
+
+        return match ((string) ($operation['op'] ?? '')) {
+            'favourite.remove' => $this->favourites->remove($account->id, $postId),
+            'bookmark.remove' => $this->bookmarks->remove($account->id, $postId),
+            'pin.remove' => $this->undoPin($account->id, $postId),
+            'draft.remove' => $this->undoDraft($account->id, (string) ($operation['draft_id'] ?? '')),
+            'scheduled.remove' => $this->undoScheduled($account->id, (string) ($operation['scheduled_id'] ?? '')),
+            'archive.revert' => $this->undoArchive($account->id, $postId),
+            'follower.remove' => $this->followerService->unfollowLocalByActor(
+                $account->id,
+                (string) ($operation['actor_id'] ?? ''),
+            ),
+            'follow_request.remove' => $this->undoFollowRequest(
+                $account->id,
+                (string) ($operation['actor_id'] ?? ''),
+            ),
+            default => false,
+        };
+    }
+
+    private function undoPin(string $accountId, string $postId): bool
+    {
+        if ($postId === '') {
+            return false;
+        }
+        $this->pinnedPosts->unpin($accountId, $postId);
+
+        return true;
+    }
+
+    private function undoDraft(string $accountId, string $draftId): bool
+    {
+        if ($draftId === '') {
+            return false;
+        }
+        $this->drafts->delete($draftId, $accountId);
+
+        return true;
+    }
+
+    private function undoScheduled(string $authorId, string $scheduledId): bool
+    {
+        if ($scheduledId === '') {
+            return false;
+        }
+        // The queued publish job resolves the row by id; with the row gone it
+        // is a no-op, so deleting is sufficient compensation.
+        $this->db->execute(
+            'DELETE FROM ' . ScheduledPostSchema::TABLE . ' WHERE id = :id AND author_id = :author',
+            ['id' => $scheduledId, 'author' => $authorId],
+        );
+
+        return true;
+    }
+
+    private function undoArchive(string $accountId, string $postId): bool
+    {
+        if ($postId === '') {
+            return false;
+        }
+        $this->postService->unarchive($accountId, $postId);
+
+        return true;
+    }
+
+    private function undoFollowRequest(string $accountId, string $actorId): bool
+    {
+        if ($actorId === '') {
+            return false;
+        }
+        $this->db->execute(
+            'DELETE FROM follow_request WHERE target_account_id = :target AND actor_id = :actor',
+            ['target' => $accountId, 'actor' => $actorId],
+        );
+
+        return true;
     }
 }

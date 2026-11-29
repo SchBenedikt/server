@@ -141,17 +141,17 @@ final class Exports
                 . ' FROM draft WHERE account_id = :account_id ORDER BY updated_at ASC',
                 ['account_id' => $accountId],
             ),
-            'pinned_posts' => $this->rows(
+            'pinned_posts' => $this->withPostUrls($this->rows(
                 'SELECT post_id, position, pinned_at FROM social_post_pin'
                 . ' WHERE owner_id = :account_id ORDER BY position ASC',
                 ['account_id' => $accountId],
-            ),
-            'archived_posts' => $this->rows(
+            )),
+            'archived_posts' => $this->withPostUrls($this->rows(
                 'SELECT id AS post_id, archived_at FROM social_post'
                 . ' WHERE author_id = :account_id AND archived_at IS NOT NULL AND deleted_at IS NULL'
                 . ' ORDER BY archived_at ASC, id ASC',
                 ['account_id' => $accountId],
-            ),
+            )),
             'recommendation_feedback' => $this->rows(
                 'SELECT post_id, kind, created_at FROM recommendation_feedback'
                 . ' WHERE account_id = :account_id ORDER BY created_at ASC, post_id ASC',
@@ -172,12 +172,7 @@ final class Exports
                 . ' WHERE account_id = :account_id ORDER BY created_at ASC, kokua_id ASC',
                 ['account_id' => $accountId],
             ),
-            'scheduled_posts' => $this->rows(
-                'SELECT content, content_warning, visibility, language, attachment_ids, recipient_ids, in_reply_to_id,'
-                . ' scheduled_at, created_at, state, published_at, failure_reason'
-                . ' FROM social_scheduled_post WHERE author_id = :account_id ORDER BY scheduled_at ASC',
-                ['account_id' => $accountId],
-            ),
+            'scheduled_posts' => $this->scheduledPosts($accountId),
         ];
     }
 
@@ -365,15 +360,60 @@ final class Exports
     }
 
     /**
+     * Scheduled rows carry their poll spec decoded, like the draft poll
+     * columns, so an importer never has to know the storage encoding.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function scheduledPosts(string $accountId): array
+    {
+        $rows = $this->rows(
+            'SELECT content, content_warning, visibility, language, attachment_ids, recipient_ids, in_reply_to_id,'
+            . ' scheduled_at, created_at, state, published_at, failure_reason, poll'
+            . ' FROM social_scheduled_post WHERE author_id = :account_id ORDER BY scheduled_at ASC',
+            ['account_id' => $accountId],
+        );
+
+        foreach ($rows as $index => $row) {
+            $poll = json_decode(is_string($row['poll'] ?? null) ? $row['poll'] : 'null', true);
+            $rows[$index]['poll'] = is_array($poll) ? $poll : null;
+        }
+
+        return $rows;
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
     private function postIdRows(string $table, string $column, string $accountId, string $order): array
     {
-        return $this->rows(
+        return $this->withPostUrls($this->rows(
             'SELECT post_id, ' . $order . ' FROM ' . $table
             . ' WHERE ' . $column . ' = :account_id ORDER BY ' . $order . ' ASC',
             ['account_id' => $accountId],
-        );
+        ));
+    }
+
+    /**
+     * Adds the canonical ActivityPub object URL of every referenced local
+     * post (`{instance}/api/v1/posts/{id}`). An importer resolves the row
+     * against whichever local post carries the same identity on the target.
+     *
+     * @param list<array<string, mixed>> $rows
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function withPostUrls(array $rows): array
+    {
+        $prefix = rtrim($this->config->instanceUrl, '/') . '/api/v1/posts/';
+        foreach ($rows as $index => $row) {
+            $postId = is_string($row['post_id'] ?? null) ? $row['post_id'] : '';
+            if ($postId !== '') {
+                $rows[$index]['post_url'] = $prefix . rawurlencode($postId);
+            }
+        }
+
+        return $rows;
     }
 
     /**
