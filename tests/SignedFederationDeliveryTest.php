@@ -18,7 +18,7 @@ use AlohaSocial\Core\Platform\Http\HttpClient;
 use AlohaSocial\Core\Platform\Network\HostResolver;
 use AlohaSocial\Core\Protocol\ActivityPub\ActivityFactory;
 use AlohaSocial\Core\Protocol\ActivityPub\HttpSignature;
-use AlohaSocial\Core\Service\Federation\DeliveryFailedException;
+use AlohaSocial\Core\Service\Federation\DeliveryRejectedException;
 use AlohaSocial\Core\Service\Federation\FederationDeliveryHandler;
 use AlohaSocial\Server\Federation\ActivityPubRequestSigner;
 use AlohaSocial\Server\Federation\FederationHttpDiagnostics;
@@ -277,8 +277,10 @@ final class SignedFederationDeliveryTest extends TestCase
 
         try {
             (new FederationDeliveryHandler($refusingPeer, $key, new SystemClock()))->handle($job);
-            self::fail('A non-2xx delivery must fail the job.');
-        } catch (DeliveryFailedException $exception) {
+            self::fail('A refused delivery must fail the job.');
+        } catch (DeliveryRejectedException $exception) {
+            // A 422 is a permanent refusal: the peer rejected the activity
+            // itself, so the job dead-letters instead of retrying.
             self::assertSame(422, $exception->status);
             self::assertStringContainsString('HTTP 422', $exception->getMessage());
         }
