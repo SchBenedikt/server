@@ -33,6 +33,39 @@ final class InvitationsTest extends TestCase
         self::assertSame('newbie', $account->handle);
     }
 
+    public function testTheSignupFormStaysReachableWhileRegistrationIsClosed(): void
+    {
+        $server = new TestServer(['registrations' => false]);
+        $server->createAccount('alice', 'alice@example.test', TestServer::PASSWORD, true);
+        $created = $server->runtime->invitations->create('alice', 1, null, null);
+
+        // The route must not bounce invitees to /login: the form is the only
+        // place the code can be entered.
+        $form = $server->send('GET', '/signup');
+        self::assertSame(200, $form->status);
+        self::assertStringContainsString('invitation code is required', $form->body);
+
+        $cookies = $server->cookiesFrom($form);
+        $csrf = $server->csrfFrom($form->body);
+        self::assertNotNull($csrf);
+
+        $fields = [
+            '_csrf' => $csrf,
+            'handle' => 'newbie',
+            'email' => 'new@example.test',
+            'display_name' => '',
+            'password' => 'correct-horse',
+        ];
+
+        $denied = $server->form('/signup', $fields, $cookies);
+        self::assertSame(409, $denied->status);
+        self::assertStringContainsString('Registration is closed', $denied->body);
+
+        $accepted = $server->form('/signup', $fields + ['invite' => $created['code']], $cookies);
+        self::assertSame(303, $accepted->status);
+        self::assertNotNull($server->runtime->accounts->find('newbie'));
+    }
+
     public function testInvitationBypassesTheApprovalQueue(): void
     {
         $server = new TestServer([
