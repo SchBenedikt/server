@@ -49,6 +49,10 @@ $env = [
     'ALOHASOCIAL_DEBUG' => 'true',
     'ALOHASOCIAL_REGISTRATIONS' => 'true',
     'ALOHASOCIAL_REGISTRATION_EMAIL_VERIFY' => 'true',
+    // Admin settings writes land in this file instead of the checkout's
+    // .env, so tests can toggle registrations and the change is picked up
+    // by the next request (and the worker's config reload) like production.
+    'ALOHASOCIAL_ENV_FILE' => $dir . '/instance.env',
     'PHP_CLI_SERVER_WORKERS' => '4',
 ];
 

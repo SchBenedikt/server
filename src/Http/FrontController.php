@@ -490,10 +490,10 @@ final class FrontController
         }
 
         if ($request->path === '/signup' && in_array($request->method, ['GET', 'POST'], true)) {
-            if (!$this->runtime->registration->enabled()) {
-                return $this->redirect('/login');
-            }
-
+            // The form stays reachable while registration is closed: an
+            // invitation code is the administrator's way back in, and the
+            // service — not this route — decides whether a submission is
+            // allowed.
             return $request->method === 'GET'
                 ? $this->signupForm($session, $rawCookie, $userAgent, $ip)
                 : $this->signup($request, $session, $rawCookie, $userAgent, $ip);
@@ -2377,6 +2377,7 @@ final class FrontController
             'csrf' => $session?->session->csrfToken ?? '',
             'errors' => $errors,
             'values' => $values,
+            'open' => $this->runtime->registration->enabled(),
             'approval' => $this->runtime->registration->approvalRequired(),
             'verify' => $this->runtime->registration->emailVerificationRequired(),
         ], 'Create account', $status, $issue);
