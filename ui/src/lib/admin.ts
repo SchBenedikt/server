@@ -231,12 +231,30 @@ export interface AdminReport {
 	assigned_at: string | null;
 	assignee_name: string | null;
 	assignee_handle: string | null;
+	appeal_count: number;
 }
 
 export interface ReportList {
 	reports: AdminReport[];
 	counts: Record<ReportState, number>;
 	state: string;
+}
+
+/**
+ * The reporter-facing view of their own report: outcome and timestamps only.
+ * The resolution note and moderator identity never leave the admin surface.
+ */
+export interface MyReport {
+	id: string;
+	target_type: 'post' | 'account' | string;
+	target_id: string;
+	category: ReportCategory | string;
+	comment: string | null;
+	state: ReportState | string;
+	appeal_count: number;
+	created_at: string;
+	updated_at: string;
+	resolved_at: string | null;
 }
 
 export type ModerationKind = 'silence_actor' | 'suspend_actor' | 'block_domain' | string;
@@ -279,6 +297,32 @@ export interface DomainImportResult {
 	counts: Record<string, number>;
 	entries: DomainImportVerdict[];
 	applied_count: number;
+}
+
+export interface DomainAllow {
+	domain: string;
+	note: string | null;
+	created_by: string;
+	created_at: string;
+}
+
+export interface DomainAllowList {
+	domains: DomainAllow[];
+	restricted: boolean;
+}
+
+export interface BulkModerationVerdict {
+	target: string;
+	status: 'new' | 'duplicate' | 'invalid' | string;
+	action_id: string | null;
+}
+
+export interface BulkModerationResult {
+	applied: boolean;
+	kind: string;
+	counts: Record<string, number>;
+	applied_count: number;
+	entries: BulkModerationVerdict[];
 }
 
 export interface AdminJob {
@@ -500,8 +544,18 @@ export interface AdminApi {
 		note?: string | null;
 		public_comment?: string | null;
 	}): Promise<ModerationAction>;
+	bulkModeration(payload: {
+		kind: ModerationKind;
+		targets: string[];
+		note?: string | null;
+		public_comment?: string | null;
+		apply?: boolean;
+	}): Promise<BulkModerationResult>;
 	reverseModeration(id: string, note?: string | null): Promise<ModerationAction>;
 	domainBlocks(): Promise<DomainBlock[]>;
+	domainAllows(): Promise<DomainAllowList>;
+	addDomainAllow(domain: string, note?: string | null): Promise<DomainAllow>;
+	removeDomainAllow(domain: string): Promise<void>;
 	importDomainBlocks(
 		entries: (string | { domain: string; comment?: string | null })[],
 		apply?: boolean,
@@ -531,6 +585,8 @@ export interface AdminApi {
 	revokeInvitation(id: string): Promise<void>;
 	audit(limit?: number): Promise<AuditEntry[]>;
 	createReport(payload: ReportPayload): Promise<AdminReport>;
+	myReports(): Promise<{ reports: MyReport[] }>;
+	appealReport(id: string, note?: string | null): Promise<MyReport>;
 }
 
 function isRecord(value: unknown): value is JsonRecord {
@@ -721,6 +777,15 @@ export function createAdminApi(bridge: HostBridge): AdminApi {
 			return data.action;
 		},
 
+		async bulkModeration(payload): Promise<BulkModerationResult> {
+			return request<BulkModerationResult>(
+				'POST',
+				'/api/v1/host/admin/moderation/bulk',
+				undefined,
+				payload,
+			);
+		},
+
 		async reverseModeration(id, note = null): Promise<ModerationAction> {
 			const data = await request<{ action: ModerationAction }>(
 				'POST',
@@ -736,6 +801,27 @@ export function createAdminApi(bridge: HostBridge): AdminApi {
 			const data = await request<{ blocks?: DomainBlock[] }>('GET', '/api/v1/host/admin/domain-blocks');
 
 			return Array.isArray(data.blocks) ? data.blocks : [];
+		},
+
+		async domainAllows(): Promise<DomainAllowList> {
+			const data = await request<DomainAllowList>('GET', '/api/v1/host/admin/domain-allows');
+
+			return { domains: Array.isArray(data.domains) ? data.domains : [], restricted: data.restricted === true };
+		},
+
+		async addDomainAllow(domain, note = null): Promise<DomainAllow> {
+			const data = await request<{ domain: DomainAllow }>(
+				'POST',
+				'/api/v1/host/admin/domain-allows',
+				undefined,
+				{ domain, note },
+			);
+
+			return data.domain;
+		},
+
+		async removeDomainAllow(domain): Promise<void> {
+			await request<unknown>('DELETE', `/api/v1/host/admin/domain-allows/${encodeURIComponent(domain)}`);
 		},
 
 		async importDomainBlocks(entries, apply = false): Promise<DomainImportResult> {
@@ -870,6 +956,21 @@ export function createAdminApi(bridge: HostBridge): AdminApi {
 
 		async createReport(payload): Promise<AdminReport> {
 			const data = await request<{ report: AdminReport }>('POST', '/api/v1/host/reports', undefined, payload);
+
+			return data.report;
+		},
+
+		async myReports(): Promise<{ reports: MyReport[] }> {
+			return request<{ reports: MyReport[] }>('GET', '/api/v1/host/reports/mine');
+		},
+
+		async appealReport(id, note = null): Promise<MyReport> {
+			const data = await request<{ report: MyReport }>(
+				'POST',
+				`/api/v1/host/reports/${encodeURIComponent(id)}/appeal`,
+				undefined,
+				note === null ? {} : { note },
+			);
 
 			return data.report;
 		},

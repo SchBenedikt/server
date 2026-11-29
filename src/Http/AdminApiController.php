@@ -19,6 +19,7 @@ use AlohaSocial\Server\Community\CommunityException;
 use Throwable;
 
 use function array_key_exists;
+use function array_values;
 use function explode;
 use function in_array;
 use function is_array;
@@ -46,6 +47,19 @@ final class AdminApiController
 {
     private const PREFIX = '/api/v1/host/admin';
 
+    /**
+     * Admin mutations are privileged writes; a compromised or buggy client
+     * must not be able to flood the audit trail or the moderation queue.
+     * Reads stay unlimited — the console polls them.
+     */
+    private const ADMIN_MUTATION_LIMIT = 240;
+
+    private const ADMIN_MUTATION_WINDOW = 3600;
+
+    private const REPORT_APPEAL_LIMIT = 20;
+
+    private const REPORT_APPEAL_WINDOW = 3600;
+
     public function __construct(
         private readonly Runtime $runtime,
     ) {
@@ -55,7 +69,8 @@ final class AdminApiController
     {
         $path = $request->path;
         $isAdmin = str_starts_with($path, self::PREFIX);
-        $isReport = $path === '/api/v1/host/reports';
+        $isReport = $path === '/api/v1/host/reports'
+            || str_starts_with($path, '/api/v1/host/reports/');
 
         if (!$isAdmin && !$isReport) {
             return null;
@@ -76,6 +91,49 @@ final class AdminApiController
 
         try {
             if ($isReport) {
+                if ($path === '/api/v1/host/reports/mine') {
+                    if ($request->method !== 'GET') {
+                        return $this->error(405, 'method_not_allowed', 'This route only accepts GET.');
+                    }
+
+                    return Response::json($this->runtime->admin->myReports($userId));
+                }
+
+                if (preg_match('#^/api/v1/host/reports/([^/]+)/appeal$#', $path, $match) === 1) {
+                    if ($request->method !== 'POST') {
+                        return $this->error(405, 'method_not_allowed', 'This route only accepts POST.');
+                    }
+
+                    // Appeals re-open the queue; cap them like report spam.
+                    $retryAfter = $this->runtime->rateLimiter->attempt(
+                        'host.report_appeals',
+                        $userId,
+                        self::REPORT_APPEAL_LIMIT,
+                        self::REPORT_APPEAL_WINDOW,
+                    );
+                    if ($retryAfter !== null) {
+                        return Response::json(
+                            ['error' => ['code' => 'rate_limited', 'message' => 'Too many appeals. Please wait before appealing again.']],
+                            429,
+                            ['Retry-After' => (string) $retryAfter],
+                        );
+                    }
+
+                    $body = $this->jsonBody($request);
+
+                    return Response::json([
+                        'report' => $this->runtime->admin->appealReport(
+                            $userId,
+                            rawurldecode($match[1]),
+                            $this->optionalText($body, 'note'),
+                        ),
+                    ]);
+                }
+
+                if ($path !== '/api/v1/host/reports') {
+                    return $this->error(404, 'report_route_not_found', 'This report route does not exist.');
+                }
+
                 if ($request->method !== 'POST') {
                     return $this->error(405, 'method_not_allowed', 'This route only accepts POST.');
                 }
@@ -104,6 +162,24 @@ final class AdminApiController
                 ], 201);
             }
 
+            // Every admin write is rate limited per administrator; a stuck
+            // client or a compromised session cannot spam mutations.
+            if (in_array($request->method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+                $retryAfter = $this->runtime->rateLimiter->attempt(
+                    'host.admin.mutations',
+                    $userId,
+                    self::ADMIN_MUTATION_LIMIT,
+                    self::ADMIN_MUTATION_WINDOW,
+                );
+                if ($retryAfter !== null) {
+                    return Response::json(
+                        ['error' => ['code' => 'rate_limited', 'message' => 'Too many admin actions. Please wait before trying again.']],
+                        429,
+                        ['Retry-After' => (string) $retryAfter],
+                    );
+                }
+            }
+
             return $this->admin($request, $userId);
         } catch (CommunityException $exception) {
             return $this->error(
@@ -126,19 +202,21 @@ final class AdminApiController
 
     /**
      * The moderation console is the only admin surface a moderator may use:
-     * reports, actor/domain actions and reversals, plus the read-only
-     * domain-block list for context. Settings, accounts, pages, invitations,
-     * audit, federation and bulk imports stay administrator-only.
+     * reports, actor/domain actions, reversals and bulk actions, plus the
+     * read-only domain block/allow lists for context. Writing the allow list
+     * changes what the whole instance may federate with, so it stays
+     * administrator-only together with settings, accounts, pages, invitations,
+     * audit, federation and bulk imports.
      */
     private static function moderatorRoute(string $method, string $path): bool
     {
         $prefix = self::PREFIX;
 
-        if ($method === 'GET' && ($path === $prefix . '/reports' || $path === $prefix . '/moderation' || $path === $prefix . '/domain-blocks')) {
+        if ($method === 'GET' && ($path === $prefix . '/reports' || $path === $prefix . '/moderation' || $path === $prefix . '/domain-blocks' || $path === $prefix . '/domain-allows')) {
             return true;
         }
 
-        if ($method === 'POST' && $path === $prefix . '/moderation') {
+        if ($method === 'POST' && ($path === $prefix . '/moderation' || $path === $prefix . '/moderation/bulk')) {
             return true;
         }
 
@@ -357,12 +435,57 @@ final class AdminApiController
             ], 201);
         }
 
+        if ($method === 'POST' && $path === self::PREFIX . '/moderation/bulk') {
+            $body = $this->jsonBody($request);
+            $targets = $body['targets'] ?? null;
+            if (!is_array($targets)) {
+                throw AdminException::invalid('targets must be a list of actor URLs or domains.', [
+                    'targets' => 'Provide an array of strings.',
+                ]);
+            }
+            $apply = $body['apply'] ?? false;
+            if (!is_bool($apply)) {
+                throw AdminException::invalid('apply must be a boolean.', ['apply' => 'true or false']);
+            }
+
+            return Response::json($this->runtime->admin->bulkModeration(
+                $userId,
+                $this->text($body, 'kind'),
+                array_values($targets),
+                $this->optionalText($body, 'note'),
+                $this->optionalText($body, 'public_comment'),
+                $apply,
+            ), $apply ? 201 : 200);
+        }
+
         if ($method === 'POST' && $path === self::PREFIX . '/mail/test') {
             return Response::json($this->runtime->admin->sendTestMail($userId));
         }
 
         if ($method === 'GET' && $path === self::PREFIX . '/domain-blocks') {
             return Response::json(['blocks' => $this->runtime->admin->domainBlocks()]);
+        }
+
+        if ($method === 'GET' && $path === self::PREFIX . '/domain-allows') {
+            return Response::json($this->runtime->admin->domainAllows());
+        }
+
+        if ($method === 'POST' && $path === self::PREFIX . '/domain-allows') {
+            $body = $this->jsonBody($request);
+
+            return Response::json([
+                'domain' => $this->runtime->admin->addDomainAllow(
+                    $userId,
+                    $this->text($body, 'domain'),
+                    $this->optionalText($body, 'note'),
+                ),
+            ], 201);
+        }
+
+        if ($method === 'DELETE' && preg_match('#^' . self::PREFIX . '/domain-allows/([^/]+)$#', $path, $match) === 1) {
+            $this->runtime->admin->removeDomainAllow($userId, rawurldecode($match[1]));
+
+            return Response::json(['removed' => true]);
         }
 
         if ($method === 'POST' && $path === self::PREFIX . '/domain-blocks/import') {

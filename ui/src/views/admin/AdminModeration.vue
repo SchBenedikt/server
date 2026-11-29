@@ -8,6 +8,8 @@ import AppIcon from '../../components/AppIcon.vue';
 import ConfirmDialog from '../../components/ConfirmDialog.vue';
 import {
 	getAdminApi,
+	type BulkModerationResult,
+	type DomainAllowList,
 	type DomainBlock,
 	type DomainImportResult,
 	type ModerationAction,
@@ -21,6 +23,7 @@ import { loadErrorMessage } from '../../lib/api';
 
 const actions = ref<ModerationActionList | null>(null);
 const blocks = ref<DomainBlock[]>([]);
+const allows = ref<DomainAllowList | null>(null);
 const loading = ref(false);
 const error = ref('');
 
@@ -42,6 +45,19 @@ const reverseOpen = ref(false);
 const reverseTarget = ref<ModerationAction | null>(null);
 const reverseBusy = ref(false);
 
+const allowDomain = ref('');
+const allowNote = ref('');
+const allowBusy = ref(false);
+const allowError = ref('');
+
+const bulkKind = ref<ModerationKind>('silence_actor');
+const bulkTargets = ref('');
+const bulkNote = ref('');
+const bulkPublic = ref('');
+const bulkResult = ref<BulkModerationResult | null>(null);
+const bulkBusy = ref(false);
+const bulkError = ref('');
+
 const kindOptions: { id: ModerationKind; labelKey: string; hintKey: string }[] = [
 	{ id: 'silence_actor', labelKey: 'amod.kind.silence_actor', hintKey: 'amod.kind.silence_actor.hint' },
 	{ id: 'suspend_actor', labelKey: 'amod.kind.suspend_actor', hintKey: 'amod.kind.suspend_actor.hint' },
@@ -55,6 +71,20 @@ const canApplyImport = computed(() => {
 	const result = importResult.value;
 	return result !== null && result.applied === false && (importCounts.value['new'] ?? 0) > 0;
 });
+
+const bulkCounts = computed(() => bulkResult.value?.counts ?? {});
+const canApplyBulk = computed(() => {
+	const result = bulkResult.value;
+	return result !== null && result.applied === false && (bulkCounts.value['new'] ?? 0) > 0;
+});
+const allowDomains = computed(() => allows.value?.domains ?? []);
+
+function parseBulkTargets(): string[] {
+	return bulkTargets.value
+		.split('\n')
+		.map((line) => line.trim())
+		.filter((line) => line !== '');
+}
 
 function parseImportLines(): (string | { domain: string; comment: string })[] {
 	return importText.value
@@ -76,12 +106,14 @@ async function load(): Promise<void> {
 	loading.value = true;
 	error.value = '';
 	try {
-		const [actionList, domainBlocks] = await Promise.all([
+		const [actionList, domainBlocks, domainAllows] = await Promise.all([
 			getAdminApi().moderation(),
 			getAdminApi().domainBlocks(),
+			getAdminApi().domainAllows(),
 		]);
 		actions.value = actionList;
 		blocks.value = domainBlocks;
+		allows.value = domainAllows;
 	} catch (caught) {
 		error.value = loadErrorMessage(caught, t('amod.loadFailed'));
 	} finally {
@@ -258,6 +290,94 @@ function verdictBadge(status: string): string {
 	return 'a-admin-badge--amber';
 }
 
+async function addAllow(): Promise<void> {
+	if (allowBusy.value || allowDomain.value.trim() === '') {
+		return;
+	}
+	allowBusy.value = true;
+	allowError.value = '';
+	try {
+		await getAdminApi().addDomainAllow(
+			allowDomain.value,
+			allowNote.value.trim() === '' ? null : allowNote.value,
+		);
+		showToast(t('amod.allowAdded'), 'success');
+		allowDomain.value = '';
+		allowNote.value = '';
+		await load();
+	} catch (caught) {
+		allowError.value = loadErrorMessage(caught, t('amod.allowFailed'));
+	} finally {
+		allowBusy.value = false;
+	}
+}
+
+async function removeAllow(domain: string): Promise<void> {
+	if (allowBusy.value) {
+		return;
+	}
+	allowBusy.value = true;
+	allowError.value = '';
+	try {
+		await getAdminApi().removeDomainAllow(domain);
+		showToast(t('amod.allowRemoved'), 'success');
+		await load();
+	} catch (caught) {
+		allowError.value = loadErrorMessage(caught, t('amod.allowFailed'));
+	} finally {
+		allowBusy.value = false;
+	}
+}
+
+async function previewBulk(): Promise<void> {
+	const targets = parseBulkTargets();
+	if (bulkBusy.value || targets.length === 0) {
+		return;
+	}
+	bulkBusy.value = true;
+	bulkError.value = '';
+	try {
+		bulkResult.value = await getAdminApi().bulkModeration({
+			kind: bulkKind.value,
+			targets,
+			note: bulkNote.value.trim() === '' ? null : bulkNote.value,
+			public_comment: bulkPublic.value.trim() === '' ? null : bulkPublic.value,
+			apply: false,
+		});
+	} catch (caught) {
+		bulkError.value = loadErrorMessage(caught, t('amod.bulkFailed'));
+	} finally {
+		bulkBusy.value = false;
+	}
+}
+
+async function applyBulk(): Promise<void> {
+	const targets = parseBulkTargets();
+	if (bulkBusy.value || targets.length === 0 || !canApplyBulk.value) {
+		return;
+	}
+	bulkBusy.value = true;
+	bulkError.value = '';
+	try {
+		bulkResult.value = await getAdminApi().bulkModeration({
+			kind: bulkKind.value,
+			targets,
+			note: bulkNote.value.trim() === '' ? null : bulkNote.value,
+			public_comment: bulkPublic.value.trim() === '' ? null : bulkPublic.value,
+			apply: true,
+		});
+		showToast(t('amod.bulkApplied', { count: bulkResult.value.applied_count }), 'success');
+		bulkTargets.value = '';
+		bulkNote.value = '';
+		bulkPublic.value = '';
+		await load();
+	} catch (caught) {
+		bulkError.value = loadErrorMessage(caught, t('amod.bulkFailed'));
+	} finally {
+		bulkBusy.value = false;
+	}
+}
+
 onMounted(() => {
 	void load();
 });
@@ -412,6 +532,119 @@ onMounted(() => {
 							}) }}<template v-if="importResult.applied">{{ t('amod.importAppliedCount', { count: importResult.applied_count }) }}</template>
 						</p>
 					</div>
+				</section>
+			</div>
+
+			<div class="a-admin-columns">
+				<section class="a-admin-card">
+					<header class="a-admin-card__head">
+						<div>
+							<h3>{{ t('amod.bulkTitle') }}</h3>
+							<p>{{ t('amod.bulkHint') }}</p>
+						</div>
+					</header>
+					<div class="a-admin-form__grid">
+						<label>
+							<span>{{ t('amod.fieldAction') }}</span>
+							<select v-model="bulkKind" class="a-input">
+								<option v-for="option in kindOptions" :key="option.id" :value="option.id">{{ t(option.labelKey) }}</option>
+							</select>
+						</label>
+						<label>
+							<span>{{ t('amod.fieldNote') }}</span>
+							<input v-model="bulkNote" type="text" class="a-input" :placeholder="t('amod.notePlaceholder')" />
+						</label>
+						<label>
+							<span>{{ t('amod.fieldPublic') }}</span>
+							<input v-model="bulkPublic" type="text" class="a-input" :placeholder="t('amod.publicPlaceholder')" />
+						</label>
+					</div>
+					<textarea v-model="bulkTargets" class="a-admin-textarea" rows="6" :placeholder="t('amod.bulkTargetsPlaceholder')" />
+					<p v-if="bulkError !== ''" class="a-form-error" role="alert">{{ bulkError }}</p>
+					<div class="a-admin-form__actions">
+						<button
+							type="button"
+							class="a-btn a-btn--ghost a-btn--small"
+							:disabled="bulkBusy || parseBulkTargets().length === 0"
+							@click="previewBulk"
+						>
+							{{ t('amod.bulkCheck') }}
+						</button>
+						<button type="button" class="a-btn a-btn--danger a-btn--small" :disabled="bulkBusy || !canApplyBulk" @click="applyBulk">
+							{{ t('amod.bulkApply') }}
+						</button>
+					</div>
+
+					<div v-if="bulkResult" class="a-admin-table-wrap">
+						<table class="a-admin-table a-admin-table--compact">
+							<thead>
+								<tr>
+									<th scope="col">{{ t('amod.colTarget') }}</th>
+									<th scope="col">{{ t('amod.colVerdict') }}</th>
+								</tr>
+							</thead>
+							<tbody>
+								<tr v-for="(entry, index) in bulkResult.entries" :key="index">
+									<td class="a-admin-mono">{{ entry.target }}</td>
+									<td><span class="a-admin-badge" :class="verdictBadge(entry.status)">{{ verdictLabel(entry.status) }}</span></td>
+								</tr>
+							</tbody>
+						</table>
+						<p class="a-admin-muted">
+							{{ t('amod.bulkCounts', {
+								new: bulkCounts['new'] ?? 0,
+								duplicate: bulkCounts['duplicate'] ?? 0,
+								invalid: bulkCounts['invalid'] ?? 0,
+							}) }}<template v-if="bulkResult.applied">{{ t('amod.bulkAppliedCount', { count: bulkResult.applied_count }) }}</template>
+						</p>
+					</div>
+				</section>
+
+				<section class="a-admin-card">
+					<header class="a-admin-card__head">
+						<div>
+							<h3>{{ t('amod.allowTitle') }}</h3>
+							<p>{{ t('amod.allowHint') }}</p>
+						</div>
+					</header>
+					<p v-if="allows?.restricted === true" class="a-admin-badge a-admin-badge--amber">{{ t('amod.allowRestricted') }}</p>
+					<form v-if="appState.session.admin" class="a-admin-form" @submit.prevent="addAllow">
+						<div class="a-admin-form__grid">
+							<label>
+								<span>{{ t('amod.fieldDomain') }}</span>
+								<input v-model="allowDomain" type="text" class="a-input" :placeholder="t('amod.allowDomainPlaceholder')" />
+							</label>
+							<label>
+								<span>{{ t('amod.fieldNote') }}</span>
+								<input v-model="allowNote" type="text" class="a-input" :placeholder="t('amod.allowNotePlaceholder')" />
+							</label>
+						</div>
+						<p v-if="allowError !== ''" class="a-form-error" role="alert">{{ allowError }}</p>
+						<div class="a-admin-form__actions">
+							<button type="submit" class="a-btn a-btn--primary a-btn--small" :disabled="allowBusy || allowDomain.trim() === ''">
+								{{ t('amod.allowAdd') }}
+							</button>
+						</div>
+					</form>
+					<p v-else class="a-admin-muted">{{ t('amod.allowAdminOnly') }}</p>
+					<ul class="a-admin-list">
+						<li v-for="entry in allowDomains" :key="entry.domain" class="a-admin-list__row">
+							<div>
+								<strong>{{ entry.domain }}</strong>
+								<small v-if="entry.note">{{ entry.note }}</small>
+							</div>
+							<button
+								v-if="appState.session.admin"
+								type="button"
+								class="a-btn a-btn--ghost a-btn--small"
+								:disabled="allowBusy"
+								@click="removeAllow(entry.domain)"
+							>
+								{{ t('amod.allowRemove') }}
+							</button>
+						</li>
+						<li v-if="allowDomains.length === 0" class="a-admin-empty">{{ t('amod.allowEmpty') }}</li>
+					</ul>
 				</section>
 			</div>
 
