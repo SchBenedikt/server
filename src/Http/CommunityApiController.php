@@ -1269,7 +1269,6 @@ final class CommunityApiController
                     $this->runtime->forYou->page(
                         $userId,
                         $this->intParam($request, 'limit', 20, 1, 40),
-                        $this->intParam($request, 'offset', 0, 0, 10_000),
                         $this->cursorParam($request),
                     ),
                 );

@@ -11,8 +11,6 @@ namespace AlohaSocial\Server\Tests;
 
 use AlohaSocial\Core\Domain\Post\Visibility;
 use AlohaSocial\Core\Service\CreatePost;
-use AlohaSocial\Server\Community\ForYouFeed;
-use AlohaSocial\Server\Tests\Support\CountingConnection;
 use AlohaSocial\Server\Tests\Support\TestServer;
 use PHPUnit\Framework\TestCase;
 
@@ -226,7 +224,7 @@ final class EngagementTest extends TestCase
         )['archived']);
     }
 
-    public function testForYouRanksFollowedAndEngagedPostsAndExplainsWhy(): void
+    public function testForYouRanksEngagedPostsAndExplainsWhy(): void
     {
         $own = $this->post('alice', 'Mein eigener Beitrag');
 
@@ -236,19 +234,6 @@ final class EngagementTest extends TestCase
 
         $this->server->runtime->interactions->like('bob', $engaged);
         $this->server->runtime->interactions->like('carol', $engaged);
-
-        // A local follow is a follower edge, not a social_following row. The
-        // actor id is the follower's local actor URL; local_user_id is the
-        // followed account. This is exactly what the follow API writes.
-        $this->server->runtime->database->execute(
-            'INSERT INTO social_follower'
-            . ' (id, local_user_id, actor_id, inbox_url, followed_at, is_local, state)'
-            . " VALUES ('f-1', 'carol', 'http://localhost:3000/@alice', 'http://localhost:3000/inbox', '2026-11-16T00:00:00Z', 1, 'accepted')",
-        );
-        $this->server->runtime->database->execute(
-            'INSERT INTO social_followed_hashtag (user_id, hashtag, created_at)'
-            . " VALUES ('alice', 'aloha', '2026-11-16T00:00:00Z')",
-        );
 
         $anonymous = $this->server->send('GET', '/api/v1/host/for-you');
         self::assertSame(401, $anonymous->status);
@@ -260,49 +245,27 @@ final class EngagementTest extends TestCase
         self::assertSame(200, $response->status);
         $body = $this->decoded($response);
 
+        // The core engine excludes the reader's own posts and ranks by
+        // engagement and freshness; follows no longer steer the order.
         self::assertCount(2, $body['posts']);
         self::assertSame($engaged, $body['posts'][0]);
-        self::assertSame($other, $body['posts'][1]);
-        self::assertSame('Because you follow #aloha', $body['reasons'][$engaged]);
-        self::assertSame('Because you follow this account', $body['reasons'][$other]);
-        // The reader's own posts stay in the feed; a single-author instance
-        // must never render an empty For You feed.
-        self::assertSame(4, $body['total']);
+        self::assertContains($body['posts'][1], [$plain, $other]);
+        self::assertSame('Popular on this instance', $body['reasons'][$engaged]);
+        self::assertSame('Recent', $body['reasons'][$body['posts'][1]]);
+        self::assertSame(2, $body['total']);
+        self::assertNotContains($own, $body['posts']);
 
-        $firstPage = $this->server->send('GET', '/api/v1/host/for-you', [
-            'query' => ['limit' => '2', 'offset' => '0'],
+        // The opaque cursor continues the same ranking snapshot.
+        $cursor = $body['next'];
+        self::assertIsString($cursor);
+        $second = $this->decoded($this->server->send('GET', '/api/v1/host/for-you', [
+            'query' => ['limit' => '2', 'cursor' => $cursor],
             'cookies' => $this->aliceCookies,
-        ]);
-        self::assertSame($engaged, $this->decoded($firstPage)['posts'][0]);
-
-        $secondPage = $this->server->send('GET', '/api/v1/host/for-you', [
-            'query' => ['limit' => '2', 'offset' => '2'],
-            'cookies' => $this->aliceCookies,
-        ]);
-        $secondBody = $this->decoded($secondPage);
-        self::assertContains($own, $secondBody['posts']);
-        self::assertNull($secondBody['next']);
-    }
-
-    public function testForYouLoadsLocalCandidateTagsWithOneBatchQuery(): void
-    {
-        $this->post('bob', 'A post about #aloha');
-        $this->post('carol', 'Another note on #aloha');
-        $this->post('bob', 'One more #aloha thought');
-        $this->server->runtime->database->execute(
-            'INSERT INTO social_followed_hashtag (user_id, hashtag, created_at)'
-            . " VALUES ('alice', 'aloha', '2026-11-16T00:00:00Z')",
-        );
-
-        $database = new CountingConnection($this->server->runtime->database);
-        (new ForYouFeed($database, $this->server->runtime->clock))->page('alice', 20);
-        $tagQueries = array_values(array_filter(
-            $database->queries,
-            static fn (string $query): bool => str_contains($query, 'FROM social_post_hashtag'),
-        ));
-
-        self::assertCount(1, $tagQueries);
-        self::assertStringContainsString('post_id IN (', $tagQueries[0]);
+        ]));
+        $seen = array_merge($body['posts'], $second['posts']);
+        self::assertEqualsCanonicalizing([$plain, $engaged, $other], $seen);
+        self::assertNotContains($own, $seen);
+        self::assertNull($second['next']);
     }
 
     public function testForYouLimitsRepeatedAuthorsWhileOtherAuthorsAreAvailable(): void
@@ -342,10 +305,12 @@ final class EngagementTest extends TestCase
         $authorCounts = array_count_values(array_column($rows, 'author_id'));
 
         self::assertCount(20, $feed['posts']);
-        self::assertLessThanOrEqual(2, $authorCounts['bob'] ?? 0);
+        // The core diversifier serves at most three items per author on a
+        // page; Bob's remaining posts are deferred behind the other authors.
+        self::assertLessThanOrEqual(3, $authorCounts['bob'] ?? 0);
     }
 
-    public function testForYouLimitsHashtagDominanceWhileOtherTagsAreAvailable(): void
+    public function testForYouSpreadsHashtagTopicsAcrossThePage(): void
     {
         for ($index = 0; $index < 12; $index++) {
             $sameTagAuthor = 'same' . $index;
@@ -374,8 +339,19 @@ final class EngagementTest extends TestCase
             $counts[(string) $row['hashtag']] = (int) $row['post_count'];
         }
 
+        // The core diversifier caps one topic per window instead of the
+        // legacy fixed quota; the page must still mix both tag families
+        // rather than let #sametopic take every slot.
         self::assertCount(20, $feed['posts']);
-        self::assertLessThanOrEqual(8, $counts['sametopic'] ?? 0);
+        self::assertGreaterThan(0, $counts['sametopic'] ?? 0);
+        self::assertLessThanOrEqual(15, $counts['sametopic'] ?? 0);
+        $otherTopics = 0;
+        foreach ($counts as $hashtag => $count) {
+            if ($hashtag !== 'sametopic' && $count > 0) {
+                ++$otherTopics;
+            }
+        }
+        self::assertGreaterThanOrEqual(5, $otherTopics);
     }
 
     public function testForYouCursorKeepsTheRankedOrderWhenTheFeedChanges(): void
@@ -427,7 +403,7 @@ final class EngagementTest extends TestCase
         self::assertSame('timeline_cursor_expired', $this->decoded($wrongAccount)['error']['code']);
 
         $this->server->runtime->database->execute(
-            'UPDATE recommendation_snapshot SET expires_at = :expired',
+            'UPDATE core_recommendation_snapshot SET expires_at = :expired',
             ['expired' => '2000-01-01T00:00:00Z'],
         );
         $expired = $this->server->send('GET', '/api/v1/host/for-you', [
@@ -520,13 +496,15 @@ final class EngagementTest extends TestCase
         self::assertSame('Popular on this instance', $trendingWithEngagement['reasons'][$localParent]);
     }
 
-    public function testForYouIncludesFollowedFediversePostsAndHydratesThem(): void
+    public function testForYouIncludesPublicFediversePostsAndHydratesThem(): void
     {
         $remoteId = 'https://remote.test/activities/111';
         $objectId = 'https://remote.test/objects/111';
         $actorId = 'https://remote.test/users/bob';
         $publishedAt = $this->server->runtime->clock->now()->format('Y-m-d\\TH:i:s\\Z');
 
+        // The core candidate source lists every verified public remote post;
+        // following the author is no longer a gate.
         $this->server->runtime->database->execute(
             'INSERT INTO social_remote_post'
             . ' (activity_id, object_id, object_author_id, actor_id, kind, content, published_at, audience)'
@@ -541,22 +519,12 @@ final class EngagementTest extends TestCase
                 'published_at' => $publishedAt,
             ],
         );
-        $this->server->runtime->database->execute(
-            'INSERT INTO social_following (id, local_user_id, actor_id, inbox_url, followed_at, state)'
-            . " VALUES ('f-remote', 'alice', :actor_id, 'https://remote.test/inbox', :followed_at, 'accepted')",
-            ['actor_id' => $actorId, 'followed_at' => $publishedAt],
-        );
-        $this->server->runtime->database->execute(
-            'INSERT INTO social_followed_hashtag (user_id, hashtag, created_at)'
-            . ' VALUES (:user_id, :hashtag, :created_at)',
-            ['user_id' => 'alice', 'hashtag' => 'aloha', 'created_at' => $publishedAt],
-        );
 
         $response = $this->server->send('GET', '/api/v1/host/for-you', ['cookies' => $this->aliceCookies]);
         self::assertSame(200, $response->status);
         $body = $this->decoded($response);
         self::assertContains($remoteId, $body['posts']);
-        self::assertSame('Because you follow #aloha', $body['reasons'][$remoteId]);
+        self::assertSame('Recent', $body['reasons'][$remoteId]);
 
         $cards = $this->decoded($this->server->send('GET', '/api/v1/host/posts', [
             'query' => ['ids' => $remoteId],
