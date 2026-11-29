@@ -39,7 +39,6 @@ use AlohaSocial\Server\Community\Exports;
 use AlohaSocial\Server\Community\FeaturedTags;
 use AlohaSocial\Server\Community\FederatedTimeline;
 use AlohaSocial\Server\Community\FollowRequests;
-use AlohaSocial\Server\Community\ForYouFeed;
 use AlohaSocial\Server\Community\InstancePages;
 use AlohaSocial\Server\Community\ImportJobs;
 use AlohaSocial\Server\Community\Imports;
@@ -53,6 +52,8 @@ use AlohaSocial\Server\Community\Stories;
 use AlohaSocial\Server\Community\Trends;
 use AlohaSocial\Server\Push\PushSender;
 use AlohaSocial\Server\Push\PushService;
+use AlohaSocial\Server\Recommendation\ForYouAdapter;
+use AlohaSocial\Server\Recommendation\RecommendationConsent;
 use AlohaSocial\Server\Config\HostConfig;
 use AlohaSocial\Server\Federation\Atproto\AtprotoBackoff;
 use AlohaSocial\Server\Federation\Atproto\AtprotoReconciler;
@@ -128,7 +129,7 @@ final readonly class Runtime
         public StarterPacks $starterPacks,
         public Drafts $drafts,
         public Archives $archives,
-        public ForYouFeed $forYou,
+        public ForYouAdapter $forYou,
         public Preferences $preferences,
         public Exports $exports,
         public Imports $imports,
@@ -145,6 +146,7 @@ final readonly class Runtime
         public ?NativePdsService $pds,
         public PdsRepository $pdsRepository,
         public RecommendationService $recommendations,
+        public RecommendationConsent $recommendationConsent,
         public ?AtprotoReconciler $atprotoReconciler = null,
         public ?AtprotoBackoff $atprotoBackoff = null,
         public ?AtprotoRemoteInteractions $atprotoRemoteInteractions = null,
