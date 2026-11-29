@@ -50,6 +50,7 @@ final class FederationPreflightTest extends TestCase
         self::assertSame('ok', $this->checks($body, 'schema')['status']);
         self::assertSame('ok', $this->checks($body, 'worker')['status']);
         self::assertSame('warn', $this->checks($body, 'mail')['status']);
+        self::assertSame('ok', $this->checks($body, 'trusted_proxies')['status']);
         self::assertSame('skip', $this->checks($body, 'origin')['status']);
         self::assertSame('skip', $this->checks($body, 'dns')['status']);
         self::assertSame('skip', $this->checks($body, 'nodeinfo')['status']);
@@ -133,6 +134,94 @@ final class FederationPreflightTest extends TestCase
         self::assertSame('skip', $this->checks($body, 'dns')['status'], 'loopback origins skip the DNS check');
         self::assertSame('skip', $this->checks($body, 'pds')['status'], 'the native PDS is disabled in tests');
         self::assertGreaterThanOrEqual(2, $body['summary']['fail']);
+    }
+
+    public function testTrustedProxiesRejectMatchEverythingRanges(): void
+    {
+        $server = new TestServer(['trusted_proxies' => ['0.0.0.0/0']], new FakeBoundedHttpClient());
+        $server->createAccount('admin', 'admin@example.test', TestServer::PASSWORD, true);
+        $session = $server->signIn('admin');
+
+        $response = $server->send('GET', '/api/v1/host/admin/preflight', [
+            'query' => ['external' => '0'],
+            'cookies' => $session['cookies'],
+        ]);
+
+        self::assertSame(200, $response->status);
+        $body = json_decode($response->body, true, 512, JSON_THROW_ON_ERROR);
+        $check = $this->checks($body, 'trusted_proxies');
+        self::assertSame('fail', $check['status']);
+        self::assertStringContainsString('ALOHASOCIAL_TRUSTED_PROXIES', (string) $check['remediation']);
+    }
+
+    public function testTrustedProxiesWarnWhenAnUndeclaredProxyForwardsHeaders(): void
+    {
+        $server = new TestServer([], new FakeBoundedHttpClient());
+        $server->createAccount('admin', 'admin@example.test', TestServer::PASSWORD, true);
+        $session = $server->signIn('admin');
+
+        // The check reads the SAPI globals of the request that triggered it;
+        // simulate a same-host reverse proxy the operator never declared.
+        $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+        $_SERVER['HTTP_X_FORWARDED_FOR'] = '203.0.113.9';
+        try {
+            $response = $server->send('GET', '/api/v1/host/admin/preflight', [
+                'query' => ['external' => '0'],
+                'cookies' => $session['cookies'],
+            ]);
+        } finally {
+            unset($_SERVER['REMOTE_ADDR'], $_SERVER['HTTP_X_FORWARDED_FOR']);
+        }
+
+        self::assertSame(200, $response->status);
+        $body = json_decode($response->body, true, 512, JSON_THROW_ON_ERROR);
+        $check = $this->checks($body, 'trusted_proxies');
+        self::assertSame('warn', $check['status']);
+        self::assertStringContainsString('127.0.0.1', (string) $check['detail']);
+    }
+
+    public function testTrustedProxiesAcceptADeclaredSameHostProxy(): void
+    {
+        $server = new TestServer(['trusted_proxies' => ['127.0.0.1']], new FakeBoundedHttpClient());
+        $server->createAccount('admin', 'admin@example.test', TestServer::PASSWORD, true);
+        $session = $server->signIn('admin');
+
+        $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+        $_SERVER['HTTP_X_FORWARDED_FOR'] = '203.0.113.9';
+        try {
+            $response = $server->send('GET', '/api/v1/host/admin/preflight', [
+                'query' => ['external' => '0'],
+                'cookies' => $session['cookies'],
+            ]);
+        } finally {
+            unset($_SERVER['REMOTE_ADDR'], $_SERVER['HTTP_X_FORWARDED_FOR']);
+        }
+
+        self::assertSame(200, $response->status);
+        $body = json_decode($response->body, true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('ok', $this->checks($body, 'trusted_proxies')['status']);
+    }
+
+    public function testTrustedProxiesWarnWhenTheForwardingPeerIsNotListed(): void
+    {
+        $server = new TestServer(['trusted_proxies' => ['10.0.0.0/8']], new FakeBoundedHttpClient());
+        $server->createAccount('admin', 'admin@example.test', TestServer::PASSWORD, true);
+        $session = $server->signIn('admin');
+
+        $_SERVER['REMOTE_ADDR'] = '192.168.1.10';
+        $_SERVER['HTTP_X_FORWARDED_FOR'] = '203.0.113.9';
+        try {
+            $response = $server->send('GET', '/api/v1/host/admin/preflight', [
+                'query' => ['external' => '0'],
+                'cookies' => $session['cookies'],
+            ]);
+        } finally {
+            unset($_SERVER['REMOTE_ADDR'], $_SERVER['HTTP_X_FORWARDED_FOR']);
+        }
+
+        self::assertSame(200, $response->status);
+        $body = json_decode($response->body, true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('warn', $this->checks($body, 'trusted_proxies')['status']);
     }
 
     public function testPdsCheckVerifiesTheDescribeServerEndpoint(): void

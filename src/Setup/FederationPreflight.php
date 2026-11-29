@@ -14,11 +14,14 @@ use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Platform\Db\DatabaseException;
 use AlohaSocial\Core\Platform\Http\BoundedHttpClient;
 use AlohaSocial\Server\Config\HostConfig;
+use AlohaSocial\Server\Http\TrustedProxyClientAddress;
 use AlohaSocial\Server\Migrations\MigrationRunner;
 use AlohaSocial\Server\Migrations\Migrations;
 use AlohaSocial\Server\Support\LogRedactor;
 use Throwable;
 
+use function count;
+use function explode;
 use function filter_var;
 use function function_exists;
 use function in_array;
@@ -73,6 +76,7 @@ final class FederationPreflight
             $this->checkWorker(),
             $this->checkMail(),
             $this->checkStorage(),
+            $this->checkTrustedProxies(),
         ];
 
         if (!$external) {
@@ -228,6 +232,82 @@ final class FederationPreflight
         }
 
         return $this->check('storage', 'local', 'ok', 'Blob storage writable', $dir, null);
+    }
+
+    /**
+     * Reverse-proxy sanity: a match-everything trusted range lets any client
+     * forge X-Forwarded-For, and a proxy that is not listed means every
+     * request is logged and rate-limited under the proxy's own address.
+     *
+     * The request-context part only has data under PHP-FPM/Apache; under the
+     * CLI (doctor, setup) there is no peer, so the check falls back to the
+     * configured ranges alone.
+     */
+    private function checkTrustedProxies(): array
+    {
+        $ranges = $this->config->trustedProxies;
+
+        foreach ($ranges as $range) {
+            $parts = explode('/', $range);
+            if (($parts[1] ?? null) === '0') {
+                return $this->check(
+                    'trusted_proxies',
+                    'local',
+                    'fail',
+                    'Trusted proxies include a match-everything range',
+                    $range,
+                    'Narrow ALOHASOCIAL_TRUSTED_PROXIES to your proxy\'s address or CIDR; a /0 range lets any client forge X-Forwarded-For.',
+                );
+            }
+        }
+
+        $forwardedFor = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? null;
+        $peer = $_SERVER['REMOTE_ADDR'] ?? null;
+        $hasForwardedHeaders = is_string($forwardedFor) && trim($forwardedFor) !== '';
+        $peerAddress = is_string($peer) && trim($peer) !== '' ? trim($peer) : null;
+
+        if ($ranges === []) {
+            // A forwarded header from a loopback or private peer is the
+            // signature of a same-host or LAN reverse proxy that was never
+            // declared, so client IPs collapse onto the proxy address.
+            $looksProxied = $hasForwardedHeaders
+                && $peerAddress !== null
+                && filter_var($peerAddress, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
+            if ($looksProxied) {
+                return $this->check(
+                    'trusted_proxies',
+                    'local',
+                    'warn',
+                    'Requests arrive through an undeclared proxy',
+                    'X-Forwarded-For is present but ALOHASOCIAL_TRUSTED_PROXIES is empty; peer ' . $peerAddress . ' is ignored for client addressing',
+                    'Set ALOHASOCIAL_TRUSTED_PROXIES to the proxy\'s IP or CIDR so rate limits, audit logs and blocks see real client addresses.',
+                );
+            }
+
+            return $this->check('trusted_proxies', 'local', 'ok', 'No trusted proxies configured', 'Client addresses come from the direct connection peer.', null);
+        }
+
+        if ($hasForwardedHeaders && $peerAddress !== null
+            && !TrustedProxyClientAddress::covers($peerAddress, $ranges)
+        ) {
+            return $this->check(
+                'trusted_proxies',
+                'local',
+                'warn',
+                'Forwarded headers arrive from an untrusted peer',
+                'peer ' . $peerAddress . ' is not in ALOHASOCIAL_TRUSTED_PROXIES; its X-Forwarded-For is ignored',
+                'Add the proxy\'s IP or CIDR to ALOHASOCIAL_TRUSTED_PROXIES, or drop the forwarding header at the edge.',
+            );
+        }
+
+        return $this->check(
+            'trusted_proxies',
+            'local',
+            'ok',
+            count($ranges) . ' trusted proxy range(s) configured',
+            null,
+            null,
+        );
     }
 
     /**

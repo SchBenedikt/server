@@ -124,6 +124,9 @@ It prints a URL like `https://social.example/setup?token=…`. Open it and fill 
 - the instance name, description and federation contact address,
 - optionally SMTP delivery (transport, server, port, encryption, credentials
   and sender address) — without it mail stays in the log,
+- optionally the native AT Protocol PDS (handle domain and PLC directory) —
+  without it the instance still links members' existing Bluesky accounts in
+  Settings, and the PDS can be enabled later,
 - the first administrator's handle, email and password.
 
 The setup writes only these values to `.env` and closes the token after success.
