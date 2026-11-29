@@ -88,10 +88,10 @@ the token with mode `0600` in `var/setup.token`, and refuses to run as soon as
 an account or any content exists. The default lifetime is one hour; the maximum
 is 24 hours. Never paste the URL into logs, tickets or chat.
 
-Open the URL and fill in the final public HTTPS origin, the instance identity
-and the first administrator. The setup writes only these values to `.env` and
-closes the token after success. An empty database alone is not enough: the
-token is required. If the token expires or is lost, rerun
+Open the URL and fill in the final public HTTPS origin, the instance identity,
+optional SMTP delivery and the first administrator. The setup writes only these
+values to `.env` and closes the token after success. An empty database alone
+is not enough: the token is required. If the token expires or is lost, rerun
 `php bin/setup-token.php` while the instance is still fresh.
 
 Restart PHP-FPM after setup if your deployment does not reload the environment
@@ -122,6 +122,8 @@ It prints a URL like `https://social.example/setup?token=…`. Open it and fill 
 
 - the final public HTTPS origin (for example `https://social.example`),
 - the instance name, description and federation contact address,
+- optionally SMTP delivery (transport, server, port, encryption, credentials
+  and sender address) — without it mail stays in the log,
 - the first administrator's handle, email and password.
 
 The setup writes only these values to `.env` and closes the token after success.
