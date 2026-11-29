@@ -546,6 +546,72 @@ final class MigrationTest extends TestCase
             ),
         );
     }
+
+    public function testAFailedMigrationRollsBackAndCanBeRetried(): void
+    {
+        $server = new TestServer();
+        $database = $server->runtime->database;
+        $clock = new SystemClock();
+
+        // A migration that writes and then dies mid-up(): the transaction
+        // must roll the write back and the version must stay pending, so a
+        // fixed build can simply run migrate() again.
+        $failing = new FailingProbeMigration();
+        try {
+            (new MigrationRunner($database, $clock, [$failing]))->migrate();
+            self::fail('The failing migration should have thrown.');
+        } catch (\Throwable) {
+            // Expected: the run aborts on the first broken migration.
+        }
+
+        self::assertSame(
+            0,
+            (int) $database->fetchValue(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'fault_probe'",
+            ),
+            'The partial migration write must roll back with the transaction.',
+        );
+        self::assertArrayNotHasKey(
+            $failing->version(),
+            (new MigrationRunner($database, $clock, []))->applied(),
+            'A failed migration must not be recorded as applied.',
+        );
+
+        $fixed = new ProbeMigration();
+        $applied = (new MigrationRunner($database, $clock, [$fixed]))->migrate();
+        self::assertSame([$fixed->version()], $applied);
+        self::assertSame(
+            1,
+            (int) $database->fetchValue(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'migration_lock_probe'",
+            ),
+        );
+    }
+}
+
+/** Migration that writes a table and then fails, simulating an interrupted upgrade. */
+final class FailingProbeMigration implements \AlohaSocial\Server\Migrations\Migration
+{
+    public function version(): string
+    {
+        return '999999999998';
+    }
+
+    public function description(): string
+    {
+        return 'Test probe that fails after writing.';
+    }
+
+    public function up(\AlohaSocial\Core\Platform\Db\Connection $connection): void
+    {
+        $connection->execute('CREATE TABLE fault_probe (id INTEGER)');
+        throw new \RuntimeException('Simulated mid-migration failure.');
+    }
+
+    public function down(\AlohaSocial\Core\Platform\Db\Connection $connection): void
+    {
+        $connection->execute('DROP TABLE IF EXISTS fault_probe');
+    }
 }
 
 /** Pending migration used to force a write while another connection holds the lock. */
