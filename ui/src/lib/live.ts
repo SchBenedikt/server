@@ -4,7 +4,7 @@
  */
 import { onUnmounted, type Ref, watch } from 'vue';
 import { getApi } from './api';
-import { announceEngagement, announcePostCreated, announcePostDeleted, announcePostUpdated } from './events';
+import { announceEngagement, announceFeedResync, announcePostCreated, announcePostDeleted, announcePostUpdated } from './events';
 import { applyEngagementUpdate } from './interactions';
 import type { RemoteEngagementUpdate } from './types';
 
@@ -77,6 +77,13 @@ export function useLiveUpdates(enabled: Ref<boolean>): void {
 		busy = true;
 		try {
 			const data = await getApi().updates(cursor);
+			// The server clamps cursors older than its lookback window and
+			// reports the effective `since`. A moved window means events were
+			// dropped silently, so listeners must resync instead of trusting
+			// the incremental ids alone.
+			if (typeof data.since === 'string' && data.since !== '' && data.since !== cursor) {
+				announceFeedResync();
+			}
 			cursor = data.cursor;
 			await dispatchLiveUpdates(data);
 		} catch {

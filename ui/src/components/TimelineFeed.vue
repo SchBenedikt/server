@@ -9,6 +9,7 @@ import EmptyState from './EmptyState.vue';
 import PostCard from './PostCard.vue';
 import TimelineSkeleton from './TimelineSkeleton.vue';
 import { t } from '../lib/i18n';
+import { onFeedResync } from '../lib/events';
 import { useFeedImpressions } from '../lib/feed-signals';
 import { useTimeline, type FeedKind } from '../lib/timelines';
 import type { TimelineItem } from '../lib/types';
@@ -29,7 +30,10 @@ const props = withDefaults(defineProps<{
 	emptyText: 'As soon as someone posts, it appears here.',
 });
 
-const timeline = useTimeline(() => ({ kind: props.kind, tag: props.tag, media: props.media }));
+const timeline = useTimeline(
+	() => ({ kind: props.kind, tag: props.tag, media: props.media }),
+	{ reload: refreshWithAnchor },
+);
 
 const section = ref<HTMLElement | null>(null);
 const sentinel = ref<HTMLElement | null>(null);
@@ -51,15 +55,17 @@ interface FeedRow {
 const feedRows = computed<FeedRow[]>(() => {
 	const rows: FeedRow[] = [];
 	const unread = timeline.unreadCount.value;
+	// When every loaded post is unread the boundary sits above the whole
+	// list; an inline index can never reach that position.
+	if (unread > 0 && unread >= timeline.posts.value.length) {
+		rows.push({ key: 'unread:top', divider: true });
+	}
 	timeline.posts.value.forEach((post, index) => {
 		if (unread > 0 && index === unread) {
 			rows.push({ key: `unread:${post.id}`, divider: true });
 		}
 		rows.push({ key: post.id, post });
 	});
-	if (unread > 0 && unread >= timeline.posts.value.length) {
-		rows.push({ key: 'unread:end', divider: true });
-	}
 
 	return rows;
 });
@@ -88,6 +94,7 @@ watch(sentinel, (element) => observeSentinel(element));
 onUnmounted(() => {
 	sentinelObserver?.disconnect();
 	sentinelObserver = null;
+	stopResync();
 	// Leaving the feed marks it read through the newest post on screen, so
 	// the next visit — on any device — only flags what arrived since.
 	void timeline.markRead();
@@ -145,6 +152,12 @@ async function refreshWithAnchor(): Promise<void> {
 	await nextTick();
 	restoreScrollAnchor(anchor);
 }
+
+// A clamped live cursor means posts were dropped silently; reload the first
+// page so the feed converges instead of drifting forever.
+const stopResync = onFeedResync(() => {
+	void refreshWithAnchor();
+});
 
 // Arrow keys walk the list card to card so keyboard readers can skim a feed
 // without tabbing through every action on every card. Editable fields keep
@@ -240,6 +253,13 @@ defineExpose({
 						@click="timeline.markRead"
 					>
 						{{ t('feed.markRead') }}
+					</button>
+					<button
+						type="button"
+						class="a-feed__unread-mark"
+						@click="timeline.resetReadPosition"
+					>
+						{{ t('feed.markUnread') }}
 					</button>
 					<span class="a-feed__unread-line" aria-hidden="true" />
 				</div>

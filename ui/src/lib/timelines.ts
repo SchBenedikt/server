@@ -23,7 +23,6 @@ type TimelineCursor = { before: string; beforeId: string } | { ranked: string };
 
 type TimelineBatch = {
 	posts: TimelineItem[];
-	consumed: number;
 	nextCursor?: TimelineCursor | null;
 	hasMore?: boolean;
 };
@@ -96,7 +95,37 @@ function messageFor(error: unknown): string {
 	return loadErrorMessage(error, 'The feed could not be loaded.');
 }
 
-export function useTimeline(source: () => TimelineSource) {
+// Ranked feeds (for-you, trending) order by score, not time: a timestamp
+// boundary cannot describe "what is new" there, so they never show the unread
+// divider — the marker still advances so the position stays fresh.
+const RANKED_KINDS: ReadonlySet<FeedKind> = new Set(['for-you', 'trending']);
+
+// Feeds whose live-created posts can be buffered behind the "new posts" pill
+// without a server round-trip: the client-side `include` check is exact for
+// these. Everything else refreshes its first page (debounced) so server-side
+// filtering decides membership.
+const LIVE_BUFFER_KINDS: ReadonlySet<FeedKind> = new Set(['home', 'public', 'federated']);
+
+const LIVE_RELOAD_DEBOUNCE_MS = 4_000;
+
+function newestByTime(items: TimelineItem[]): TimelineItem | undefined {
+	let best: TimelineItem | undefined;
+	let bestTime = Number.NEGATIVE_INFINITY;
+	for (const item of items) {
+		const time = Date.parse(item.published_at);
+		if (!Number.isNaN(time) && time > bestTime) {
+			best = item;
+			bestTime = time;
+		}
+	}
+
+	return best;
+}
+
+export function useTimeline(
+	source: () => TimelineSource,
+	hooks?: { reload?: () => Promise<void> },
+) {
 	const posts = ref<TimelineItem[]>([]);
 	const pendingNew = ref<TimelineItem[]>([]);
 	const loading = ref(false);
@@ -109,6 +138,7 @@ export function useTimeline(source: () => TimelineSource) {
 
 	let cursor: TimelineCursor | null = null;
 	let generation = 0;
+	let reloadTimer = 0;
 
 	const key = computed(() => sourceKey(source()));
 
@@ -161,20 +191,20 @@ export function useTimeline(source: () => TimelineSource) {
 		const beforeId = before !== null && 'beforeId' in before ? before.beforeId : null;
 
 		switch (current.kind) {
-			case 'home':
-				// The settings toggle is a display preference, not authorization:
+			case 'home': {
+				// The settings toggles are display preferences, not authorization:
 				// the core still applies blocks, mutes and visibility itself.
+				// Grouped conversations collapse verified threads into one card
+				// independently of whether replies show as individual rows.
 				const hideBoosts = appState.preferences?.show_boosts === false;
 				const showReplies = appState.preferences?.show_replies === true;
-				// Replies opt-in doubles as the grouped-conversation view: the core
-				// collapses each verified thread into one card instead of listing
-				// every reply as a separate timeline row.
-				return api.homeTimelinePage(PAGE_SIZE, beforeTime, beforeId, hideBoosts, showReplies, showReplies).then((page) => ({
+				const grouped = appState.preferences?.grouped_conversations === true;
+				return api.homeTimelinePage(PAGE_SIZE, beforeTime, beforeId, hideBoosts, showReplies, grouped).then((page) => ({
 					posts: page.posts,
-					consumed: page.posts.length,
 					nextCursor: page.nextCursor,
 					hasMore: page.hasMore,
 				}));
+			}
 			case 'for-you':
 				return api.forYou(PAGE_SIZE, before !== null && 'ranked' in before ? before.ranked : null).then(async (data) => {
 					const loaded = await api.posts(data.posts);
@@ -186,7 +216,6 @@ export function useTimeline(source: () => TimelineSource) {
 					}
 					return {
 						posts,
-						consumed: data.posts.length,
 						nextCursor: typeof data.next === 'string' ? { ranked: data.next } : null,
 						hasMore: data.next !== null,
 					};
@@ -199,7 +228,6 @@ export function useTimeline(source: () => TimelineSource) {
 						.filter((post): post is TimelineItem => post !== undefined);
 					return {
 						posts,
-						consumed: data.posts.length,
 						nextCursor: typeof data.next === 'string' ? { ranked: data.next } : null,
 						hasMore: data.next !== null,
 					};
@@ -207,35 +235,30 @@ export function useTimeline(source: () => TimelineSource) {
 			case 'tag':
 				return api.tagTimelinePage(current.tag ?? '', PAGE_SIZE, beforeTime, beforeId).then((page) => ({
 					posts: page.posts,
-					consumed: page.posts.length,
 					nextCursor: page.nextCursor,
 					hasMore: page.hasMore,
 				}));
 			case 'federated':
 				return api.federatedTimelinePage(PAGE_SIZE, beforeTime, beforeId, current.tag ?? '', current.media ?? '').then((page) => ({
 					posts: page.posts,
-					consumed: page.posts.length,
 					nextCursor: page.nextCursor,
 					hasMore: page.hasMore,
 				}));
 			case 'followed':
 				return api.followedTimelinePage(PAGE_SIZE, beforeTime, beforeId).then((page) => ({
 					posts: page.posts,
-					consumed: page.posts.length,
 					nextCursor: page.nextCursor,
 					hasMore: page.hasMore,
 				}));
 			case 'public':
 				return api.publicTimelinePage(PAGE_SIZE, beforeTime, beforeId, current.media ?? '').then((page) => ({
 					posts: page.posts,
-					consumed: page.posts.length,
 					nextCursor: page.nextCursor,
 					hasMore: page.hasMore,
 				}));
 			default:
 				return api.publicTimelinePage(PAGE_SIZE, beforeTime, beforeId).then((page) => ({
 					posts: page.posts,
-					consumed: page.posts.length,
 					nextCursor: page.nextCursor,
 					hasMore: page.hasMore,
 				}));
@@ -249,6 +272,10 @@ export function useTimeline(source: () => TimelineSource) {
 		if (reset) {
 			loading.value = true;
 			interests.value = [];
+			// A reset fetches fresh first-page content, so posts buffered
+			// for the "new posts" pill are either in it or no longer
+			// relevant; keep the pill honest instead of double-showing.
+			pendingNew.value = [];
 		} else {
 			loadingMore.value = true;
 		}
@@ -288,10 +315,29 @@ export function useTimeline(source: () => TimelineSource) {
 		return load(true);
 	}
 
+	// Live events on feeds the client cannot filter locally (tag, followed,
+	// ranked) ask the view to reload its first page; bursts collapse into one
+	// fetch so a busy instance does not turn the poller into a reload loop.
+	function scheduleReload(): void {
+		if (reloadTimer !== 0) {
+			return;
+		}
+		reloadTimer = window.setTimeout(() => {
+			reloadTimer = 0;
+			void hooks?.reload?.();
+		}, LIVE_RELOAD_DEBOUNCE_MS);
+	}
+
 	// The unread boundary sits after the newest posts the reader has not seen:
 	// the feed is newest-first, so the leading run of posts newer than the
 	// stored anchor is exactly the unread prefix.
 	const unreadCount = computed(() => {
+		// Ranked feeds have no time-ordered boundary; their marker advances
+		// silently on read instead of drawing a divider.
+		if (RANKED_KINDS.has(source().kind)) {
+			return 0;
+		}
+
 		const current = anchor.value;
 		if (current === null) {
 			return 0;
@@ -310,10 +356,15 @@ export function useTimeline(source: () => TimelineSource) {
 
 	async function markRead(): Promise<void> {
 		const feed = feedNameFor(source());
-		const newest = posts.value[0];
+		const ranked = RANKED_KINDS.has(source().kind);
+		// Ranked feeds are not time-ordered, so "newest" means newest by
+		// timestamp rather than the first card.
+		const newest = ranked ? newestByTime(posts.value) : posts.value[0];
 		// Nothing to advance: either there is no stored anchor (the baseline
 		// write already covered this visit) or nothing newer than it loaded.
-		if (feed === null || newest === undefined || newest.published_at === '' || unreadCount.value === 0) {
+		// Ranked feeds skip the unread check — they never show a boundary, but
+		// their marker still has to advance to stay fresh.
+		if (feed === null || newest === undefined || newest.published_at === '' || (!ranked && unreadCount.value === 0)) {
 			return;
 		}
 
@@ -336,6 +387,23 @@ export function useTimeline(source: () => TimelineSource) {
 		}
 	}
 
+	// "Mark unread" walks the stored marker back to the epoch: the server
+	// clears the position and the next load treats every loaded post as new,
+	// so the unread divider lands above the whole first page.
+	async function resetReadPosition(): Promise<void> {
+		const feed = feedNameFor(source());
+		if (feed === null) {
+			return;
+		}
+
+		try {
+			await getApi().resetFeedMarker(feed);
+			anchor.value = { postId: '', at: '1970-01-01T00:00:00.000Z' };
+		} catch {
+			// Same best-effort contract as markRead.
+		}
+	}
+
 	function loadMore(): void {
 		if (!loading.value && !loadingMore.value && hasMore.value) {
 			void load(false);
@@ -353,9 +421,14 @@ export function useTimeline(source: () => TimelineSource) {
 			// A polled post is already filtered by the server for this viewer.
 			// Buffer it behind a "new posts" pill instead of prepending: an
 			// insertion above the reader's scroll position would shove the
-			// whole feed down while they are reading.
-			if ((current.kind === 'home' || current.kind === 'public' || current.kind === 'federated') && include(post)) {
+			// whole feed down while they are reading. Kinds whose membership
+			// the client cannot decide exactly (tag, followed, ranked)
+			// refresh their first page instead, debounced so a burst of
+			// events costs one fetch.
+			if (LIVE_BUFFER_KINDS.has(current.kind) && include(post)) {
 				pendingNew.value = [...pendingNew.value, post];
+			} else if (!LIVE_BUFFER_KINDS.has(current.kind) && hooks?.reload !== undefined) {
+				scheduleReload();
 			}
 
 			return;
@@ -450,7 +523,7 @@ export function useTimeline(source: () => TimelineSource) {
 
 			// First visit (or an explicit reset): everything on screen counts as
 			// read, so the next visit can show a real unread boundary.
-			const newest = posts.value[0];
+			const newest = newestByTime(posts.value);
 			if (markerSeen && anchor.value === null && feed !== null
 				&& newest !== undefined && newest.published_at !== '') {
 				void getApi().advanceFeedMarker(feed, newest.id, newest.published_at).catch(() => {});
@@ -460,6 +533,10 @@ export function useTimeline(source: () => TimelineSource) {
 
 	onUnmounted(() => {
 		generation += 1;
+		if (reloadTimer !== 0) {
+			window.clearTimeout(reloadTimer);
+			reloadTimer = 0;
+		}
 		stopCreated();
 		stopUpdated();
 		stopDeleted();
@@ -477,6 +554,7 @@ export function useTimeline(source: () => TimelineSource) {
 		interests,
 		unreadCount,
 		markRead,
+		resetReadPosition,
 		refresh,
 		loadMore,
 		showNewPosts,
