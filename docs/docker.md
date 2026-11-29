@@ -297,7 +297,7 @@ docker compose exec app php bin/doctor.php
 
 The entrypoint runs `php bin/update.php` before Apache starts. On the SQLite
 default it writes a verified backup into the volume before applying pending
-migrations and compares the account count before and after; if the backup
+migrations and compares content-table row counts before and after; if the backup
 cannot be created, the container stops instead of risking the data. The
 PostgreSQL overlay relies on the database volume for persistence and passes
 `--allow-unbacked` because the PHP image does not ship a matching `pg_dump`;
