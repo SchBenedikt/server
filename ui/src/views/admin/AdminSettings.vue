@@ -9,6 +9,7 @@ import { bytesLabel, getAdminApi, type AdminInstance, type AdminSettingsData, ty
 import { absoluteTime } from '../../lib/format';
 import { t } from '../../lib/i18n';
 import { loadErrorMessage } from '../../lib/api';
+import { showToast } from '../../lib/state';
 
 const data = ref<AdminInstance | null>(null);
 const loading = ref(false);
@@ -57,6 +58,21 @@ async function runPreflight(): Promise<void> {
 		preflightError.value = loadErrorMessage(caught, t('aset.preflightFailed'));
 	} finally {
 		preflightLoading.value = false;
+	}
+}
+
+// The report is already sanitized server-side (LogRedactor on detail
+// strings, no secrets in any field), so the raw JSON is safe to copy into
+// a support ticket or issue.
+async function copyPreflightReport(): Promise<void> {
+	if (preflight.value === null) {
+		return;
+	}
+	try {
+		await navigator.clipboard.writeText(JSON.stringify(preflight.value, null, 2));
+		showToast(t('aset.reportCopied'), 'success');
+	} catch {
+		showToast(t('aset.copyFailed'), 'error');
 	}
 }
 
@@ -314,10 +330,21 @@ onMounted(() => {
 						<h3>{{ t('aset.preflightTitle') }}</h3>
 						<p>{{ t('aset.preflightHint') }}</p>
 					</div>
-					<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="preflightLoading" @click="runPreflight">
-						<AppIcon name="refresh" :size="15" :class="{ 'a-spin': preflightLoading }" />
-						{{ t(preflight === null ? 'aset.runChecks' : 'aset.runAgain') }}
-					</button>
+					<div class="a-admin-card__actions">
+						<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="preflightLoading" @click="runPreflight">
+							<AppIcon name="refresh" :size="15" :class="{ 'a-spin': preflightLoading }" />
+							{{ t(preflight === null ? 'aset.runChecks' : 'aset.runAgain') }}
+						</button>
+						<button
+							type="button"
+							class="a-btn a-btn--ghost a-btn--small"
+							:disabled="preflight === null"
+							@click="copyPreflightReport"
+						>
+							<AppIcon name="copy" :size="15" />
+							{{ t('aset.copyReport') }}
+						</button>
+					</div>
 				</header>
 
 				<p v-if="preflightError !== ''" class="a-form-error" role="alert">{{ preflightError }}</p>
