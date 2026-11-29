@@ -75,4 +75,41 @@ test.describe('media and transient states (#199)', () => {
 			toastResults.violations.map((v) => `toast: ${v.id} (${v.impact}) ${v.help} — ${v.nodes.length} node(s)`),
 		).toEqual([]);
 	});
+
+	test('the Media view lists local photo posts under the Local source', async ({ page }) => {
+		const csrf = await signIn(page);
+		expect(csrf).not.toBe('');
+
+		const upload = await page.request.post('/api/v1/media', {
+			headers: { 'X-CSRF-Token': csrf },
+			multipart: {
+				file: { name: 'pixel.png', mimeType: 'image/png', buffer: PIXEL_PNG },
+				alt_text: 'A single red pixel',
+			},
+		});
+		expect(upload.ok(), 'media upload succeeds').toBeTruthy();
+		const { attachment } = await upload.json() as { attachment?: { id: string } };
+
+		const marker = `local-media-${Date.now().toString(36)}`;
+		const created = await page.request.post('/api/v1/posts', {
+			headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
+			data: {
+				content: marker,
+				visibility: 'public',
+				attachment_ids: [attachment!.id],
+			},
+		});
+		expect(created.ok(), 'post with attachment is created').toBeTruthy();
+
+		await page.goto('/app#/media/photos');
+		const feed = page.locator('.a-feed__list');
+		// Federated is the default source and only carries remote posts. Wait
+		// for its first page to settle so the app is hydrated before the tab
+		// switch below.
+		await expect(page.getByRole('heading', { name: 'No photos yet' })).toBeVisible({ timeout: 15_000 });
+		await expect(feed.getByText(marker)).toHaveCount(0);
+
+		await page.getByRole('tab', { name: 'Local' }).click();
+		await expect(feed.getByText(marker)).toBeVisible({ timeout: 15_000 });
+	});
 });
