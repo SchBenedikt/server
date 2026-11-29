@@ -109,6 +109,7 @@ final class AtprotoIdentityController
             'identity' => $identity === null ? null : [
                 'did' => $identity->did,
                 'handle' => $identity->handle,
+                'kind' => 'native',
                 'pds_url' => $this->runtime->config->atprotoPdsUrl,
                 'created_at' => $identity->createdAt,
                 // The AppView verifies a handle either through this TXT record

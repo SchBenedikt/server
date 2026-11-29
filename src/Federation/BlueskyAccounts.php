@@ -30,9 +30,13 @@ use AlohaSocial\Core\Protocol\Atproto\DpopResourceProofProvider;
 use AlohaSocial\Core\Protocol\Atproto\XrpcAtprotoSessionRefresher;
 use DateTimeImmutable;
 
+use function array_filter;
+use function array_map;
+use function array_values;
 use function base64_decode;
 use function count;
 use function explode;
+use function hash_equals;
 use function is_array;
 use function is_numeric;
 use function is_string;
@@ -86,26 +90,39 @@ final class BlueskyAccounts implements AtprotoAccountCollectionResolver
 
     public function resolve(string $localUserId): ?AtprotoAccount
     {
+        return $this->credentials($localUserId)['account'] ?? null;
+    }
+
+    /**
+     * The stored session material for one linked account.
+     *
+     * @return array{account: AtprotoAccount, refresh_token: string}|null
+     */
+    private function credentials(string $localUserId): ?array
+    {
         $row = $this->row($localUserId);
         if ($row === null || (int) ($row['active'] ?? 0) !== 1) {
             return null;
         }
 
-        try {
-            $accessToken = $this->box->open((string) $row['access_token']);
-            $expiresAt = (int) ($row['expires_at'] ?? 0);
-        } catch (SecretBoxException) {
-            return null;
-        }
-
+        $expiresAt = (int) ($row['expires_at'] ?? 0);
         if ($expiresAt > 0 && $expiresAt <= $this->clock->now()->getTimestamp() + self::REFRESH_SKEW_SECONDS) {
-            $refreshed = $this->refresh($localUserId, $row);
-            if ($refreshed === null) {
+            if ($this->refresh($localUserId, $row) === null) {
                 // The stored token is expired and the refresh was refused;
                 // reporting the dead token would only fail later at the PDS.
                 return null;
             }
-            $accessToken = $refreshed;
+            $row = $this->row($localUserId);
+            if ($row === null || (int) ($row['active'] ?? 0) !== 1) {
+                return null;
+            }
+        }
+
+        try {
+            $accessToken = $this->box->open((string) $row['access_token']);
+            $refreshToken = $this->box->open((string) $row['refresh_token']);
+        } catch (SecretBoxException) {
+            return null;
         }
 
         $dpop = $this->oauthDpop($localUserId);
@@ -114,7 +131,7 @@ final class BlueskyAccounts implements AtprotoAccountCollectionResolver
         }
 
         try {
-            return new AtprotoAccount(
+            $account = new AtprotoAccount(
                 did: (string) $row['did'],
                 handle: (string) $row['handle'],
                 pdsUrl: (string) $row['pds_url'],
@@ -124,6 +141,8 @@ final class BlueskyAccounts implements AtprotoAccountCollectionResolver
         } catch (\InvalidArgumentException) {
             return null;
         }
+
+        return ['account' => $account, 'refresh_token' => $refreshToken];
     }
 
     /** @return list<AtprotoAccount> */
@@ -135,7 +154,7 @@ final class BlueskyAccounts implements AtprotoAccountCollectionResolver
     }
 
     /**
-     * @return array{connected: bool, did?: string, handle?: string, pds_url?: string, connected_at?: string, updated_at?: string}
+     * @return array{connected: bool, kind?: string, did?: string, handle?: string, pds_url?: string, connected_at?: string, updated_at?: string, auth_method?: string, scopes?: list<string>}
      */
     public function status(string $localUserId): array
     {
@@ -144,15 +163,27 @@ final class BlueskyAccounts implements AtprotoAccountCollectionResolver
             return ['connected' => false];
         }
 
-        return [
+        $oauth = $this->oauthRow($localUserId);
+        $status = [
             'connected' => (int) ($row['active'] ?? 0) === 1,
+            'kind' => 'linked',
             'did' => (string) $row['did'],
             'handle' => (string) $row['handle'],
             'pds_url' => (string) $row['pds_url'],
             'connected_at' => (string) $row['created_at'],
             'updated_at' => (string) $row['updated_at'],
-            'auth_method' => $this->oauthRow($localUserId) === null ? 'app_password' : 'oauth',
+            'auth_method' => $oauth === null ? 'app_password' : 'oauth',
         ];
+
+        // The OAuth grant's scope is metadata the member is allowed to see;
+        // it never contains token material. App-password sessions carry the
+        // PDS's full session scope implicitly, so no list is reported for them.
+        $scope = is_string($oauth['scope'] ?? null) ? trim((string) $oauth['scope']) : '';
+        if ($scope !== '') {
+            $status['scopes'] = array_values(array_filter(array_map('trim', explode(' ', $scope))));
+        }
+
+        return $status;
     }
 
     /**
@@ -201,8 +232,269 @@ final class BlueskyAccounts implements AtprotoAccountCollectionResolver
             'pds_url' => $pdsUrl,
             'auth_method' => $status['auth_method'],
             'checks' => $checks,
+            'handle_verified' => ($checks['handle']['ok'] ?? false) === true,
             'healthy' => ($checks['handle']['ok'] ?? false) === true && ($checks['pds']['ok'] ?? false) === true,
         ];
+    }
+
+    /**
+     * App passwords on the linked PDS (`com.atproto.server.listAppPasswords`).
+     *
+     * Only metadata is returned — a password value exists exactly once, in
+     * the `createAppPassword` response — so this is safe to render in the UI
+     * and to log nowhere near.
+     *
+     * @return array{supported: bool, passwords: list<array{name: string, created_at: string, privileged: bool}>}
+     */
+    public function appPasswords(string $localUserId): array
+    {
+        $credentials = $this->requireCredentials($localUserId);
+        $response = $this->pdsRequest(
+            'GET',
+            $credentials['account']->pdsUrl . '/xrpc/com.atproto.server.listAppPasswords',
+            $credentials['account'],
+        );
+
+        if ($response->status === 404 || $response->status === 501) {
+            return ['supported' => false, 'passwords' => []];
+        }
+        $this->assertPdsSuccess($response, $localUserId);
+
+        $data = $this->decode($response);
+        $passwords = [];
+        foreach (is_array($data['passwords'] ?? null) ? $data['passwords'] : [] as $entry) {
+            if (!is_array($entry) || !is_string($entry['name'] ?? null) || $entry['name'] === '') {
+                continue;
+            }
+            $passwords[] = [
+                'name' => $entry['name'],
+                'created_at' => is_string($entry['createdAt'] ?? null) ? $entry['createdAt'] : '',
+                'privileged' => ($entry['privileged'] ?? null) === true,
+            ];
+        }
+
+        return ['supported' => true, 'passwords' => $passwords];
+    }
+
+    /**
+     * Creates an app password on the linked PDS. The returned `password` is
+     * the only time the secret is ever visible; callers must not persist it.
+     *
+     * @return array{name: string, password: string, created_at: string, privileged: bool}
+     */
+    public function createAppPassword(string $localUserId, string $name): array
+    {
+        $name = trim($name);
+        if ($name === '' || strlen($name) > 64 || preg_match('/[\x00-\x1f\x7f]/', $name) === 1) {
+            throw new BlueskyException(422, 'bluesky_app_password_name_invalid', 'Please enter a short name for the app password.');
+        }
+
+        $credentials = $this->requireCredentials($localUserId);
+        $response = $this->pdsRequest(
+            'POST',
+            $credentials['account']->pdsUrl . '/xrpc/com.atproto.server.createAppPassword',
+            $credentials['account'],
+            json_encode(['name' => $name, 'privileged' => false], JSON_THROW_ON_ERROR),
+            ['Content-Type' => 'application/json', 'Accept' => 'application/json'],
+        );
+        $this->assertPdsSuccess($response, $localUserId);
+
+        $data = $this->decode($response);
+        $password = is_string($data['password'] ?? null) ? $data['password'] : '';
+        if ($password === '') {
+            throw new BlueskyException(502, 'bluesky_pds_response_invalid', 'The PDS did not return the new app password.');
+        }
+
+        return [
+            'name' => is_string($data['name'] ?? null) && $data['name'] !== '' ? $data['name'] : $name,
+            'password' => $password,
+            'created_at' => is_string($data['createdAt'] ?? null) ? $data['createdAt'] : '',
+            'privileged' => ($data['privileged'] ?? null) === true,
+        ];
+    }
+
+    /**
+     * Revokes an app password on the linked PDS and answers the remaining list.
+     *
+     * @return array{supported: bool, passwords: list<array{name: string, created_at: string, privileged: bool}>}
+     */
+    public function revokeAppPassword(string $localUserId, string $name): array
+    {
+        $name = trim($name);
+        if ($name === '' || strlen($name) > 64) {
+            throw new BlueskyException(422, 'bluesky_app_password_name_invalid', 'Please enter a valid app password name.');
+        }
+
+        $credentials = $this->requireCredentials($localUserId);
+        $response = $this->pdsRequest(
+            'POST',
+            $credentials['account']->pdsUrl . '/xrpc/com.atproto.server.revokeAppPassword',
+            $credentials['account'],
+            json_encode(['name' => $name], JSON_THROW_ON_ERROR),
+            ['Content-Type' => 'application/json', 'Accept' => 'application/json'],
+        );
+        $this->assertPdsSuccess($response, $localUserId);
+
+        return $this->appPasswords($localUserId);
+    }
+
+    /**
+     * Sessions (devices and apps) on the linked PDS.
+     *
+     * `com.atproto.server.listSessions` is implemented by the large PDS
+     * operators but is not part of the published lexicon, so a PDS without it
+     * answers `supported: false` instead of an error. Only safe metadata is
+     * returned — token fields the PDS may include are used solely to mark the
+     * session this host holds and are never forwarded.
+     *
+     * @return array{supported: bool, sessions: list<array<string, mixed>>}
+     */
+    public function pdsSessions(string $localUserId): array
+    {
+        $credentials = $this->requireCredentials($localUserId);
+        $account = $credentials['account'];
+        $response = $this->pdsRequest(
+            'GET',
+            $account->pdsUrl . '/xrpc/com.atproto.server.listSessions',
+            $account,
+        );
+
+        if ($response->status === 404 || $response->status === 501) {
+            return ['supported' => false, 'sessions' => []];
+        }
+        $this->assertPdsSuccess($response, $localUserId);
+
+        $data = $this->decode($response);
+        $sessions = [];
+        foreach (is_array($data['sessions'] ?? null) ? $data['sessions'] : [] as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            $session = [
+                'did' => is_string($entry['did'] ?? null) ? $entry['did'] : null,
+                'handle' => is_string($entry['handle'] ?? null) ? $entry['handle'] : null,
+                'email' => is_string($entry['email'] ?? null) ? $entry['email'] : null,
+                'email_confirmed' => ($entry['emailConfirmed'] ?? null) === true,
+                'active' => ($entry['active'] ?? null) !== false,
+                'created_at' => is_string($entry['createdAt'] ?? null) ? $entry['createdAt'] : null,
+                'expires_at' => is_string($entry['expiresAt'] ?? null) ? $entry['expiresAt'] : null,
+                'last_seen_at' => is_string($entry['lastSeenAt'] ?? null) ? $entry['lastSeenAt'] : null,
+                'current' => $this->isCurrentSession($entry, $account, $credentials['refresh_token']),
+            ];
+            if ($session['handle'] === null && $session['did'] === null) {
+                continue;
+            }
+            $sessions[] = $session;
+        }
+
+        return ['supported' => true, 'sessions' => $sessions];
+    }
+
+    /**
+     * One authenticated request to the linked PDS.
+     *
+     * OAuth access tokens are DPoP-bound, so the proof header is attached
+     * whenever a key is stored; exactly one `use_dpop_nonce` challenge is
+     * retried, mirroring `AtprotoPdsRequest`.
+     *
+     * @param array<string, string> $headers
+     */
+    private function pdsRequest(string $method, string $url, AtprotoAccount $account, string $body = '', array $headers = []): HttpResponse
+    {
+        $dpop = $account->dpop;
+        $nonce = null;
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $requestHeaders = $headers;
+            if ($dpop !== null) {
+                $requestHeaders['Authorization'] = 'DPoP ' . $account->accessToken;
+                $requestHeaders['DPoP'] = $dpop->proofForResource($method, $url, $account->accessToken, $nonce);
+            } else {
+                $requestHeaders['Authorization'] = 'Bearer ' . $account->accessToken;
+            }
+
+            $response = $this->request($method, $url, $requestHeaders, $body);
+            if ($dpop === null || $attempt === 1) {
+                return $response;
+            }
+
+            $nextNonce = $response->header('DPoP-Nonce');
+            if (!is_string($nextNonce) || trim($nextNonce) === ''
+                || ($response->status !== 400 && $response->status !== 401)
+            ) {
+                return $response;
+            }
+            $error = $this->decode($response);
+            if (($error['error'] ?? null) !== 'use_dpop_nonce') {
+                return $response;
+            }
+            $nonce = trim($nextNonce);
+        }
+
+        return $response;
+    }
+
+    /**
+     * @return array{account: AtprotoAccount, refresh_token: string}
+     */
+    private function requireCredentials(string $localUserId): array
+    {
+        $credentials = $this->credentials($localUserId);
+        if ($credentials === null) {
+            throw new BlueskyException(
+                409,
+                'bluesky_not_connected',
+                'Connect your Bluesky account first.',
+            );
+        }
+
+        return $credentials;
+    }
+
+    private function assertPdsSuccess(HttpResponse $response, string $localUserId): void
+    {
+        if ($response->isSuccessful()) {
+            return;
+        }
+
+        if ($response->status === 401 || $response->status === 403) {
+            // The stored credential was refused: it was revoked on the PDS or
+            // its scope is insufficient (app-password listings are refused to
+            // OAuth grants). Deactivate only on an outright refusal; a scope
+            // problem must not silently unlink a working connection.
+            if ($response->status === 401) {
+                $this->db->execute(
+                    'UPDATE atproto_account SET active = 0, updated_at = :updated_at WHERE account_id = :account_id',
+                    ['account_id' => $localUserId, 'updated_at' => Time::format($this->clock->now())],
+                );
+            }
+            $data = json_decode($response->body, true);
+            $message = is_array($data) && is_string($data['message'] ?? null) ? $data['message'] : null;
+            throw new BlueskyException(
+                $response->status === 401 ? 409 : 403,
+                $response->status === 401 ? 'bluesky_session_expired' : 'bluesky_pds_forbidden',
+                $message ?? ($response->status === 401
+                    ? 'The linked Bluesky session is no longer valid. Reconnect the account.'
+                    : 'The linked Bluesky account does not allow this action.'),
+            );
+        }
+
+        $data = json_decode($response->body, true);
+        $error = is_array($data) && is_string($data['error'] ?? null) ? $data['error'] : 'pds_error';
+        throw new BlueskyException(502, 'bluesky_pds_' . $error, 'The PDS refused the request (' . $error . ').');
+    }
+
+    /**
+     * @param array<string, mixed> $session
+     */
+    private function isCurrentSession(array $session, AtprotoAccount $account, string $refreshToken): bool
+    {
+        $refreshJwt = $session['refreshJwt'] ?? null;
+        if (is_string($refreshJwt) && $refreshJwt !== '' && hash_equals($refreshToken, $refreshJwt)) {
+            return true;
+        }
+        $accessJwt = $session['accessJwt'] ?? null;
+
+        return is_string($accessJwt) && $accessJwt !== '' && hash_equals($account->accessToken, $accessJwt);
     }
 
     /** @return array{did: string, handle: string, pds_url: string} */
@@ -335,6 +627,8 @@ final class BlueskyAccounts implements AtprotoAccountCollectionResolver
 
     public function disconnect(string $localUserId): bool
     {
+        $this->revokePdsSession($localUserId);
+
         return $this->db->transaction(function () use ($localUserId): bool {
             $account = $this->db->fetchOne(
                 'SELECT did FROM atproto_account WHERE account_id = :account_id',
@@ -364,6 +658,42 @@ final class BlueskyAccounts implements AtprotoAccountCollectionResolver
                 ['account_id' => $localUserId],
             ) > 0;
         });
+    }
+
+    /**
+     * Tells the PDS to delete the session this host holds, so disconnecting
+     * also revokes the credential server-side instead of leaving a live
+     * session behind. Best-effort: an unreachable or refusing PDS must never
+     * block the local unlink, and no token is ever logged or returned.
+     */
+    private function revokePdsSession(string $localUserId): void
+    {
+        $row = $this->row($localUserId);
+        if ($row === null) {
+            return;
+        }
+
+        try {
+            $refreshToken = $this->box->open((string) $row['refresh_token']);
+        } catch (SecretBoxException) {
+            return;
+        }
+        if ($refreshToken === '') {
+            return;
+        }
+
+        try {
+            // The lexicon authenticates deleteSession with the refresh token,
+            // not the access token; expired tokens simply fail and the local
+            // disconnect proceeds regardless.
+            $this->request(
+                'POST',
+                rtrim((string) $row['pds_url'], '/') . '/xrpc/com.atproto.server.deleteSession',
+                ['Authorization' => 'Bearer ' . $refreshToken, 'Accept' => 'application/json'],
+            );
+        } catch (\Throwable) {
+            // Revocation is best-effort; local state is authoritative here.
+        }
     }
 
     /**
