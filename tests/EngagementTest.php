@@ -487,7 +487,7 @@ final class EngagementTest extends TestCase
                     'actor_id' => $remoteActor,
                     'kind' => 'post',
                     'content' => $replyTo === null ? 'Remote root' : 'Remote reply',
-                    'published_at' => '2026-11-22T10:00:00Z',
+                    'published_at' => $this->server->runtime->clock->now()->format('Y-m-d\\TH:i:s\\Z'),
                     'in_reply_to_id' => $replyTo,
                 ],
             );

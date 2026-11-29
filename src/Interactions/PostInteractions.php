@@ -343,19 +343,24 @@ final class PostInteractions
         $favourites = new PdoFavouriteRepository($this->db);
 
         if (!$favourites->exists($viewerId, $post->id)) {
-            try {
-                $favourites->insert(new Favourite(
-                    userId: $viewerId,
-                    postId: $post->id,
-                    createdAt: $this->clock->now(),
-                ));
-            } catch (DatabaseException $exception) {
-                if (!$favourites->exists($viewerId, $post->id)) {
-                    throw $exception;
+            // The favourite row and its notification commit or roll back
+            // together: a notification write that fails cannot leave a like
+            // the author was never told about, and vice versa.
+            $this->db->transaction(function () use ($favourites, $viewerId, $post): void {
+                try {
+                    $favourites->insert(new Favourite(
+                        userId: $viewerId,
+                        postId: $post->id,
+                        createdAt: $this->clock->now(),
+                    ));
+                } catch (DatabaseException $exception) {
+                    if (!$favourites->exists($viewerId, $post->id)) {
+                        throw $exception;
+                    }
                 }
-            }
 
-            $this->notifications->recordFavourite($post->authorId, $viewerId, $post->id);
+                $this->notifications->recordFavourite($post->authorId, $viewerId, $post->id);
+            });
         }
 
         $mirror = $this->mirrorLike($viewerId, $post->id, true, $accountDid);
