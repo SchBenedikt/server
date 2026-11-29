@@ -21,9 +21,13 @@ php bin/doctor.php                 # paths, schema, key, database and mail
 ```
 
 `GET /readyz` is the readiness probe: it checks the database, the Core schema
-fingerprint, the worker heartbeat and queue depth, and returns `503` when the
-database or schema is not ready. `GET /healthz` remains the dependency-free
-liveness probe.
+fingerprint, the worker heartbeat, queue depth and feed freshness (the same
+signal as the admin *Federated feed* card), and returns `503` when the
+database or schema is not ready. `status` stays `ok` only when every check is
+green; an offline worker or a feed that has fallen behind reports `degraded`
+while `ready` remains `true`, so orchestrators can alert on freshness without
+taking the instance out of rotation. `GET /healthz` remains the
+dependency-free liveness probe.
 
 `php bin/worker.php` without `--once` is the supervised long-running worker.
 Stop it with `SIGTERM` or `Ctrl+C`; it finishes the current batch first.
