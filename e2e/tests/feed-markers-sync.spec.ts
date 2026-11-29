@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const PASSWORD = 'e2e-smoke-password';
 const MARKER_PATH = '/api/v1/markers/public';
@@ -33,14 +33,22 @@ test.describe('feed read markers across devices (#173)', () => {
 	test('the anchor written on one session governs the other', async ({ page, browser }) => {
 		const csrfA = await signIn(page, 'bob');
 		expect(csrfA).not.toBe('');
+		const origin = new URL(page.url()).origin;
 
-		// Device B is a second browser context: separate cookies and storage,
-		// same account — the two-devices case from the issue.
-		const contextB = await browser.newContext({ baseURL: new URL(page.url()).origin });
+		// Posts come from the admin account: alice's and bob's create budgets
+		// are shared across the whole suite, admin's is not.
+		const contextPosts = await browser.newContext({ baseURL: origin });
+		const poster = await contextPosts.newPage();
+		const contextB = await browser.newContext({ baseURL: origin });
 		const pageB = await contextB.newPage();
 		try {
+			const posterCsrf = await signIn(poster, 'admin');
+			expect(posterCsrf).not.toBe('');
+
+			// Device B is a second browser context: separate cookies and storage,
+			// same account — the two-devices case from the issue.
 			const first = `sync-a-${Date.now().toString(36)}`;
-			await createPost(page, csrfA, first);
+			await createPost(poster, posterCsrf, first);
 
 			// Device A visits the Local feed and leaves: the anchor advances
 			// server-side to the newest post on screen.
@@ -65,7 +73,7 @@ test.describe('feed read markers across devices (#173)', () => {
 			// is shared, not per-session.
 			await page.waitForTimeout(1100);
 			const second = `sync-b-${Date.now().toString(36)}`;
-			await createPost(page, csrfA, second);
+			await createPost(poster, posterCsrf, second);
 
 			await pageB.reload();
 			await expect(pageB.locator('.a-feed__list').getByText(second)).toBeVisible({ timeout: 15_000 });
@@ -78,6 +86,7 @@ test.describe('feed read markers across devices (#173)', () => {
 			const homeMarker = await (await pageB.request.get('/api/v1/markers/home')).json();
 			expect(homeMarker.marker ?? null).toBeNull();
 		} finally {
+			await contextPosts.close();
 			await contextB.close();
 		}
 	});
