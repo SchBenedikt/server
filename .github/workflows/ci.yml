@@ -150,6 +150,21 @@ jobs:
         working-directory: e2e
         run: npx playwright install --with-deps chromium
 
+      - name: Failure-detection canary
+        # Proves the gate notices API errors: the canary spec injects a 500
+        # on post creation and asserts success, so Playwright must exit
+        # non-zero. A pass here means the gate went blind — fail the build.
+        # Runs before the journeys because each Playwright invocation cleans
+        # test-results; the journeys' artifacts must be the ones uploaded.
+        working-directory: e2e
+        env:
+          E2E_GATE_CANARY: '1'
+        run: |
+          if npx playwright test gate-canary; then
+            echo "The release gate did not fail on an injected API error." >&2
+            exit 1
+          fi
+
       - name: Playwright journeys
         working-directory: e2e
         env:
@@ -157,6 +172,23 @@ jobs:
           ALOHASOCIAL_DB_USER: ${{ matrix.db == 'postgres' && 'postgres' || '' }}
           ALOHASOCIAL_DB_PASSWORD: ${{ matrix.db == 'postgres' && 'postgres' || '' }}
         run: npx playwright test
+
+      - name: Record release context
+        # Server/Core SHAs and runtime versions travel with the artifacts so
+        # a failure report says exactly what was tested (#198).
+        if: always()
+        working-directory: e2e
+        env:
+          ALOHASOCIAL_E2E_DB_DSN: ${{ matrix.db == 'postgres' && 'pgsql:host=127.0.0.1;port=5432;dbname=alohasocial_e2e' || '' }}
+        run: node scripts/release-context.mjs test-results/release-context.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-release-context-${{ matrix.db }}
+          path: e2e/test-results/release-context.json
+          if-no-files-found: warn
+          retention-days: 7
 
       - uses: actions/upload-artifact@v4
         if: failure()
