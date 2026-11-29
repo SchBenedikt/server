@@ -213,4 +213,21 @@ final class MetricsTest extends TestCase
         self::assertSame(200, $allowed->status);
         self::assertStringContainsString('aloha_http_requests_total', $allowed->body);
     }
+
+    public function testMetricsScrapeDegradesWhenTheDatabaseFails(): void
+    {
+        $server = new TestServer();
+        $server->createAccount('root', admin: true);
+        $session = $server->signIn('root');
+
+        // A broken queue table makes every gauge query throw; the scrape
+        // must still answer 200 and flag the collection error instead of
+        // taking the endpoint down with the database.
+        $server->runtime->database->execute('DROP TABLE social_job');
+
+        $response = $server->send('GET', '/metrics', ['cookies' => $session['cookies']]);
+        self::assertSame(200, $response->status);
+        self::assertStringContainsString('aloha_metrics_collection_errors 1', $response->body);
+        self::assertStringContainsString('aloha_http_requests_total', $response->body);
+    }
 }
