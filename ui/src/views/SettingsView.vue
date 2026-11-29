@@ -340,6 +340,7 @@ async function save(): Promise<void> {
 			default_quote_policy: current.default_quote_policy,
 			dm_policy: current.dm_policy,
 			show_boosts: current.show_boosts,
+			show_replies: current.show_replies,
 			discoverable: current.discoverable,
 			locked: current.locked,
 			notify_follows: current.notify_follows,
@@ -860,6 +861,18 @@ watch(signedIn, (value) => {
 						type="checkbox"
 						:checked="preferences.show_boosts"
 						@change="toggleFlag('show_boosts')"
+					>
+				</label>
+
+				<label class="a-settings__row">
+					<span>
+						<strong>{{ t('settings.showReplies') }}</strong>
+						<small>{{ t('settings.showRepliesHint') }}</small>
+					</span>
+					<input
+						type="checkbox"
+						:checked="preferences.show_replies"
+						@change="toggleFlag('show_replies')"
 					>
 				</label>
 

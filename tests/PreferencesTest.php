@@ -68,6 +68,7 @@ final class PreferencesTest extends TestCase
         self::assertTrue($preferences['notify_follows']);
         self::assertFalse($preferences['mirror_likes_to_atproto']);
         self::assertFalse($preferences['mirror_boosts_to_atproto']);
+        self::assertFalse($preferences['show_replies']);
         self::assertNull($preferences['mirror_atproto_account_did']);
         self::assertNull($preferences['updated_at']);
 
@@ -76,6 +77,7 @@ final class PreferencesTest extends TestCase
             'default_quote_policy' => 'followers',
             'dm_policy' => 'followers',
             'show_boosts' => false,
+            'show_replies' => true,
             'discoverable' => false,
             'notify_favourites' => false,
             'mirror_likes_to_atproto' => true,
@@ -89,6 +91,7 @@ final class PreferencesTest extends TestCase
         self::assertSame('followers', $saved['default_quote_policy']);
         self::assertSame('followers', $saved['dm_policy']);
         self::assertFalse($saved['show_boosts']);
+        self::assertTrue($saved['show_replies']);
         self::assertFalse($saved['discoverable']);
         self::assertFalse($saved['notify_favourites']);
         self::assertTrue($saved['mirror_likes_to_atproto']);
