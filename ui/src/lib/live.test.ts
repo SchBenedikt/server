@@ -51,11 +51,13 @@ describe('dispatchLiveUpdates', () => {
 		expect(announcePostUpdated).toHaveBeenCalledWith(item('b'));
 	});
 
-	it('announces an id present in both created and edited as created only', async () => {
+	it('announces an id present in both created and edited as created and updated', async () => {
+		// The created announcement may only queue a pending card; the update
+		// announcement is what repaints an already-open one.
 		posts.mockResolvedValue({ a: item('a') });
 		await dispatchLiveUpdates({ ...empty, created: ['a'], edited: ['a'] });
 		expect(announcePostCreated).toHaveBeenCalledTimes(1);
-		expect(announcePostUpdated).not.toHaveBeenCalled();
+		expect(announcePostUpdated).toHaveBeenCalledTimes(1);
 	});
 
 	it('skips ids the posts endpoint cannot hydrate', async () => {
