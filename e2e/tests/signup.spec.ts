@@ -37,12 +37,14 @@ async function attemptSignIn(page: Page, handle: string, password: string): Prom
 
 /**
  * The log mail transport writes one .eml per message; the worker delivers
- * the outbox every tick, so poll briefly for the message addressed to the
- * fresh account and return its verification link.
+ * the outbox every tick, so poll briefly for the messages addressed to the
+ * fresh account and return their verification links.
  */
-async function verificationLink(email: string): Promise<string> {
+async function verificationLinks(email: string, minCount = 1): Promise<string[]> {
+	const port = process.env.ALOHASOCIAL_E2E_PORT ?? 4173;
 	const deadline = Date.now() + 15_000;
 	while (Date.now() < deadline) {
+		const links = new Set<string>();
 		let files: string[] = [];
 		try {
 			files = readdirSync(MAIL_DIR).filter((name) => name.endsWith('.eml'));
@@ -56,12 +58,15 @@ async function verificationLink(email: string): Promise<string> {
 			}
 			const match = message.match(/verify-email\?token=([A-Za-z0-9_-]+)/);
 			if (match !== null) {
-				return `http://127.0.0.1:${process.env.ALOHASOCIAL_E2E_PORT ?? 4173}/verify-email?token=${match[1]}`;
+				links.add(`http://127.0.0.1:${port}/verify-email?token=${match[1]}`);
 			}
+		}
+		if (links.size >= minCount) {
+			return [...links];
 		}
 		await new Promise((resolve) => setTimeout(resolve, 500));
 	}
-	throw new Error(`No verification mail for ${email} in ${MAIL_DIR}`);
+	throw new Error(`Expected ${minCount} verification mail(s) for ${email} in ${MAIL_DIR}`);
 }
 
 async function adminCsrf(page: Page): Promise<string> {
@@ -90,12 +95,26 @@ test.describe('registration lifecycle (#194)', () => {
 		await attemptSignIn(page, handle, password);
 		expect(page.url()).not.toContain('/app');
 
-		const link = await verificationLink(email);
-		await page.goto(link);
+		const [staleLink] = await verificationLinks(email);
+
+		// Requesting a fresh link retires the outstanding token.
+		await page.goto('/verify-email');
+		await page.locator('#identifier').fill(email);
+		await page.locator('button[type="submit"]').click();
+		await expect(page.locator('body')).toContainText('Verification email sent');
+
+		const links = await verificationLinks(email, 2);
+		const link = links.find((candidate) => candidate !== staleLink);
+		expect(link, 'resend issued a fresh verification link').toBeTruthy();
+
+		await page.goto(staleLink!);
+		await expect(page.locator('body')).toContainText('Verification failed');
+
+		await page.goto(link!);
 		await expect(page.locator('body')).toContainText('Email verified');
 
 		// Verification links are single-use.
-		await page.goto(link);
+		await page.goto(link!);
 		await expect(page.locator('body')).toContainText('Verification failed');
 
 		// Mailbox proof moves the account to the approval stage: still no
@@ -142,7 +161,7 @@ test.describe('registration lifecycle (#194)', () => {
 		await signUp(page, { handle, email, password, invite: code });
 		await page.waitForURL(/\/login\?verify=1/, { timeout: 15_000 });
 
-		const link = await verificationLink(email);
+		const [link] = await verificationLinks(email);
 		await page.goto(link);
 		await expect(page.locator('body')).toContainText('Email verified');
 
