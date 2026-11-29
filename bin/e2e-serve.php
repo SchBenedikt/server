@@ -19,7 +19,11 @@ declare(strict_types=1);
  *        instance directory for inspection, ALOHASOCIAL_E2E_DB_DSN swaps the
  *        throwaway SQLite database for another PDO DSN (CI uses it to run the
  *        same journeys against PostgreSQL; pair it with ALOHASOCIAL_DB_USER
- *        and ALOHASOCIAL_DB_PASSWORD, which pass through to the instance).
+ *        and ALOHASOCIAL_DB_PASSWORD, which pass through to the instance),
+ *        ALOHASOCIAL_E2E_NO_SEED=1 skips the fixture accounts so the instance
+ *        stays fresh enough for the one-time web setup, and
+ *        ALOHASOCIAL_E2E_SETUP_TOKEN=1 prints a `SETUP_URL=` line with the
+ *        one-time setup link for specs that drive the /setup wizard.
  */
 
 $root = dirname(__DIR__);
@@ -92,19 +96,45 @@ if ($run(['bin/migrate.php']) !== 0) {
     exit(1);
 }
 
-$password = 'e2e-smoke-password';
-foreach ([['alice', 'alice@example.test', ''], ['bob', 'bob@example.test', ''], ['admin', 'admin@example.test', '--admin']] as [$handle, $email, $role]) {
-    $arguments = ['bin/create-account.php', $handle, $email, '--password=' . $password];
-    if ($role !== '') {
-        $arguments[] = $role;
-    }
-    if ($run($arguments) !== 0) {
-        fwrite(STDERR, 'Account creation failed for ' . $handle . ".\n");
-        exit(1);
+if (getenv('ALOHASOCIAL_E2E_NO_SEED') !== '1') {
+    $password = 'e2e-smoke-password';
+    foreach ([['alice', 'alice@example.test', ''], ['bob', 'bob@example.test', ''], ['admin', 'admin@example.test', '--admin']] as [$handle, $email, $role]) {
+        $arguments = ['bin/create-account.php', $handle, $email, '--password=' . $password];
+        if ($role !== '') {
+            $arguments[] = $role;
+        }
+        if ($run($arguments) !== 0) {
+            fwrite(STDERR, 'Account creation failed for ' . $handle . ".\n");
+            exit(1);
+        }
     }
 }
 
-fwrite(STDOUT, 'E2E instance ready on http://127.0.0.1:' . $port . ' (alice / ' . $password . ")\n");
+if (getenv('ALOHASOCIAL_E2E_SETUP_TOKEN') === '1') {
+    // setup-token.php prints the one-time /setup URL on stdout; forward just
+    // that line in a form specs can parse deterministically.
+    $process = proc_open(
+        [PHP_BINARY, 'bin/setup-token.php'],
+        [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $pipes,
+        $root,
+        array_merge((array) getenv(), $env),
+    );
+    if (is_resource($process)) {
+        $output = stream_get_contents($pipes[1]);
+        foreach ($pipes as $pipe) {
+            fclose($pipe);
+        }
+        proc_close($process);
+        foreach (preg_split('/\R/', (string) $output) ?: [] as $line) {
+            if (str_contains($line, '/setup?token=')) {
+                fwrite(STDOUT, 'SETUP_URL=' . trim($line) . "\n");
+            }
+        }
+    }
+}
+
+fwrite(STDOUT, 'E2E instance ready on http://127.0.0.1:' . $port . "\n");
 fwrite(STDOUT, 'Instance dir: ' . $dir . "\n");
 
 $serverEnv = array_merge((array) getenv(), $env);
