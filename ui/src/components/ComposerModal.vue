@@ -290,6 +290,11 @@ function saveDraft(): void {
 	}, 250);
 }
 
+function defaultVisibility(): 'public' | 'unlisted' | 'followers' {
+	const preferred = appState.preferences?.default_visibility;
+	return preferred === 'unlisted' || preferred === 'followers' ? preferred : 'public';
+}
+
 function restoreDraft(): void {
 	resetExtras();
 
@@ -300,13 +305,14 @@ function restoreDraft(): void {
 		content.value = '';
 		contentWarning.value = '';
 		showWarning.value = false;
-		visibility.value = 'public';
+		visibility.value = defaultVisibility();
 		return;
 	}
 
 	try {
 		const raw = localStorage.getItem(draftKey());
 		if (raw === null) {
+			visibility.value = defaultVisibility();
 			return;
 		}
 		const parsed = JSON.parse(raw) as Record<string, unknown>;
@@ -926,7 +932,7 @@ async function submit(): Promise<void> {
 		content.value = '';
 		contentWarning.value = '';
 		showWarning.value = false;
-		visibility.value = 'public';
+		visibility.value = defaultVisibility();
 		resetExtras();
 		closeComposer();
 		if (publishOnBluesky) {
