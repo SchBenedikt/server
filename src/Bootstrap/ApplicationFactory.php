@@ -76,9 +76,9 @@ use AlohaSocial\Server\Auth\LoginThrottle;
 use AlohaSocial\Server\Auth\MfaService;
 use AlohaSocial\Server\Community\Announcements;
 use AlohaSocial\Server\Community\Archives;
+use AlohaSocial\Server\Community\AudiencePreferencePolicy;
 use AlohaSocial\Server\Community\Collections;
 use AlohaSocial\Server\Community\Drafts;
-use AlohaSocial\Server\Community\DirectMessagePolicyAdapter;
 use AlohaSocial\Server\Community\Exports;
 use AlohaSocial\Server\Community\Imports;
 use AlohaSocial\Server\Community\FeaturedTags;
@@ -286,7 +286,8 @@ final class ApplicationFactory
             atprotoInbound: $atprotoInboundRepository,
             atprotoRemoteTargetPolicy: $atprotoTargetPolicy,
             localProfiles: new AccountProfileProvider($accounts, $preferences),
-            directMessagePolicy: new DirectMessagePolicyAdapter($preferences, $socialGraph),
+            directMessagePolicy: new AudiencePreferencePolicy($preferences, $socialGraph, 'dm_policy'),
+            quotePolicy: new AudiencePreferencePolicy($preferences, $socialGraph, 'default_quote_policy'),
             pdsRepository: $pdsRepository,
             pdsSecrets: $this->secretBox(),
             pdsDirectory: $pdsDirectory,
