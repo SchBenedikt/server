@@ -586,7 +586,40 @@ blocks (through the core `BlockService`, so the federated Block is queued)
 and follows (re-requested through `FollowingService` with the exported
 inbox URL — the peer still has to accept, nothing is claimed) — while
 deferred and unknown sections are reported and skipped. An optional
-`sections` list restricts the apply; re-running is idempotent.
+`sections` list restricts the apply; re-running is idempotent. The result
+carries an explicit identity mapping: the source account's local id and
+canonical ActivityPub URL next to the target account's, since graph rows
+already use canonical actor URLs while source-local post and list ids
+stay deferred until canonical mapping exists for those sections.
+
+Every export also carries a `manifest` block naming the format, version
+and exporter release, and the profile records the account's canonical
+`actor_id`, so an importer can verify it is reading a portable
+`aloha-account-export` document and map the source identity explicitly.
+
+`POST /api/v1/host/import/jobs` is the durable half of the same workflow:
+it validates the document exactly like the preview (an unrecognized
+format or version is a 422 before anything is stored), seals the export
+with the instance secret box — it contains the profile email and the
+whole archive — and queues a checkpointed job (202 with the job
+summary). One active job per account at a time; a second upload answers
+409 `import_running`, and an account that is disabled answers 403
+`account_disabled`. The worker drains queued jobs each tick and applies
+one section at a time, rewriting the checkpoint after every section, so
+a crash loses at most the section in flight — and every section apply is
+idempotent, which is what makes replaying it safe.
+
+`GET /api/v1/host/import/jobs` lists the account's jobs newest first and
+`GET /api/v1/host/import/jobs/{id}` returns one job with its per-section
+results so far and, once completed, the full report. A queued job is
+cancelled immediately by `POST …/cancel`; a running one is flagged
+`cancel_requested` and stops at the next section boundary, keeping the
+sections it already finished. `POST …/resume` requeues a failed or
+cancelled job from its checkpoint instead of starting over. Jobs stuck
+in `running` for fifteen minutes — a worker that died mid-import — are
+requeued automatically, and per-section failures are reported on that
+section while the remaining sections still run, so a partial import is
+visible rather than all-or-nothing.
 
 Settings → Your data exposes the workflow in the UI: **Import data**
 accepts an export JSON file, shows the preview (per-section row counts,

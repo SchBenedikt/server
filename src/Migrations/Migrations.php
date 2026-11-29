@@ -109,6 +109,7 @@ final class Migrations
             new Version202611290007LinkCards(),
             new Version202611290008GroupedConversations(),
             new Version202611290009ModerationAllowAndAppeals(),
+            new Version202611290010AccountImportJobs(),
         ];
     }
 }

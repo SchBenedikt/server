@@ -28,6 +28,7 @@ final class AccountErasureCoverageTest extends TestCase
      * listed once under the core registry.
      */
     private const HOST_ERASED = [
+        'account_import_job',
         'account_preference',
         'announcement',
         'atproto_account',

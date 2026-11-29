@@ -227,7 +227,9 @@ export interface ImportPreview {
 		instance_url: string | null;
 		instance_name: string | null;
 		exported_at: string | null;
+		local_id?: string | null;
 		handle: string | null;
+		actor_id?: string | null;
 	};
 	sections: ImportSectionInfo[];
 	not_transferred: { name: string; reason: string }[];
@@ -249,8 +251,36 @@ export interface ImportResult {
 	format: string;
 	version: number;
 	source: ImportPreview['source'];
+	target?: { account_id: string; actor_id: string; instance_url: string };
 	results: ImportSectionResult[];
 	not_transferred: { name: string; reason: string }[];
+}
+
+export type ImportJobStatus =
+	| 'queued'
+	| 'running'
+	| 'cancel_requested'
+	| 'completed'
+	| 'failed'
+	| 'cancelled';
+
+export interface ImportJob {
+	id: string;
+	status: ImportJobStatus;
+	format: string;
+	version: number;
+	sections: string[] | null;
+	progress: { total: number; done: number };
+	error: string | null;
+	created_at: string;
+	updated_at: string;
+	started_at: string | null;
+	finished_at: string | null;
+}
+
+export interface ImportJobDetail extends ImportJob {
+	results: Record<string, ImportSectionResult>;
+	report?: ImportResult & { job_id: string };
 }
 
 export interface HostSession {
@@ -3637,6 +3667,52 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 			}
 
 			return result;
+		},
+
+		async importJobCreate(document: unknown, sections?: string[]): Promise<ImportJob> {
+			const data = await request<{ job?: ImportJob }>(
+				'POST',
+				'/api/v1/host/import/jobs',
+				undefined,
+				sections === undefined ? { export: document } : { export: document, sections },
+			);
+			if (data?.job === undefined) {
+				throw new ApiError(0, 'import_failed', 'The import job could not be created.');
+			}
+
+			return data.job;
+		},
+
+		async importJobs(): Promise<ImportJob[]> {
+			const data = await request<{ jobs?: ImportJob[] }>('GET', '/api/v1/host/import/jobs');
+			return data?.jobs ?? [];
+		},
+
+		async importJob(id: string): Promise<ImportJobDetail> {
+			const data = await request<{ job?: ImportJobDetail }>('GET', `/api/v1/host/import/jobs/${id}`);
+			if (data?.job === undefined) {
+				throw new ApiError(0, 'import_failed', 'The import job could not be read.');
+			}
+
+			return data.job;
+		},
+
+		async importJobCancel(id: string): Promise<ImportJob> {
+			const data = await request<{ job?: ImportJob }>('POST', `/api/v1/host/import/jobs/${id}/cancel`);
+			if (data?.job === undefined) {
+				throw new ApiError(0, 'import_failed', 'The import job could not be cancelled.');
+			}
+
+			return data.job;
+		},
+
+		async importJobResume(id: string): Promise<ImportJob> {
+			const data = await request<{ job?: ImportJob }>('POST', `/api/v1/host/import/jobs/${id}/resume`);
+			if (data?.job === undefined) {
+				throw new ApiError(0, 'import_failed', 'The import job could not be resumed.');
+			}
+
+			return data.job;
 		},
 
 		async deleteAccount(): Promise<{ state: string }> {

@@ -170,6 +170,24 @@ function drainQueue(Runtime $runtime, int $limit): int
     }
 }
 
+/**
+ * Drain queued account-import jobs. Each job checkpoints after every
+ * section, so a crash or a cancel request resumes rather than restarts.
+ */
+function runImportJobs(Runtime $runtime): void
+{
+    try {
+        $processed = $runtime->importJobs->runBatch(2);
+        $runtime->admin->taskSuccess('imports');
+        if ($processed > 0) {
+            fwrite(STDOUT, 'Processed ' . $processed . " import job(s).\n");
+        }
+    } catch (Throwable $exception) {
+        $runtime->admin->taskFailure('imports', $exception->getMessage());
+        fwrite(STDERR, 'Import job batch failed: ' . $exception->getMessage() . "\n");
+    }
+}
+
 /** Complete host cleanup after Core's durable account erasure reaches `erased`. */
 function finalizeAccountErasures(Runtime $runtime): void
 {
@@ -215,6 +233,7 @@ if ($once) {
     finalizeAccountErasures($runtime);
     dispatchMailOutbox($runtime);
     dispatchPush($runtime);
+    runImportJobs($runtime);
     syncAtproto($runtime);
     refreshRemoteEngagement($runtime, 25);
     refreshRemoteActorProfiles($runtime, 25);
@@ -273,6 +292,7 @@ while (!$stop) {
     finalizeAccountErasures($runtime);
     dispatchMailOutbox($runtime);
     dispatchPush($runtime);
+    runImportJobs($runtime);
     syncAtproto($runtime);
 
     // Origin requests are rate-limited per peer, so a small batch once a

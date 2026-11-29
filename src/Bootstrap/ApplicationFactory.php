@@ -80,6 +80,7 @@ use AlohaSocial\Server\Community\AudiencePreferencePolicy;
 use AlohaSocial\Server\Community\Collections;
 use AlohaSocial\Server\Community\Drafts;
 use AlohaSocial\Server\Community\Exports;
+use AlohaSocial\Server\Community\ImportJobs;
 use AlohaSocial\Server\Community\Imports;
 use AlohaSocial\Server\Community\FeaturedTags;
 use AlohaSocial\Server\Community\FederatedTimeline;
@@ -356,6 +357,7 @@ final class ApplicationFactory
         );
 
         $instancePages = new InstancePages($database, $clock);
+        $imports = new Imports($database, $clock, $preferences, $featuredTags, $app->blocks, $app->following, $this->config);
 
         return new Runtime(
             config: $this->config,
@@ -471,7 +473,8 @@ final class ApplicationFactory
             liveUpdates: new LiveUpdates($database, $clock, $socialGraph),
             preferences: $preferences,
             exports: new Exports($database, $clock, $preferences, $this->config),
-            imports: new Imports($database, $clock, $preferences, $featuredTags, $app->blocks, $app->following),
+            imports: $imports,
+            importJobs: new ImportJobs($database, $clock, $imports, $accounts, $this->secretBox(), $this->config),
             followRequests: new FollowRequests(
                 $database,
                 $clock,
