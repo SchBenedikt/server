@@ -237,7 +237,9 @@ async function bootstrap(): Promise<void> {
 
 		setSession(user, profile, adminSession, moderatorSession);
 		try {
-			applyDensity((await getApi().preferences()).ui_density);
+			const preferences = await getApi().preferences();
+			appState.preferences = preferences;
+			applyDensity(preferences.ui_density);
 		} catch {
 			// Density is cosmetic; a failed lookup keeps the default.
 		}

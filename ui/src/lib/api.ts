@@ -299,7 +299,7 @@ export interface Api {
 	publicTimelinePage(limit?: number, before?: string | null, beforeId?: string | null, media?: string): Promise<TimelinePageData>;
 	federatedTimelinePage(limit?: number, before?: string | null, beforeId?: string | null, tag?: string, media?: string): Promise<TimelinePageData>;
 	homeTimeline(limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelineItem[]>;
-	homeTimelinePage(limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelinePageData>;
+	homeTimelinePage(limit?: number, before?: string | null, beforeId?: string | null, hideBoosts?: boolean): Promise<TimelinePageData>;
 	directTimelinePage(limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelinePageData>;
 	markConversationRead(postId: string): Promise<void>;
 	dismissConversation(postId: string): Promise<void>;
@@ -1460,8 +1460,9 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 		};
 	}
 
-	function homeTimelinePage(limit: number, before?: string | null, beforeId?: string | null): Promise<TimelinePageData> {
-		return pagedTimeline('/api/v1/timelines/home', limit, before, beforeId);
+	function homeTimelinePage(limit: number, before?: string | null, beforeId?: string | null, hideBoosts = false): Promise<TimelinePageData> {
+		return pagedTimeline('/api/v1/timelines/home', limit, before, beforeId,
+			hideBoosts ? { hide_boosts: 'true' } : undefined);
 	}
 
 	function directTimelinePage(limit: number, before?: string | null, beforeId?: string | null): Promise<TimelinePageData> {
@@ -1563,8 +1564,8 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 			return homeTimelinePage(limit, before, beforeId).then((page) => page.posts);
 		},
 
-		homeTimelinePage(limit = 20, before = null, beforeId = null): Promise<TimelinePageData> {
-			return homeTimelinePage(limit, before, beforeId);
+		homeTimelinePage(limit = 20, before = null, beforeId = null, hideBoosts = false): Promise<TimelinePageData> {
+			return homeTimelinePage(limit, before, beforeId, hideBoosts);
 		},
 
 		directTimelinePage(limit = 20, before = null, beforeId = null): Promise<TimelinePageData> {
