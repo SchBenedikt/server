@@ -45,6 +45,8 @@ final class UpdateCommandTest extends TestCase
         self::assertSame(0, $status, $error);
         self::assertStringContainsString('Backup:', $output);
         self::assertStringContainsString('Accounts preserved: 2', $output);
+        self::assertStringContainsString('Build: server ', $output);
+        self::assertStringContainsString('Upgrade report: 1 migration(s) applied', $output);
         self::assertStringNotContainsString('safety backup', $error);
 
         self::assertSame(2, $this->accountCount());
