@@ -445,6 +445,48 @@ post-upgrade `SELECT version, core_version, core_reference FROM
 schema_migration ORDER BY version DESC LIMIT 5` shows exactly which build
 produced the current schema.
 
+Every `bin/update.php` run that gets past preflight also persists a JSON
+report under `var/upgrades/` (`upgrade-<UTC timestamp>-<id>.json`, with
+`last.json` mirroring the newest one). The report records the outcome
+(`success` or `failed`), start/finish timestamps, the server and Core
+builds (version plus commit reference), the schema version before and
+after, the pending and applied migration lists, account and invariant
+row counts on both sides, the safety backup path and the error message
+on failure. Diffing two reports is the quickest way to answer "what did
+release X change" without reading deploy logs; failed runs are reported
+too, so a botched upgrade leaves evidence next to the backup it points
+at. Reports are best-effort: if `var/upgrades` is not writable the
+upgrade still succeeds and only a warning is printed.
+
+### Migration authoring conventions
+
+Migrations follow expand → backfill → contract so a running app never
+meets a schema it cannot serve:
+
+- **Expand first.** A release may only add columns/tables or widen
+  constraints. New code must keep working against the previous schema
+  generation for the length of one release, because the app and worker
+  keep serving while `bin/update.php` runs.
+- **Backfill in bounded steps.** Data fixes belong in the migration's
+  `up()` but must be chunked (keyset pagination over the table, one
+  transaction per chunk via `SchemaUpgrade` helpers) so a large install
+  does not hold one giant transaction; record progress so a retry
+  resumes instead of restarting.
+- **Contract later.** Dropping or renaming a column the previous
+  release still reads waits for the *next* release, after operators had
+  a full upgrade window. `down()` documents intent but rollback of a
+  shipped migration is a restore of the verified backup, not a schema
+  downgrade — `bin/update.php` never auto-resets data.
+- **Provenance.** `MigrationRunner` stamps each applied row with the
+  Core version and commit reference; keep `version()` values
+  monotonically increasing and never edit an already-released
+  migration — ship a new version instead (the runner verifies
+  checksums and refuses drift).
+- **Verify.** Every migration should leave the invariant tables
+  (`account`, `social_post`, `social_follower`, `social_following`,
+  `social_attachment`) at least as large as before; `bin/update.php`
+  enforces this and names the table when a migration loses rows.
+
 The admin **Instance** page additionally reports `server_build` (the
 `ALOHASOCIAL_BUILD_ID` the image was built with — the published Docker
 image sets it to the commit SHA) and `ui_bundle` (a hash of the committed
