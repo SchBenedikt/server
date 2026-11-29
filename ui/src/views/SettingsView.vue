@@ -3,10 +3,10 @@
  * SPDX-FileCopyrightText: 2026 Aloha Social contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppIcon from '../components/AppIcon.vue';
 import PageHeader from '../components/PageHeader.vue';
-import { getApi, type AccountMoveStatus, type AtprotoHandleVerification, type AtprotoIdentityData, type AtprotoSessionEntry, type EmailChangeStatus, type HostSession, type ImportPreview, type ImportResult, type MfaEnrollment, type MfaStatus, loadErrorMessage } from '../lib/api';
+import { getApi, type AccountMoveStatus, type AtprotoHandleVerification, type AtprotoIdentityData, type AtprotoSessionEntry, type EmailChangeStatus, type HostSession, type ImportJob, type ImportJobDetail, type ImportJobStatus, type ImportPreview, type ImportResult, type ImportSectionResult, type MfaEnrollment, type MfaStatus, loadErrorMessage } from '../lib/api';
 import { absoluteTime, relativeTime } from '../lib/format';
 import { applyDensity } from '../lib/density';
 import { setLocale, t } from '../lib/i18n';
@@ -37,6 +37,11 @@ const importPreview = ref<ImportPreview | null>(null);
 const importDocument = ref<unknown>(null);
 const importResult = ref<ImportResult | null>(null);
 const importError = ref('');
+const importJobs = ref<ImportJob[]>([]);
+const importJobDetails = ref<Record<string, ImportJobDetail>>({});
+const importJobOpen = ref('');
+const importJobBusy = ref('');
+let importJobsTimer: number | undefined;
 const confirmDeletion = ref(false);
 const error = ref('');
 const preferences = ref<AccountPreferences | null>(null);
@@ -240,6 +245,7 @@ async function load(): Promise<void> {
 		} catch {
 			sessions.value = [];
 		}
+		await refreshImportJobs();
 		try {
 			mfa.value = await getApi().mfaStatus();
 		} catch {
@@ -726,6 +732,104 @@ function importSourceLabel(preview: ImportPreview): string {
 	return parts.length > 0 ? parts.join(' · ') : t('settings.import.unknownSource');
 }
 
+function importJobStatusLabel(status: ImportJobStatus): string {
+	return t(`settings.importJobs.status.${status}`);
+}
+
+function importJobResults(job: ImportJob): ImportSectionResult[] {
+	const detail = importJobDetails.value[job.id];
+	return detail === undefined ? [] : Object.values(detail.results);
+}
+
+async function refreshImportJobs(): Promise<void> {
+	if (!signedIn.value) {
+		return;
+	}
+
+	try {
+		importJobs.value = await getApi().importJobs();
+	} catch {
+		importJobs.value = [];
+	}
+
+	if (importJobOpen.value !== '') {
+		await refreshImportJobDetail(importJobOpen.value);
+	}
+}
+
+async function refreshImportJobDetail(id: string): Promise<void> {
+	try {
+		const detail = await getApi().importJob(id);
+		importJobDetails.value = { ...importJobDetails.value, [id]: detail };
+	} catch {
+		// Keep the last known detail while the job keeps running.
+	}
+}
+
+async function toggleImportJobDetail(job: ImportJob): Promise<void> {
+	if (importJobOpen.value === job.id) {
+		importJobOpen.value = '';
+		return;
+	}
+
+	importJobOpen.value = job.id;
+	if (importJobDetails.value[job.id] === undefined) {
+		await refreshImportJobDetail(job.id);
+	}
+}
+
+async function cancelImportJob(job: ImportJob): Promise<void> {
+	if (importJobBusy.value !== '') {
+		return;
+	}
+
+	importJobBusy.value = job.id;
+	try {
+		const updated = await getApi().importJobCancel(job.id);
+		importJobs.value = importJobs.value.map((entry) => (entry.id === job.id ? updated : entry));
+	} catch (caught) {
+		showToast(loadErrorMessage(caught, t('settings.importJobs.cancelFailed')), 'error');
+	} finally {
+		importJobBusy.value = '';
+	}
+}
+
+async function resumeImportJob(job: ImportJob): Promise<void> {
+	if (importJobBusy.value !== '') {
+		return;
+	}
+
+	importJobBusy.value = job.id;
+	try {
+		const updated = await getApi().importJobResume(job.id);
+		importJobs.value = importJobs.value.map((entry) => (entry.id === job.id ? updated : entry));
+	} catch (caught) {
+		showToast(loadErrorMessage(caught, t('settings.importJobs.resumeFailed')), 'error');
+	} finally {
+		importJobBusy.value = '';
+	}
+}
+
+async function startImportJob(): Promise<void> {
+	if (importDocument.value === null || importBusy.value || importJobBusy.value !== '') {
+		return;
+	}
+
+	importJobBusy.value = 'new';
+	importError.value = '';
+	try {
+		await getApi().importJobCreate(importDocument.value);
+		importDocument.value = null;
+		importPreview.value = null;
+		await refreshImportJobs();
+		showToast(t('settings.importJobs.queuedToast'), 'success');
+	} catch (caught) {
+		importError.value = loadErrorMessage(caught, t('settings.importJobs.createFailed'));
+	} finally {
+		importJobBusy.value = '';
+	}
+}
+
 async function deleteAccount(): Promise<void> {
 	if (deleting.value) {
 		return;
@@ -980,6 +1084,11 @@ onMounted(() => {
 		window.history.replaceState({}, '', window.location.pathname + window.location.hash);
 	}
 	load();
+	importJobsTimer = window.setInterval(() => void refreshImportJobs(), 10_000);
+});
+
+onBeforeUnmount(() => {
+	window.clearInterval(importJobsTimer);
 });
 watch(signedIn, (value) => {
 	if (value) {
@@ -989,6 +1098,9 @@ watch(signedIn, (value) => {
 		notificationPolicy.value = null;
 		accountMove.value = null;
 		moveTarget.value = '';
+		importJobs.value = [];
+		importJobDetails.value = {};
+		importJobOpen.value = '';
 	}
 });
 </script>
@@ -1829,14 +1941,25 @@ watch(signedIn, (value) => {
 							<span v-if="section.reason !== null" class="a-import__reason">{{ section.reason }}</span>
 						</li>
 					</ul>
-					<button
-						type="button"
-						class="a-btn a-btn--small"
-						:disabled="importBusy || !importPreview.apply.available"
-						@click="applyImport"
-					>
-						{{ importBusy ? t('settings.importing') : t('settings.applyImport') }}
-					</button>
+					<div class="a-import__buttons">
+						<button
+							type="button"
+							class="a-btn a-btn--small"
+							:disabled="importBusy || !importPreview.apply.available"
+							@click="applyImport"
+						>
+							{{ importBusy ? t('settings.importing') : t('settings.applyImport') }}
+						</button>
+						<button
+							type="button"
+							class="a-btn a-btn--ghost a-btn--small"
+							:disabled="importBusy || importJobBusy !== '' || !importPreview.apply.available"
+							@click="startImportJob"
+						>
+							<AppIcon name="clock" :size="15" />
+							{{ importJobBusy === 'new' ? t('common.working') : t('settings.importJobStart') }}
+						</button>
+					</div>
 				</div>
 				<div v-if="importResult !== null" class="a-import">
 					<ul class="a-import__sections">
@@ -1847,6 +1970,66 @@ watch(signedIn, (value) => {
 								{{ t('settings.import.appliedCount', { count: result.rows ?? 0 }) }}<template v-if="(result.skipped_rows ?? 0) > 0">, {{ t('settings.import.skippedCount', { count: result.skipped_rows ?? 0 }) }}</template>
 							</span>
 							<span v-else-if="result.reason !== undefined" class="a-import__reason">{{ result.reason }}</span>
+						</li>
+					</ul>
+				</div>
+				<div v-if="importJobs.length > 0" class="a-import">
+					<p class="a-settings__hint">
+						{{ t('settings.importJobs.hint') }}
+					</p>
+					<ul class="a-import__jobs">
+						<li v-for="job in importJobs" :key="job.id" class="a-import__job">
+							<div class="a-import__job-head">
+								<span class="a-import__badge" :class="`a-import__badge--job-${job.status}`">
+									{{ importJobStatusLabel(job.status) }}
+								</span>
+								<span class="a-import__rows">
+									{{ t('settings.importJobs.progress', { done: job.progress.done, total: job.progress.total }) }}
+								</span>
+								<span class="a-import__reason">{{ sessionDate(job.created_at) }}</span>
+							</div>
+							<p v-if="job.error !== null" class="a-form-error" role="alert">{{ job.error }}</p>
+							<div class="a-import__job-actions">
+								<button
+									v-if="job.status === 'queued' || job.status === 'running'"
+									type="button"
+									class="a-btn a-btn--ghost a-btn--small"
+									:disabled="importJobBusy !== ''"
+									@click="cancelImportJob(job)"
+								>
+									{{ importJobBusy === job.id ? t('common.working') : t('settings.importJobs.cancel') }}
+								</button>
+								<button
+									v-else-if="job.status === 'failed' || job.status === 'cancelled'"
+									type="button"
+									class="a-btn a-btn--ghost a-btn--small"
+									:disabled="importJobBusy !== ''"
+									@click="resumeImportJob(job)"
+								>
+									{{ importJobBusy === job.id ? t('common.working') : t('settings.importJobs.resume') }}
+								</button>
+								<button
+									type="button"
+									class="a-btn a-btn--ghost a-btn--small"
+									@click="toggleImportJobDetail(job)"
+								>
+									{{ importJobOpen === job.id ? t('settings.importJobs.hideDetails') : t('settings.importJobs.details') }}
+								</button>
+							</div>
+							<ul v-if="importJobOpen === job.id && importJobDetails[job.id] !== undefined" class="a-import__sections">
+								<li
+									v-for="result in importJobResults(job)"
+									:key="result.name"
+									class="a-import__section"
+								>
+									<span class="a-import__name">{{ result.name }}</span>
+									<span class="a-import__badge" :class="`a-import__badge--${result.status}`">{{ result.status }}</span>
+									<span v-if="result.status === 'applied'" class="a-import__rows">
+										{{ t('settings.import.appliedCount', { count: result.rows ?? 0 }) }}<template v-if="(result.skipped_rows ?? 0) > 0">, {{ t('settings.import.skippedCount', { count: result.skipped_rows ?? 0 }) }}</template>
+									</span>
+									<span v-else-if="result.reason !== undefined" class="a-import__reason">{{ result.reason }}</span>
+								</li>
+							</ul>
 						</li>
 					</ul>
 				</div>
