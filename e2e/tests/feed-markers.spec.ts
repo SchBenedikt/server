@@ -39,7 +39,7 @@ test.describe('feed read markers (#173)', () => {
 				console.log('BROWSER', message.type(), message.text());
 			}
 		});
-		const csrf = await signIn(page, 'alice');
+		const csrf = await signIn(page, 'bob');
 		expect(csrf).not.toBe('');
 
 		const first = `read-a-${Date.now().toString(36)}`;
@@ -100,7 +100,7 @@ test.describe('feed read markers (#173)', () => {
 	});
 
 	test('the unread divider offers an explicit mark-all-as-read action', async ({ page }) => {
-		const csrf = await signIn(page, 'alice');
+		const csrf = await signIn(page, 'bob');
 		expect(csrf).not.toBe('');
 
 		await createPost(page, csrf, `markread-a-${Date.now().toString(36)}`);
