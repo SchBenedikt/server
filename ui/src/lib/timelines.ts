@@ -166,7 +166,10 @@ export function useTimeline(source: () => TimelineSource) {
 				// the core still applies blocks, mutes and visibility itself.
 				const hideBoosts = appState.preferences?.show_boosts === false;
 				const showReplies = appState.preferences?.show_replies === true;
-				return api.homeTimelinePage(PAGE_SIZE, beforeTime, beforeId, hideBoosts, showReplies).then((page) => ({
+				// Replies opt-in doubles as the grouped-conversation view: the core
+				// collapses each verified thread into one card instead of listing
+				// every reply as a separate timeline row.
+				return api.homeTimelinePage(PAGE_SIZE, beforeTime, beforeId, hideBoosts, showReplies, showReplies).then((page) => ({
 					posts: page.posts,
 					consumed: page.posts.length,
 					nextCursor: page.nextCursor,
