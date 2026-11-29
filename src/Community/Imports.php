@@ -26,6 +26,7 @@ use AlohaSocial\Core\Service\MuteService;
 use AlohaSocial\Core\Support\RandomIdGenerator;
 use AlohaSocial\Core\Support\Time;
 use AlohaSocial\Server\Accounts\Account;
+use AlohaSocial\Server\Config\HostConfig;
 
 use function array_key_exists;
 use function array_fill_keys;
@@ -34,6 +35,7 @@ use function count;
 use function in_array;
 use function is_array;
 use function is_string;
+use function rawurlencode;
 use function sprintf;
 
 /**
@@ -113,6 +115,7 @@ final class Imports
         'exported_at',
         'instance',
         'profile',
+        'manifest',
     ];
 
     /**
@@ -150,6 +153,7 @@ final class Imports
         private readonly FeaturedTags $featuredTags,
         private readonly BlockService $blockService,
         private readonly FollowingService $followingService,
+        private readonly HostConfig $config,
     ) {
         $this->hashtags = new FollowedHashtagService(
             new PdoFollowedHashtagRepository($db),
@@ -251,9 +255,86 @@ final class Imports
             'format' => self::FORMAT,
             'version' => self::SUPPORTED_VERSION,
             'source' => $analysis['source'],
+            'target' => $this->target($account),
             'results' => $results,
             'not_transferred' => $analysis['not_transferred'],
         ];
+    }
+
+    /**
+     * Applies exactly one section of an export and returns its result entry,
+     * in the same shape `apply()` reports per section. Import jobs use this
+     * as their checkpoint unit: one call per section, recorded before the
+     * next starts, so an interrupted run resumes at the next section.
+     * Deferred and unknown sections report `skipped` exactly like `apply()`.
+     *
+     * @param array<string, mixed> $payload decoded export document
+     *
+     * @return array<string, mixed>
+     */
+    public function applyOne(Account $account, array $payload, string $name): array
+    {
+        $analysis = $this->analyze($payload);
+        foreach ($analysis['sections'] as $section) {
+            if ($section['name'] !== $name) {
+                continue;
+            }
+            if ($section['disposition'] !== 'local') {
+                return [
+                    'name' => $name,
+                    'disposition' => $section['disposition'],
+                    'status' => 'skipped',
+                    'reason' => $section['reason'],
+                ];
+            }
+
+            try {
+                $outcome = $this->applySection($account->id, $name, $payload[$name]);
+
+                return [
+                    'name' => $name,
+                    'disposition' => 'local',
+                    'status' => 'applied',
+                    'rows' => $outcome['rows'],
+                    'skipped_rows' => $outcome['skipped'],
+                    'detail' => $outcome['detail'],
+                ];
+            } catch (\Throwable $caught) {
+                return [
+                    'name' => $name,
+                    'disposition' => 'local',
+                    'status' => 'failed',
+                    'reason' => $caught->getMessage(),
+                ];
+            }
+        }
+
+        throw CommunityException::invalid('This section is not part of the export.', [
+            'section' => $name,
+        ]);
+    }
+
+    /**
+     * The explicit local/remote identity mapping for an import report: the
+     * source account's own id and canonical ActivityPub URL next to the
+     * target account's. Graph rows carry canonical actor URLs and need no
+     * further mapping; source-local post, list and attachment ids stay
+     * deferred until canonical mapping exists for those sections.
+     *
+     * @return array<string, mixed>
+     */
+    private function target(Account $account): array
+    {
+        return [
+            'account_id' => $account->id,
+            'actor_id' => $this->actorId($account->id),
+            'instance_url' => $this->config->instanceUrl,
+        ];
+    }
+
+    private function actorId(string $accountId): string
+    {
+        return $this->config->instanceUrl . '/@' . rawurlencode($accountId);
     }
 
     /**
@@ -327,7 +408,9 @@ final class Imports
                 'instance_url' => is_string($instance['url'] ?? null) ? $instance['url'] : null,
                 'instance_name' => is_string($instance['name'] ?? null) ? $instance['name'] : null,
                 'exported_at' => is_string($payload['exported_at'] ?? null) ? $payload['exported_at'] : null,
+                'local_id' => is_string($profile['id'] ?? null) ? $profile['id'] : null,
                 'handle' => is_string($profile['handle'] ?? null) ? $profile['handle'] : null,
+                'actor_id' => is_string($profile['actor_id'] ?? null) ? $profile['actor_id'] : null,
             ],
             'sections' => $sections,
             'not_transferred' => $notTransferred,
