@@ -62,6 +62,21 @@ final class FakeBlueskyHttpClient implements BoundedHttpClient
 
     public ?int $resolveHandleStatus = null;
 
+    /** @var list<array{name: string, createdAt: string, privileged: bool}> */
+    public array $appPasswords = [];
+
+    public ?int $appPasswordsStatus = null;
+
+    /** @var list<array<string, mixed>> */
+    public array $pdsSessionsList = [];
+
+    public ?int $pdsSessionsStatus = null;
+
+    /** @var list<string> Authorization headers seen by deleteSession. */
+    public array $deletedSessionTokens = [];
+
+    public bool $rejectDeleteSession = false;
+
     /** @var array<string, array{cid: string, value: array<string, mixed>}> */
     public array $records = [];
 
@@ -173,6 +188,51 @@ final class FakeBlueskyHttpClient implements BoundedHttpClient
             return new HttpResponse(200, [], '{}');
         }
 
+        if (str_contains($url, 'com.atproto.server.listAppPasswords')) {
+            if ($this->appPasswordsStatus !== null) {
+                return new HttpResponse($this->appPasswordsStatus, [], '{"error":"BadToken"}');
+            }
+
+            return new HttpResponse(200, [], json_encode(['passwords' => $this->appPasswords], JSON_THROW_ON_ERROR));
+        }
+
+        if (str_contains($url, 'com.atproto.server.createAppPassword')) {
+            $record = json_decode($body, true, 64, JSON_THROW_ON_ERROR);
+            $name = is_string($record['name'] ?? null) ? $record['name'] : '';
+            $entry = ['name' => $name, 'createdAt' => '2026-11-29T10:00:00.000Z', 'privileged' => ($record['privileged'] ?? null) === true];
+            $this->appPasswords[] = $entry;
+
+            return new HttpResponse(200, [], json_encode($entry + ['password' => 'abcd-efgh-ijkl-mnop'], JSON_THROW_ON_ERROR));
+        }
+
+        if (str_contains($url, 'com.atproto.server.revokeAppPassword')) {
+            $record = json_decode($body, true, 64, JSON_THROW_ON_ERROR);
+            $name = is_string($record['name'] ?? null) ? $record['name'] : '';
+            $this->appPasswords = array_values(array_filter(
+                $this->appPasswords,
+                static fn (array $entry): bool => $entry['name'] !== $name,
+            ));
+
+            return new HttpResponse(200, [], '{}');
+        }
+
+        if (str_contains($url, 'com.atproto.server.listSessions')) {
+            if ($this->pdsSessionsStatus !== null) {
+                return new HttpResponse($this->pdsSessionsStatus, [], '{"error":"NotSupported"}');
+            }
+
+            return new HttpResponse(200, [], json_encode(['sessions' => $this->pdsSessionsList], JSON_THROW_ON_ERROR));
+        }
+
+        if (str_contains($url, 'com.atproto.server.deleteSession')) {
+            if ($this->rejectDeleteSession) {
+                throw new HttpClientException('PDS unavailable');
+            }
+            $this->deletedSessionTokens[] = $headers['Authorization'] ?? '';
+
+            return new HttpResponse(200, [], '{}');
+        }
+
         throw new HttpClientException('Unexpected URL: ' . $url);
     }
 
@@ -206,7 +266,17 @@ final class FakeBlueskyHttpClient implements BoundedHttpClient
         ];
     }
 
-    private function jwt(string $label, int $expiresAt): string
+    /** @var array<string, string> */
+    private array $jwtCache = [];
+
+    public function jwt(string $label, int $expiresAt): string
+    {
+        // Deterministic per label so tests can compare a stored token with a
+        // freshly generated expectation without racing the wall clock.
+        return $this->jwtCache[$label] ??= $this->mintJwt($label, $expiresAt);
+    }
+
+    private function mintJwt(string $label, int $expiresAt): string
     {
         $encode = static fn (array $value): string => rtrim(strtr(base64_encode(
             json_encode($value, JSON_THROW_ON_ERROR),
@@ -411,6 +481,143 @@ final class BlueskyAccountTest extends TestCase
         self::assertSame(1, (int) $this->server->runtime->database->fetchValue(
             "SELECT COUNT(*) FROM social_atproto_interaction WHERE local_user_id = 'alice' AND account_did = 'did:plc:native'",
         ));
+    }
+
+    public function testStatusReportsTheLinkedKindAndAppPasswordMethod(): void
+    {
+        self::assertSame(['connected' => false], $this->bluesky->status('alice'));
+
+        $this->bluesky->connect('alice', 'alice.bsky.social', 'abcd-efgh-ijkl-mnop');
+
+        $status = $this->bluesky->status('alice');
+        self::assertTrue($status['connected']);
+        self::assertSame('linked', $status['kind']);
+        self::assertSame('app_password', $status['auth_method']);
+        self::assertArrayNotHasKey('scopes', $status);
+        self::assertArrayNotHasKey('password', $status);
+    }
+
+    public function testAppPasswordsCanBeListedCreatedAndRevoked(): void
+    {
+        $this->bluesky->connect('alice', 'alice.bsky.social', 'abcd-efgh-ijkl-mnop');
+
+        $empty = $this->bluesky->appPasswords('alice');
+        self::assertTrue($empty['supported']);
+        self::assertSame([], $empty['passwords']);
+
+        $created = $this->bluesky->createAppPassword('alice', 'photos-app');
+        self::assertSame('photos-app', $created['name']);
+        self::assertSame('abcd-efgh-ijkl-mnop', $created['password']);
+        self::assertFalse($created['privileged']);
+
+        $listed = $this->bluesky->appPasswords('alice');
+        self::assertCount(1, $listed['passwords']);
+        self::assertSame('photos-app', $listed['passwords'][0]['name']);
+        self::assertArrayNotHasKey('password', $listed['passwords'][0]);
+
+        $remaining = $this->bluesky->revokeAppPassword('alice', 'photos-app');
+        self::assertSame([], $remaining['passwords']);
+    }
+
+    public function testAppPasswordNamesAreValidatedBeforeAnyRequest(): void
+    {
+        $this->bluesky->connect('alice', 'alice.bsky.social', 'abcd-efgh-ijkl-mnop');
+        $before = count($this->http->requests);
+
+        foreach (['', '   ', str_repeat('x', 65), "bad\nname"] as $name) {
+            try {
+                $this->bluesky->createAppPassword('alice', $name);
+                self::fail('Invalid app password name must be rejected: ' . $name);
+            } catch (BlueskyException $error) {
+                self::assertSame('bluesky_app_password_name_invalid', $error->errorCode);
+            }
+        }
+
+        self::assertCount($before, $this->http->requests);
+    }
+
+    public function testPdsSessionsMarkTheCurrentSessionWithoutLeakingTokens(): void
+    {
+        $this->bluesky->connect('alice', 'alice.bsky.social', 'abcd-efgh-ijkl-mnop');
+
+        $refreshJwt = $this->http->session('ignored', 'refresh-1')['refreshJwt'];
+        $this->http->pdsSessionsList = [
+            [
+                'did' => 'did:plc:alice123',
+                'handle' => 'alice.bsky.social',
+                'email' => 'alice@example.test',
+                'emailConfirmed' => true,
+                'active' => true,
+                'createdAt' => '2026-11-20T10:00:00.000Z',
+                'expiresAt' => '2026-11-29T10:00:00.000Z',
+                'lastSeenAt' => '2026-11-28T10:00:00.000Z',
+                'refreshJwt' => $refreshJwt,
+                'accessJwt' => 'must-not-leak',
+            ],
+            [
+                'did' => 'did:plc:alice123',
+                'handle' => 'alice.bsky.social',
+                'active' => false,
+                'createdAt' => '2026-01-01T00:00:00.000Z',
+                'refreshJwt' => 'someone-elses-token',
+            ],
+        ];
+
+        $result = $this->bluesky->pdsSessions('alice');
+
+        self::assertTrue($result['supported']);
+        self::assertCount(2, $result['sessions']);
+        self::assertTrue($result['sessions'][0]['current']);
+        self::assertFalse($result['sessions'][1]['current']);
+        self::assertFalse($result['sessions'][1]['active']);
+        self::assertSame('2026-11-20T10:00:00.000Z', $result['sessions'][0]['created_at']);
+
+        $encoded = json_encode($result, JSON_THROW_ON_ERROR);
+        self::assertStringNotContainsString($refreshJwt, $encoded);
+        self::assertStringNotContainsString('must-not-leak', $encoded);
+        self::assertStringNotContainsString('someone-elses-token', $encoded);
+    }
+
+    public function testPdsSessionsReportUnsupportedWhenThePdsLacksTheEndpoint(): void
+    {
+        $this->bluesky->connect('alice', 'alice.bsky.social', 'abcd-efgh-ijkl-mnop');
+        $this->http->pdsSessionsStatus = 404;
+
+        self::assertSame(['supported' => false, 'sessions' => []], $this->bluesky->pdsSessions('alice'));
+    }
+
+    public function testDisconnectRevokesThePdsSessionBestEffort(): void
+    {
+        $this->bluesky->connect('alice', 'alice.bsky.social', 'abcd-efgh-ijkl-mnop');
+
+        self::assertTrue($this->bluesky->disconnect('alice'));
+
+        $refreshJwt = $this->http->session('ignored', 'refresh-1')['refreshJwt'];
+        self::assertSame(['Bearer ' . $refreshJwt], $this->http->deletedSessionTokens);
+    }
+
+    public function testDisconnectStillSucceedsWhenThePdsRevocationFails(): void
+    {
+        $this->bluesky->connect('alice', 'alice.bsky.social', 'abcd-efgh-ijkl-mnop');
+        $this->http->rejectDeleteSession = true;
+
+        // A PDS that cannot be reached must never block the local unlink.
+        self::assertTrue($this->bluesky->disconnect('alice'));
+        self::assertSame(['connected' => false], $this->bluesky->status('alice'));
+    }
+
+    public function testDiagnoseReportsWhetherTheHandleStillResolves(): void
+    {
+        $this->bluesky->connect('alice', 'alice.bsky.social', 'abcd-efgh-ijkl-mnop');
+
+        $healthy = $this->bluesky->diagnose('alice');
+        self::assertTrue($healthy['handle_verified']);
+        self::assertTrue($healthy['healthy']);
+
+        $this->http->resolveHandleStatus = 400;
+        $drifted = $this->bluesky->diagnose('alice');
+        self::assertFalse($drifted['handle_verified']);
+        self::assertFalse($drifted['healthy']);
     }
 
     public function testConnectingADifferentBlueskyAccountRemovesOldAccountFollows(): void

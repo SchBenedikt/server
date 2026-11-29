@@ -810,6 +810,50 @@ final class CommunityApiController
                 ]);
             }
 
+            if ($method === 'GET' && $path === '/api/v1/host/bluesky/app-passwords') {
+                if ($userId === null) {
+                    return $this->error(401, 'not_authenticated', 'Sign in to manage Bluesky app passwords.');
+                }
+
+                return Response::json($this->runtime->blueskyAccounts->appPasswords($userId));
+            }
+
+            if ($method === 'POST' && $path === '/api/v1/host/bluesky/app-passwords') {
+                if ($userId === null) {
+                    return $this->error(401, 'not_authenticated', 'Sign in to manage Bluesky app passwords.');
+                }
+
+                $body = $this->jsonBody($request);
+                $password = $this->runtime->blueskyAccounts->createAppPassword(
+                    $userId,
+                    is_string($body['name'] ?? null) ? $body['name'] : '',
+                );
+
+                // The plaintext password exists only in this response; it is
+                // never stored, logged or echoed again.
+                return Response::json(['password' => $password], 201);
+            }
+
+            if ($method === 'DELETE'
+                && preg_match('#^/api/v1/host/bluesky/app-passwords/(.+)$#', $path, $matches) === 1
+            ) {
+                if ($userId === null) {
+                    return $this->error(401, 'not_authenticated', 'Sign in to manage Bluesky app passwords.');
+                }
+
+                return Response::json(
+                    $this->runtime->blueskyAccounts->revokeAppPassword($userId, rawurldecode($matches[1])),
+                );
+            }
+
+            if ($method === 'GET' && $path === '/api/v1/host/bluesky/sessions') {
+                if ($userId === null) {
+                    return $this->error(401, 'not_authenticated', 'Sign in to see your Bluesky sessions.');
+                }
+
+                return Response::json($this->runtime->blueskyAccounts->pdsSessions($userId));
+            }
+
             if ($method === 'GET' && $path === '/api/v1/host/bluesky/publication-status') {
                 if ($userId === null) {
                     return $this->error(401, 'not_authenticated', 'Sign in to see your Bluesky publication status.');
