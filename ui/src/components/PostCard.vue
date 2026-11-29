@@ -930,6 +930,7 @@ onUnmounted(() => {
 		class="a-post"
 		:class="{ 'a-post--detail': detail, 'a-post--boost': post.kind === 'boost' }"
 		:aria-label="t('card.postBy', { handle })"
+		tabindex="-1"
 	>
 		<p v-if="post.kind === 'boost' && post.boosted_by" class="a-post__boosted-by">
 			<AppIcon name="repeat" :size="15" />
