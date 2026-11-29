@@ -17,6 +17,7 @@ use AlohaSocial\Core\Http\Router;
 use AlohaSocial\Core\Platform\Clock\Clock;
 use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Service\Federation\RemotePostAccess;
+use AlohaSocial\Core\Service\Recommendation\RecommendationService;
 use AlohaSocial\Server\Accounts\AccountErasureCleanup;
 use AlohaSocial\Server\Accounts\AccountDirectory;
 use AlohaSocial\Server\Accounts\AccountRepository;
@@ -143,6 +144,7 @@ final readonly class Runtime
         public Metrics $metrics,
         public ?NativePdsService $pds,
         public PdsRepository $pdsRepository,
+        public RecommendationService $recommendations,
         public ?AtprotoReconciler $atprotoReconciler = null,
         public ?AtprotoBackoff $atprotoBackoff = null,
         public ?AtprotoRemoteInteractions $atprotoRemoteInteractions = null,
