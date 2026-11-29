@@ -88,6 +88,7 @@ const sheetGroups = computed(() => {
 					{ name: 'filters', label: 'Filters', labelKey: 'nav.filters', icon: 'filter', href: '#/filters' },
 					{ name: 'muted', label: 'Muted', labelKey: 'nav.muted', icon: 'bellOff', href: '#/muted' },
 					{ name: 'blocked', label: 'Blocked', labelKey: 'nav.blocked', icon: 'ban', href: '#/blocked' },
+					{ name: 'reports', label: 'My reports', labelKey: 'nav.myReports', icon: 'flag', href: '#/reports' },
 				],
 			},
 		);

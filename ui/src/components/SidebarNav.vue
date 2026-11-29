@@ -100,6 +100,7 @@ const moreGroups = computed(() => {
 					{ id: 'filters', label: 'Filters', labelKey: 'nav.filters', icon: 'filter', href: '#/filters', group: 'moderation', requiresAuth: true },
 					{ id: 'muted', label: 'Muted', labelKey: 'nav.muted', icon: 'bellOff', href: '#/muted', group: 'moderation', requiresAuth: true },
 					{ id: 'blocked', label: 'Blocked', labelKey: 'nav.blocked', icon: 'ban', href: '#/blocked', group: 'moderation', requiresAuth: true },
+					{ id: 'reports', label: 'My reports', labelKey: 'nav.myReports', icon: 'flag', href: '#/reports', group: 'moderation', requiresAuth: true },
 				],
 			},
 		);
