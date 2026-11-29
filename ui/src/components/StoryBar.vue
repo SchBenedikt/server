@@ -141,6 +141,13 @@ function startTimer(): void {
 	progress.value = 0;
 	timer = window.setInterval(() => {
 		progress.value = Math.min(1, progress.value + TICK / STORY_DURATION);
+		const story = activeStory.value;
+		// A story can outlive its own expiry while the viewer sits open;
+		// advance instead of showing content the server would refuse.
+		if (story !== null && Date.parse(story.expires_at) <= Date.now()) {
+			step(1);
+			return;
+		}
 		if (progress.value >= 1) {
 			step(1);
 		}
@@ -338,7 +345,7 @@ onUnmounted(() => {
 					<Avatar :id="activeStory.author_handle ?? activeStory.account_id" :name="authorName(activeStory.account_id, activeStory.author_handle, activeStory.author_name)" :size="36" />
 					<div>
 						<strong>{{ authorName(activeStory.account_id, activeStory.author_handle, activeStory.author_name) }}</strong>
-						<small>{{ relativeTime(activeStory.created_at) }}</small>
+						<small>{{ relativeTime(activeStory.created_at) }} · {{ t('story.expires', { time: relativeTime(activeStory.expires_at) }) }}</small>
 					</div>
 					<button type="button" class="a-icon-btn" :aria-label="t('story.close')" @click="close">
 						<AppIcon name="x" :size="20" />
