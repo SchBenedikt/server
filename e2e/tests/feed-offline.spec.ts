@@ -23,6 +23,20 @@ async function createPost(page: Page, csrf: string, content: string): Promise<st
 	return (await created.json()).post.id as string;
 }
 
+// Post timestamps have second precision and the unread check falls back to
+// a same-second id coin flip, so the next post must land in a later second
+// than the anchor's. Wait for the clock to pass the anchor's second —
+// bounded and state-driven, unlike a fixed sleep.
+async function waitForSecondAfter(anchorAt: string): Promise<void> {
+	const anchorSecond = Math.floor(Date.parse(anchorAt) / 1000);
+	await expect
+		.poll(() => Math.floor(Date.now() / 1000) > anchorSecond, {
+			timeout: 10_000,
+			intervals: [50, 100, 250, 500],
+		})
+		.toBe(true);
+}
+
 test.describe('feed read markers offline (#173)', () => {
 	test('an offline window keeps the anchor and the feed recovers', async ({ page, browser }) => {
 		const csrf = await signIn(page, 'bob');
@@ -56,13 +70,26 @@ test.describe('feed read markers offline (#173)', () => {
 			await page.evaluate(() => { window.location.hash = '#/explore'; });
 			await expect(page).toHaveURL(/#\/explore/);
 
+			// Leaving the feed writes the anchor server-side; wait for it
+			// (while still online) and for the clock to pass its timestamp
+			// second so the post created during the outage is deterministically
+			// newer — the unread check is a same-second id coin flip otherwise.
+			let anchorAt = '';
+			await expect
+				.poll(async () => {
+					const stored = (await (await page.request.get(MARKER_PATH)).json()).marker;
+					anchorAt = typeof stored?.anchor_at === 'string' ? stored.anchor_at : '';
+					return anchorAt !== '';
+				}, { timeout: 10_000 })
+				.toBe(true);
+			await waitForSecondAfter(anchorAt);
+
 			// Go dark: the offline banner appears and stays.
 			await page.context().setOffline(true);
 			await expect(page.locator('.a-offline')).toBeVisible({ timeout: 10_000 });
 
 			// A post lands while the device is offline — another session's
 			// write the reconnecting feed must surface above the anchor.
-			await page.waitForTimeout(1100);
 			const second = `offline-b-${Date.now().toString(36)}`;
 			await createPost(poster, posterCsrf, second);
 

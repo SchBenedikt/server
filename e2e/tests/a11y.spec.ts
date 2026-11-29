@@ -15,9 +15,37 @@ async function signIn(page: Page, handle = 'alice'): Promise<string> {
 	);
 }
 
+// First render is done once the boot splash is gone, no view is still
+// showing a loading skeleton, and every finite animation has finished —
+// every data-loading state in the app renders a skeleton, and the view and
+// post-card opacity transitions must complete before axe reads contrast
+// (it misreports colors mid-fade). Bounded so a stuck fetch fails loudly
+// instead of scanning a half-rendered view; infinite animations (spinners,
+// skeleton shimmer) are excluded from the check.
+async function waitForViewSettled(page: Page): Promise<void> {
+	await expect(page.locator('.a-boot')).toHaveCount(0, { timeout: 15_000 });
+	await expect(page.locator('.a-skeleton, .a-admin-skeleton')).toHaveCount(0, { timeout: 15_000 });
+	await page.waitForFunction(
+		() => document.getAnimations().every((animation) => {
+			const timing = animation.effect?.getComputedTiming();
+			return animation.playState !== 'running' || timing?.iterations === Infinity;
+		}),
+		undefined,
+		{ timeout: 15_000 },
+	);
+}
+
 async function expectNoViolations(page: Page, label: string): Promise<void> {
 	// Let the view finish its first render before scanning.
-	await page.waitForTimeout(800);
+	await waitForViewSettled(page);
+	// axe reads contrast from computed styles, and the app's opacity
+	// transitions (view swap, post insert, popovers) make colors unreadable
+	// mid-fade — including content that mounts while analyze() runs. Freeze
+	// animations for the scan so the result reflects final styles; the
+	// assertions themselves are unchanged.
+	await page.addStyleTag({
+		content: '*, *::before, *::after { transition: none !important; animation: none !important; }',
+	});
 	const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
 	expect(
 		results.violations.map((v) => `${label}: ${v.id} (${v.impact}) ${v.help} — ${v.nodes.length} node(s)`),
@@ -72,7 +100,7 @@ test.describe('accessibility sweep (#199)', () => {
 
 		await page.setViewportSize({ width: 320, height: 720 });
 		await page.goto('/app#/');
-		await page.waitForTimeout(800);
+		await waitForViewSettled(page);
 		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		expect(overflow, 'app shell must not scroll horizontally at 320px').toBeLessThanOrEqual(1);
 	});
@@ -106,7 +134,7 @@ test.describe('accessibility sweep (#199)', () => {
 			await page.setViewportSize({ width: 320, height: 720 });
 			for (const route of ['', 'explore', 'notifications', 'settings', 'u/alice']) {
 				await page.goto(`/app#/${route}`);
-				await page.waitForTimeout(400);
+				await waitForViewSettled(page);
 				const overflow = await page.evaluate(
 					() => document.documentElement.scrollWidth - document.documentElement.clientWidth,
 				);
