@@ -12,10 +12,12 @@ namespace AlohaSocial\Server\Tests;
 use AlohaSocial\Core\Domain\Post\Visibility;
 use AlohaSocial\Core\Platform\Clock\SystemClock;
 use AlohaSocial\Core\Service\CreatePost;
+use AlohaSocial\Server\Bootstrap\ApplicationFactory;
 use AlohaSocial\Server\Db\PdoFactory;
 use AlohaSocial\Server\Migrations\MigrationException;
 use AlohaSocial\Server\Migrations\MigrationRunner;
 use AlohaSocial\Server\Migrations\Migrations;
+use AlohaSocial\Server\Migrations\SchemaNotReady;
 use AlohaSocial\Server\Tests\Support\TestServer;
 use PHPUnit\Framework\TestCase;
 
@@ -586,6 +588,27 @@ final class MigrationTest extends TestCase
                 "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'migration_lock_probe'",
             ),
         );
+    }
+
+    public function testBootRefusesWhenAMigrationIsPending(): void
+    {
+        $server = new TestServer();
+
+        // A binary that knows a migration the database never ran — the
+        // "new code, old schema" half of a rolling upgrade, and what an
+        // older worker looks like after a partial deploy. Boot must refuse
+        // with a pending-migration signal instead of serving broken pages.
+        $server->runtime->database->execute(
+            'DELETE FROM schema_migration WHERE version = (SELECT MAX(version) FROM schema_migration)',
+        );
+
+        try {
+            (new ApplicationFactory($server->config, dirname(__DIR__)))->boot();
+            self::fail('Boot should refuse a pending migration.');
+        } catch (SchemaNotReady $exception) {
+            self::assertSame(SchemaNotReady::KIND_PENDING, $exception->kind);
+            self::assertStringContainsString('Pending migrations', $exception->getMessage());
+        }
     }
 }
 
