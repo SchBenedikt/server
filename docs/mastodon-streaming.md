@@ -25,6 +25,7 @@ Accept: text/event-stream
 | `direct` | `read` or `read:statuses` | Local direct-status events addressed to the account. Remote direct messages are not supported. |
 | `list` | `read` or `read:lists` | Visible public and followers-only status events from members of the caller's private list. |
 | `hashtag` | `read` or `read:statuses` | Public status events for posts carrying the `tag` query parameter's normalized hashtag. |
+| `conversation` | `read` or `read:statuses` | Direct-status events addressed to the account, plus mention notifications when the token also has `read` or `read:notifications`. Other notification types stay on `user`. |
 
 Open a list stream with `?stream=list&list=<list-id>`. The list must belong to
 the authenticated account. Membership and followers-only access are checked
