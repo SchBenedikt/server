@@ -68,7 +68,11 @@ export function useTimeline(source: () => TimelineSource) {
 	const include = (post: TimelineItem): boolean => {
 		const current = source();
 		if (current.kind === 'public') {
-			return post.visibility === 'public' && post.is_remote !== true;
+			if (post.visibility !== 'public' || post.is_remote === true) {
+				return false;
+			}
+
+			return current.media === undefined || matchesMediaKind(post, current.media);
 		}
 		if (current.kind === 'federated') {
 			if (post.is_remote !== true) {
@@ -162,6 +166,13 @@ export function useTimeline(source: () => TimelineSource) {
 				}));
 			case 'followed':
 				return api.followedTimelinePage(PAGE_SIZE, beforeTime, beforeId).then((page) => ({
+					posts: page.posts,
+					consumed: page.posts.length,
+					nextCursor: page.nextCursor,
+					hasMore: page.hasMore,
+				}));
+			case 'public':
+				return api.publicTimelinePage(PAGE_SIZE, beforeTime, beforeId, current.media ?? '').then((page) => ({
 					posts: page.posts,
 					consumed: page.posts.length,
 					nextCursor: page.nextCursor,
