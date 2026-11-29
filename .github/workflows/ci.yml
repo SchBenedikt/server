@@ -106,8 +106,27 @@ jobs:
   e2e:
     # Browser release gate: boots a disposable instance via
     # bin/e2e-serve.php and runs the Playwright journeys (login, error
-    # states, axe sweeps, keyboard dismissal, overflow checks).
+    # states, axe sweeps, keyboard dismissal, overflow checks, the full
+    # registration lifecycle) once against SQLite and once against
+    # PostgreSQL.
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, postgres]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: alohasocial_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d alohasocial_e2e"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
 
@@ -133,18 +152,22 @@ jobs:
 
       - name: Playwright journeys
         working-directory: e2e
+        env:
+          ALOHASOCIAL_E2E_DB_DSN: ${{ matrix.db == 'postgres' && 'pgsql:host=127.0.0.1;port=5432;dbname=alohasocial_e2e' || '' }}
+          ALOHASOCIAL_DB_USER: ${{ matrix.db == 'postgres' && 'postgres' || '' }}
+          ALOHASOCIAL_DB_PASSWORD: ${{ matrix.db == 'postgres' && 'postgres' || '' }}
         run: npx playwright test
 
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.db }}
           path: e2e/playwright-report
           retention-days: 7
 
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-test-results
+          name: playwright-test-results-${{ matrix.db }}
           path: e2e/test-results
           retention-days: 7
