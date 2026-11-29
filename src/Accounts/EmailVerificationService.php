@@ -130,7 +130,13 @@ final class EmailVerificationService
                 ['account' => $accountId],
             );
 
-            if ($activate) {
+            // `invite_verification` marks a registration an administrator
+            // already pre-approved with an invitation code: mailbox proof is
+            // the only remaining gate, so it enables the account even when
+            // the instance requires approval for ordinary sign-ups.
+            $preApproved = $activate
+                || $this->accounts->find($accountId)?->disabledReason === 'invite_verification';
+            if ($preApproved) {
                 $this->accounts->enable($accountId);
             } else {
                 // Mailbox proven but administrator approval still pending:
