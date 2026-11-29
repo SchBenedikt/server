@@ -21,7 +21,7 @@ async function signIn(page: Page, handle = 'alice'): Promise<string> {
 
 test.describe('shorts (#181)', () => {
 	test('the Shorts view renders a muted vertical video card that opens the post', async ({ page }) => {
-		const csrf = await signIn(page);
+		const csrf = await signIn(page, 'bob');
 		expect(csrf).not.toBe('');
 
 		const upload = await page.request.post('/api/v1/media', {
@@ -56,7 +56,7 @@ test.describe('shorts (#181)', () => {
 		const card = region.locator('.a-shorts__card').first();
 		await expect(card).toBeVisible({ timeout: 15_000 });
 		await expect(card.locator('.a-shorts__caption')).toContainText(marker);
-		await expect(card.locator('.a-shorts__author')).toContainText('alice');
+		await expect(card.locator('.a-shorts__author')).toContainText('bob');
 
 		// Autoplay is muted-only: Vue binds `muted` as a DOM property.
 		const video = card.locator('video');
