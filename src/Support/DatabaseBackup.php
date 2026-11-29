@@ -58,6 +58,20 @@ use const JSON_UNESCAPED_SLASHES;
  */
 final class DatabaseBackup
 {
+    /**
+     * Content tables a migration must never shrink. `bin/update.php`
+     * compares these counts before and after the run; tables the worker or
+     * retention cleanup can legitimately change (`social_job`,
+     * `social_notification`, blob files) are reported but not gated.
+     */
+    private const INVARIANT_TABLES = [
+        'account',
+        'social_post',
+        'social_follower',
+        'social_following',
+        'social_attachment',
+    ];
+
     public function __construct(
         private readonly Connection $database,
         private readonly HostConfig $config,
@@ -229,6 +243,27 @@ final class DatabaseBackup
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Row counts for the content tables a migration must preserve, keyed by
+     * table name. Tables absent from this schema generation are skipped, so a
+     * fresh install simply reports fewer entries.
+     *
+     * @return array<string, int>
+     */
+    public function invariantCounts(): array
+    {
+        $counts = [];
+        foreach (self::INVARIANT_TABLES as $table) {
+            try {
+                $counts[$table] = (int) $this->database->fetchValue('SELECT COUNT(*) FROM ' . $table);
+            } catch (Throwable) {
+                // The table does not exist on this schema generation.
+            }
+        }
+
+        return $counts;
     }
 
     public function schemaVersion(): ?string

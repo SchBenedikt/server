@@ -124,4 +124,23 @@ final class DatabaseBackupTest extends TestCase
 
         self::assertNull((new DatabaseBackup($server->runtime->database, $server->config))->accountCount());
     }
+
+    public function testInvariantCountsCoverTheContentTablesAndSkipMissingOnes(): void
+    {
+        $server = new TestServer();
+        $server->createAccount('alice');
+        $counts = (new DatabaseBackup($server->runtime->database, $server->config))->invariantCounts();
+
+        self::assertSame(1, $counts['account']);
+        self::assertArrayHasKey('social_post', $counts);
+        self::assertArrayHasKey('social_follower', $counts);
+        self::assertArrayHasKey('social_following', $counts);
+        self::assertArrayHasKey('social_attachment', $counts);
+        self::assertArrayNotHasKey('social_job', $counts);
+
+        $server->runtime->database->execute('DROP TABLE social_post');
+        $counts = (new DatabaseBackup($server->runtime->database, $server->config))->invariantCounts();
+        self::assertArrayNotHasKey('social_post', $counts);
+        self::assertSame(1, $counts['account']);
+    }
 }
