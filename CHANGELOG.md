@@ -156,6 +156,11 @@ entry below. `tests/VersionTest.php` fails when those three drift apart.
 
 ### Changed
 
+- The app shell now uses the official Aloha brand palette end to end: sand
+  surfaces, deep-sea ink, coral primary actions and the bundled Fredoka
+  display face replace the previous beige "editorial" skin with its serif
+  headings and forest-green accents. Dark mode moves to the deep-sea/coral
+  pairing used by the login and setup pages.
 - The development and frontend guides now name the actual core line (`0.8.0`)
   and the current server release instead of the stale `0.7.0`/`0.11.0` pair.
 
