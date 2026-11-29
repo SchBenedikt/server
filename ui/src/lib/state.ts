@@ -5,6 +5,7 @@
 import { reactive } from 'vue';
 import type {
 	Account,
+	AccountPreferences,
 	Attachment,
 	Draft,
 	InstanceInfo,
@@ -63,6 +64,7 @@ export const appState = reactive({
 	},
 	instance: null as InstanceInfo | null,
 	instanceError: false,
+	preferences: null as AccountPreferences | null,
 	unread: 0,
 	composer: {
 		open: false,
