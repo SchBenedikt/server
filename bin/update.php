@@ -12,7 +12,9 @@ use AlohaSocial\Server\Config\HostConfig;
 use AlohaSocial\Server\Db\PdoFactory;
 use AlohaSocial\Server\Migrations\MigrationRunner;
 use AlohaSocial\Server\Migrations\Migrations;
+use AlohaSocial\Server\Support\CoreVersion;
 use AlohaSocial\Server\Support\DatabaseBackup;
+use AlohaSocial\Server\Support\ServerVersion;
 use AlohaSocial\Server\Support\UpgradePreflight;
 
 $root = dirname(__DIR__);
@@ -84,6 +86,8 @@ $say = static function (string $message) use ($quiet): void {
         fwrite(STDOUT, $message . "\n");
     }
 };
+
+$startedAt = microtime(true);
 
 try {
     $config = HostConfig::load($root);
@@ -220,6 +224,16 @@ try {
     }
 
     $say('Schema version: ' . ($backups->schemaVersion() ?? 'unknown'));
+
+    // The explicit upgrade report (#193): an operator or automation can
+    // record exactly which builds produced this schema without reading logs.
+    $core = CoreVersion::details();
+    $say('Build: server ' . ServerVersion::current()
+        . ' · core ' . $core['version']
+        . ($core['reference'] !== null ? ' (' . $core['reference'] . ')' : ''));
+    $say('Upgrade report: ' . count($done) . ' migration(s) applied in '
+        . round(microtime(true) - $startedAt, 1) . 's'
+        . ($backup !== null ? ' · backup ' . $backup['path'] : ' · no backup'));
 } catch (Throwable $exception) {
     fwrite(STDERR, 'Update failed: ' . $exception->getMessage() . "\n");
     exit(1);
