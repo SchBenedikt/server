@@ -16,6 +16,7 @@ use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Support\Time;
 use AlohaSocial\Server\Accounts\Account;
 use AlohaSocial\Server\Config\HostConfig;
+use AlohaSocial\Server\Support\CoreVersion;
 
 use function array_map;
 use function is_array;
@@ -61,12 +62,19 @@ final class Exports
             'format' => 'aloha-account-export',
             'version' => 1,
             'exported_at' => Time::format($this->clock->now()),
+            'manifest' => [
+                'format' => 'aloha-account-export',
+                'version' => 1,
+                'exporter' => 'alohasocial-server',
+                'exporter_version' => CoreVersion::current(),
+            ],
             'instance' => [
                 'url' => $this->config->instanceUrl,
                 'name' => $this->config->instanceName,
             ],
             'profile' => [
                 'id' => $account->id,
+                'actor_id' => $this->config->instanceUrl . '/@' . rawurlencode($account->id),
                 'handle' => $account->handle,
                 'email' => $account->email,
                 'display_name' => $account->displayName,
