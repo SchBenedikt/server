@@ -6,6 +6,7 @@ on:
     paths:
       - 'docker-compose.yml'
       - 'docker-compose.postgres.yml'
+      - 'docker-compose.e2e.yml'
       - 'Dockerfile'
       - 'docker/**'
       - 'bin/**'
@@ -16,6 +17,7 @@ on:
     paths:
       - 'docker-compose.yml'
       - 'docker-compose.postgres.yml'
+      - 'docker-compose.e2e.yml'
       - 'Dockerfile'
       - 'docker/**'
       - '.github/workflows/compose-smoke.yml'
@@ -33,29 +35,55 @@ jobs:
         run: |
           docker compose -f docker-compose.yml config -q
           docker compose -f docker-compose.yml -f docker-compose.postgres.yml config -q
+          ALOHASOCIAL_E2E_MAIL_DIR=/tmp/aloha-e2e-mail-config \
+            docker compose -f docker-compose.yml -f docker-compose.e2e.yml config -q
 
   deploy:
     # Full image build + deploy is too slow for every PR; it runs on main and
     # on demand so the shipped template is proven against the real runtime.
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
+    # The e2e overlay only adds the shared log-mail mount; every compose call
+    # in this job sees the same stack definition.
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.e2e.yml
     steps:
       - uses: actions/checkout@v4
+
+      - name: Prepare the e2e instance settings
+        # The stack doubles as the Playwright target (#198): registrations,
+        # email verification, log mail and disabled rate limits mirror what
+        # bin/e2e-serve.php gives the php -S harness. The mail directory is
+        # the exact path the specs compute (os.tmpdir()/aloha-e2e-mail-<port>)
+        # so the .eml files the worker writes are readable on the host.
+        run: |
+          mail_dir="${TMPDIR:-/tmp}/aloha-e2e-mail-3000"
+          mkdir -p "$mail_dir"
+          # The worker writes .eml files as www-data mode 0640; the setgid bit
+          # makes them inherit the runner's group so the specs can read them.
+          chmod 2777 "$mail_dir"
+          echo "ALOHASOCIAL_E2E_MAIL_DIR=$mail_dir" >> "$GITHUB_ENV"
+          cat > .env <<'EOF'
+          ALOHASOCIAL_INSTANCE_URL=http://127.0.0.1:3000
+          ALOHASOCIAL_ADMIN_HANDLE=admin
+          ALOHASOCIAL_ADMIN_EMAIL=admin@example.test
+          ALOHASOCIAL_ADMIN_PASSWORD=e2e-smoke-password
+          ALOHASOCIAL_ADMIN_DISPLAY_NAME=Compose Smoke
+          ALOHASOCIAL_REGISTRATIONS=true
+          ALOHASOCIAL_REGISTRATION_EMAIL_VERIFY=true
+          ALOHASOCIAL_MAIL_TRANSPORT=log
+          ALOHASOCIAL_MAIL_FROM=no-reply@example.test
+          ALOHASOCIAL_MAIL_LOG_DIR=/e2e-mail
+          ALOHASOCIAL_DISABLE_RATE_LIMITS=1
+          ALOHASOCIAL_DEBUG=true
+          EOF
 
       - name: Build the production image
         run: docker compose build
 
       - name: Start the stack
-        run: |
-          cat > .env <<'EOF'
-          ALOHASOCIAL_INSTANCE_URL=http://localhost:3000
-          ALOHASOCIAL_ADMIN_HANDLE=admin
-          ALOHASOCIAL_ADMIN_EMAIL=admin@example.test
-          ALOHASOCIAL_ADMIN_PASSWORD=compose-smoke-password
-          ALOHASOCIAL_ADMIN_DISPLAY_NAME=Compose Smoke
-          EOF
-          docker compose up -d
+        run: docker compose up -d
 
       - name: Wait for the app to become healthy
         run: |
@@ -94,7 +122,7 @@ jobs:
             -X POST http://localhost:3000/login \
             --data-urlencode "_csrf=$csrf" \
             --data-urlencode 'handle=admin' \
-            --data-urlencode 'password=compose-smoke-password'
+            --data-urlencode 'password=e2e-smoke-password'
           curl -fsS -b /tmp/cookies.txt -o /dev/null -w 'signed-in home: %{http_code}\n' http://localhost:3000/
 
       - name: Run the user-journey smoke inside the production image
@@ -102,6 +130,76 @@ jobs:
         # var dir) inside the shipped container, so the release gate exercises
         # the real image rather than the CI checkout.
         run: docker compose exec -T app php bin/user-journey-smoke.php
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: curl, intl, mbstring, pcntl, pdo_pgsql, pdo_sqlite, sqlite3
+          coverage: none
+
+      - run: composer install --no-interaction --no-progress --prefer-dist
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - run: npm ci --prefix e2e
+
+      - name: Install Playwright browser
+        working-directory: e2e
+        run: npx playwright install --with-deps chromium
+
+      - name: Seed the fixture accounts
+        # The journeys share alice/bob/admin with password
+        # 'e2e-smoke-password', matching what bin/e2e-serve.php seeds for the
+        # php -S harness. Runs as www-data so SQLite/WAL files stay writable
+        # by the Apache workers (docker compose exec bypasses the entrypoint's
+        # privilege drop).
+        run: |
+          docker compose exec -T --user www-data app \
+            php bin/create-account.php alice alice@example.test --password=e2e-smoke-password
+          docker compose exec -T --user www-data app \
+            php bin/create-account.php bob bob@example.test --password=e2e-smoke-password
+
+      - name: Playwright journeys against the production image
+        # Same suite as the CI e2e job, but the front controller under test is
+        # the shipped Apache/PHP image behind the compose port mapping, not
+        # `php -S`. ALOHASOCIAL_E2E_PORT keeps the specs' mail-dir and
+        # verification-link math pointed at port 3000.
+        working-directory: e2e
+        env:
+          ALOHASOCIAL_E2E_PORT: '3000'
+          ALOHASOCIAL_E2E_BASE_URL: http://127.0.0.1:3000
+        run: npx playwright test
+
+      - name: Record release context
+        if: always()
+        working-directory: e2e
+        run: node scripts/release-context.mjs test-results/release-context-image.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-release-context-image
+          path: e2e/test-results/release-context-image.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-image
+          path: e2e/playwright-report
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-test-results-image
+          path: e2e/test-results
+          retention-days: 7
 
       - name: Tear down
         if: always()
