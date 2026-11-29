@@ -22,8 +22,11 @@ use function chmod;
 use function dirname;
 use function file_get_contents;
 use function file_put_contents;
+use function filter_var;
+use function function_exists;
 use function hash;
 use function hash_equals;
+use function idn_to_ascii;
 use function is_array;
 use function is_dir;
 use function is_file;
@@ -36,10 +39,14 @@ use function random_bytes;
 use function rename;
 use function rtrim;
 use function strlen;
+use function str_starts_with;
 use function strtolower;
+use function substr;
 use function tempnam;
 use function unlink;
 
+use const IDNA_DEFAULT;
+use const INTL_IDNA_VARIANT_UTS46;
 use const JSON_PRETTY_PRINT;
 use const JSON_THROW_ON_ERROR;
 use const JSON_UNESCAPED_SLASHES;
@@ -199,6 +206,17 @@ final class InstallationIdentity
 
         $scheme = strtolower((string) $parts['scheme']);
         $host = strtolower((string) $parts['host']);
+
+        // Unicode/IDN hosts are stored and compared as their A-label form so
+        // the recorded origin, WebFinger domains and TLS names all agree.
+        $bareHost = str_starts_with($host, '[') ? substr($host, 1, -1) : $host;
+        if (filter_var($bareHost, FILTER_VALIDATE_IP) === false && function_exists('idn_to_ascii')) {
+            $ascii = idn_to_ascii($bareHost, IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46);
+            if (is_string($ascii) && $ascii !== '') {
+                $host = str_starts_with($host, '[') ? '[' . $ascii . ']' : $ascii;
+            }
+        }
+
         if (str_contains($host, ':') && !str_starts_with($host, '[')) {
             $host = '[' . $host . ']';
         }
