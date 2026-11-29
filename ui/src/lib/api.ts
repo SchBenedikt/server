@@ -299,7 +299,7 @@ export interface Api {
 	publicTimelinePage(limit?: number, before?: string | null, beforeId?: string | null, media?: string): Promise<TimelinePageData>;
 	federatedTimelinePage(limit?: number, before?: string | null, beforeId?: string | null, tag?: string, media?: string): Promise<TimelinePageData>;
 	homeTimeline(limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelineItem[]>;
-	homeTimelinePage(limit?: number, before?: string | null, beforeId?: string | null, hideBoosts?: boolean): Promise<TimelinePageData>;
+	homeTimelinePage(limit?: number, before?: string | null, beforeId?: string | null, hideBoosts?: boolean, showReplies?: boolean): Promise<TimelinePageData>;
 	directTimelinePage(limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelinePageData>;
 	markConversationRead(postId: string): Promise<void>;
 	dismissConversation(postId: string): Promise<void>;
@@ -1252,6 +1252,7 @@ function normalizePreferences(value: unknown): AccountPreferences {
 		default_quote_policy: typeof value.default_quote_policy === 'string' ? value.default_quote_policy : 'public',
 		dm_policy: typeof value.dm_policy === 'string' ? value.dm_policy : 'everyone',
 		show_boosts: value.show_boosts !== false,
+		show_replies: value.show_replies === true,
 		discoverable: value.discoverable !== false,
 		locked: value.locked === true,
 		notify_follows: value.notify_follows !== false,
@@ -1460,9 +1461,17 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 		};
 	}
 
-	function homeTimelinePage(limit: number, before?: string | null, beforeId?: string | null, hideBoosts = false): Promise<TimelinePageData> {
+	function homeTimelinePage(limit: number, before?: string | null, beforeId?: string | null, hideBoosts = false, showReplies = false): Promise<TimelinePageData> {
+		const extra: Record<string, string> = {};
+		if (hideBoosts) {
+			extra.hide_boosts = 'true';
+		}
+		if (showReplies) {
+			extra.hide_replies = 'false';
+		}
+
 		return pagedTimeline('/api/v1/timelines/home', limit, before, beforeId,
-			hideBoosts ? { hide_boosts: 'true' } : undefined);
+			Object.keys(extra).length > 0 ? extra : undefined);
 	}
 
 	function directTimelinePage(limit: number, before?: string | null, beforeId?: string | null): Promise<TimelinePageData> {
@@ -1564,8 +1573,8 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 			return homeTimelinePage(limit, before, beforeId).then((page) => page.posts);
 		},
 
-		homeTimelinePage(limit = 20, before = null, beforeId = null, hideBoosts = false): Promise<TimelinePageData> {
-			return homeTimelinePage(limit, before, beforeId, hideBoosts);
+		homeTimelinePage(limit = 20, before = null, beforeId = null, hideBoosts = false, showReplies = false): Promise<TimelinePageData> {
+			return homeTimelinePage(limit, before, beforeId, hideBoosts, showReplies);
 		},
 
 		directTimelinePage(limit = 20, before = null, beforeId = null): Promise<TimelinePageData> {
