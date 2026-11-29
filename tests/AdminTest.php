@@ -802,6 +802,31 @@ final class AdminTest extends TestCase
         self::assertTrue($report['target']['exists']);
     }
 
+    public function testReportSubmissionIsRateLimitedPerAccount(): void
+    {
+        ['server' => $server] = $this->admin();
+        $session = $server->signIn('alice');
+
+        for ($i = 0; $i < 20; $i++) {
+            $response = $server->json('POST', '/api/v1/host/reports', [
+                'target_type' => 'post',
+                'target_id' => 'https://remote.example/notes/rate-' . $i,
+                'category' => 'spam',
+            ], $session['cookies'], $session['csrf']);
+            self::assertSame(201, $response->status, 'report ' . $i . ' should be accepted');
+        }
+
+        $limited = $server->json('POST', '/api/v1/host/reports', [
+            'target_type' => 'post',
+            'target_id' => 'https://remote.example/notes/rate-overflow',
+            'category' => 'spam',
+        ], $session['cookies'], $session['csrf']);
+
+        self::assertSame(429, $limited->status);
+        self::assertSame('rate_limited', $this->decoded($limited)['error']['code']);
+        self::assertNotNull($limited->header('Retry-After'));
+    }
+
     public function testAdminCanDeleteALocalPost(): void
     {
         ['server' => $server, 'cookies' => $cookies, 'csrf' => $csrf] = $this->admin();
