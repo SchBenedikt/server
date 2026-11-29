@@ -29,6 +29,7 @@ import ListView from './views/ListView.vue';
 import ListsView from './views/ListsView.vue';
 import MutesView from './views/MutesView.vue';
 import MemoriesView from './views/MemoriesView.vue';
+import MediaView from './views/MediaView.vue';
 import MessagesView from './views/MessagesView.vue';
 import ArchivedView from './views/ArchivedView.vue';
 import CollectionView from './views/CollectionView.vue';
@@ -108,6 +109,8 @@ const currentView = computed(() => {
 	switch (route.value.name) {
 		case 'explore':
 			return ExploreView;
+		case 'media':
+			return MediaView;
 		case 'notifications':
 			return NotificationsView;
 		case 'about':
@@ -177,6 +180,8 @@ const viewKey = computed(() => {
 			return `post:${current.id}`;
 		case 'tag':
 			return `tag:${current.tag}`;
+		case 'media':
+			return `media:${current.media ?? 'photos'}`;
 		case 'page':
 			return `page:${current.slug}`;
 		case 'list':

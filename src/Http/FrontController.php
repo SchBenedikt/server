@@ -914,12 +914,20 @@ final class FrontController
             $before = $request->queryParam('before');
             $beforeId = $request->queryParam('before_id');
             $tag = $request->queryParam('tag');
+            $media = $request->queryParam('media');
+            if ($media !== null && !in_array($media, ['image', 'video'], true)) {
+                return Response::json(
+                    ['error' => 'invalid_media', 'message' => 'The media filter accepts image or video.'],
+                    422,
+                );
+            }
 
             return Response::json($this->runtime->federatedTimeline->page(
                 $request->queryInt('limit', 20, 1, 40),
                 is_string($before) && $before !== '' ? $before : null,
                 is_string($beforeId) && $beforeId !== '' ? $beforeId : null,
                 is_string($tag) && $tag !== '' ? $tag : null,
+                is_string($media) && $media !== '' ? $media : null,
             ));
         }
 
