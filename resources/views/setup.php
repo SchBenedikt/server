@@ -14,6 +14,7 @@ declare(strict_types=1);
  * @var string $effectiveUrl
  * @var string $envFile
  * @var list<string> $environmentWarnings
+ * @var list<array{id: string, group: string, status: string, summary: string, detail: ?string, remediation: ?string}> $checks
  * @var string|null $error
  * @var array<string, string> $errors
  * @var array<string, string> $values
@@ -61,6 +62,36 @@ declare(strict_types=1);
                 UTC. Run <code>php bin/setup-token.php</code> again if it has
                 expired.
             </p>
+        <?php endif; ?>
+
+        <?php
+        $attention = array_values(array_filter(
+            $checks,
+            static fn (array $check): bool => $check['status'] === 'fail' || $check['status'] === 'warn',
+        ));
+        ?>
+        <h2>Readiness</h2>
+        <?php if ($attention === []): ?>
+            <p class="notice">All local checks pass. External federation checks run from the admin area after the instance is reachable.</p>
+        <?php else: ?>
+            <p class="muted">
+                These checks run locally and do not contact other servers. Fix failures before creating the instance.
+            </p>
+            <?php foreach ($attention as $check): ?>
+                <?php if ($check['status'] === 'fail'): ?>
+                    <p class="error" role="alert">
+                        <strong><?= $escape($check['summary']) ?></strong>
+                        <?php if ($check['detail'] !== null): ?> — <?= $escape($check['detail']) ?><?php endif; ?>
+                        <?php if ($check['remediation'] !== null): ?><br><?= $escape($check['remediation']) ?><?php endif; ?>
+                    </p>
+                <?php else: ?>
+                    <p class="muted">
+                        <?= $escape($check['summary']) ?>
+                        <?php if ($check['detail'] !== null): ?> — <?= $escape($check['detail']) ?><?php endif; ?>
+                        <?php if ($check['remediation'] !== null): ?><br><?= $escape($check['remediation']) ?><?php endif; ?>
+                    </p>
+                <?php endif; ?>
+            <?php endforeach; ?>
         <?php endif; ?>
 
         <form method="post" action="/setup">
