@@ -6,6 +6,7 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import { ApiError, getApi, hydrateTimelineBoosts, loadErrorMessage } from './api';
 import { onEngagement, onPostCreated, onPostDeleted, onPostUpdated } from './events';
 import { primeAuthorNames } from './account';
+import { appState } from './state';
 import type { FeedInterest, TimelineItem } from './types';
 
 export type FeedKind = 'home' | 'for-you' | 'trending' | 'public' | 'federated' | 'tag' | 'followed';
@@ -161,7 +162,10 @@ export function useTimeline(source: () => TimelineSource) {
 
 		switch (current.kind) {
 			case 'home':
-				return api.homeTimelinePage(PAGE_SIZE, beforeTime, beforeId).then((page) => ({
+				// The settings toggle is a display preference, not authorization:
+				// the core still applies blocks, mutes and visibility itself.
+				const hideBoosts = appState.preferences?.show_boosts === false;
+				return api.homeTimelinePage(PAGE_SIZE, beforeTime, beforeId, hideBoosts).then((page) => ({
 					posts: page.posts,
 					consumed: page.posts.length,
 					nextCursor: page.nextCursor,
