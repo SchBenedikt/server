@@ -204,6 +204,28 @@ been waiting for over an hour. A quiet instance with an empty queue stays
 green, while app readiness (`/readyz`) can be green at the same time the
 feed is hours behind.
 
+### Resource budgets
+
+Every worker tick is bounded, so a backlog drains over successive ticks
+instead of one unbounded scan, and memory use stays flat:
+
+| Pipeline | Bound per tick |
+| --- | --- |
+| Job queue | 10 jobs per batch; the loop drains immediately while work remains |
+| Mail outbox | 10 deliveries per tick; terminal rows older than the retention window are pruned |
+| Web push | 10 due deliveries |
+| AT Protocol sync | 100 records, behind an exponential backoff on relay failure; reconciliation runs over already-stored rows every tick |
+| Remote engagement counters | 10 objects per 60 s (25 with `--once`) |
+| Remote actor profiles | 8 actors per 60 s (25 with `--once`) |
+| Account-erasure cleanup | 50 completed erasures |
+| Scheduled posts | published through the job queue, so they share the 10-job batch |
+
+Origin requests are rate-limited per peer, so a quiet instance costs near
+zero and a busy one cannot fan out unboundedly. One worker process is
+enough for small and medium instances; add a second only if the queue
+card stays amber — workers coordinate through the database queue, so a
+duplicate worker is safe but wasteful.
+
 ### Cleanup
 
 `php bin/cleanup.php` queues a bounded retention job; `--now` runs it directly.
