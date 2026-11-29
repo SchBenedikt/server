@@ -30,8 +30,9 @@ test.describe('grouped conversations (#173)', () => {
 
 		const bobContext = await page.context().browser()!.newContext({ baseURL: origin });
 		const bob = await bobContext.newPage();
+		let bobCsrf = '';
 		try {
-			const bobCsrf = await signIn(bob, 'bob');
+			bobCsrf = await signIn(bob, 'bob');
 			expect(bobCsrf).not.toBe('');
 
 			// bob follows alice so her posts land on his Following feed. The
@@ -101,6 +102,19 @@ test.describe('grouped conversations (#173)', () => {
 			await toggle.click();
 			await expect(memberText).toHaveCount(1);
 		} finally {
+			// Visiting the Following feed writes bob's `home` read marker and the
+			// preference patch persists — restore both so later marker specs on
+			// the shared instance still see a clean baseline.
+			await bob.request.fetch('/api/v1/markers/home', {
+				method: 'PUT',
+				headers: { 'X-CSRF-Token': bobCsrf, 'Content-Type': 'application/json' },
+				data: JSON.stringify({ reset: true }),
+			}).catch(() => undefined);
+			await bob.request.fetch('/api/v1/host/preferences', {
+				method: 'PATCH',
+				headers: { 'X-CSRF-Token': bobCsrf, 'Content-Type': 'application/json' },
+				data: JSON.stringify({ show_replies: false }),
+			}).catch(() => undefined);
 			await bobContext.close();
 		}
 	});
