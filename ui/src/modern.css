@@ -2665,10 +2665,15 @@ body.app-shell {
 	}
 
 	.a-post__actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
 		max-width: 100%;
 		margin-top: 6px;
 		padding: 0;
-		gap: 0;
+		gap: 0 2px;
+		row-gap: 2px;
 	}
 
 	.a-post__action {
