@@ -1066,6 +1066,9 @@ final class CommunityApiController
                 if ($account === null) {
                     return $this->error(404, 'not_found', 'This account no longer exists.');
                 }
+                if ($account->isDisabled()) {
+                    return $this->error(403, 'account_disabled', 'This account cannot run an import.');
+                }
 
                 $body = $this->jsonBody($request);
                 $document = is_array($body['export'] ?? null) ? $body['export'] : $body;
@@ -1076,6 +1079,62 @@ final class CommunityApiController
                 return Response::json([
                     'import' => $this->runtime->imports->apply($account, $document, $sections),
                 ]);
+            }
+
+            if ($method === 'POST' && $path === '/api/v1/host/import/jobs') {
+                if ($userId === null) {
+                    return $this->error(401, 'not_authenticated', 'Sign in to import data.');
+                }
+
+                $account = $this->runtime->accounts->find($userId);
+                if ($account === null) {
+                    return $this->error(404, 'not_found', 'This account no longer exists.');
+                }
+
+                $body = $this->jsonBody($request);
+                $document = is_array($body['export'] ?? null) ? $body['export'] : $body;
+                $sections = is_array($body['sections'] ?? null)
+                    ? array_values(array_filter($body['sections'], 'is_string'))
+                    : null;
+
+                return Response::json(
+                    ['job' => $this->runtime->importJobs->create($account, $document, $sections)],
+                    202,
+                );
+            }
+
+            if ($method === 'GET' && $path === '/api/v1/host/import/jobs') {
+                if ($userId === null) {
+                    return $this->error(401, 'not_authenticated', 'Sign in to view imports.');
+                }
+
+                return Response::json([
+                    'jobs' => $this->runtime->importJobs->listFor($userId),
+                ]);
+            }
+
+            if (preg_match('#^/api/v1/host/import/jobs/([a-f0-9]{32})(?:/(cancel|resume))?$#', $path, $matches) === 1) {
+                if ($userId === null) {
+                    return $this->error(401, 'not_authenticated', 'Sign in to manage imports.');
+                }
+                if ($method === 'GET' && ($matches[2] ?? '') === '') {
+                    $job = $this->runtime->importJobs->find($userId, $matches[1]);
+                    if ($job === null) {
+                        return $this->error(404, 'not_found', 'This import job does not exist.');
+                    }
+
+                    return Response::json(['job' => $job]);
+                }
+                if ($method === 'POST' && ($matches[2] ?? '') === 'cancel') {
+                    return Response::json([
+                        'job' => $this->runtime->importJobs->cancel($userId, $matches[1]),
+                    ]);
+                }
+                if ($method === 'POST' && ($matches[2] ?? '') === 'resume') {
+                    return Response::json([
+                        'job' => $this->runtime->importJobs->resume($userId, $matches[1]),
+                    ]);
+                }
             }
 
             if ($method === 'DELETE' && $path === '/api/v1/account/data') {
