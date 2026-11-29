@@ -121,6 +121,8 @@ final class AdminService
 
     private readonly MastodonOAuthRepository $mastodonOAuth;
 
+    private readonly DomainAllows $domainAllows;
+
     public function __construct(
         private readonly Connection $db,
         private readonly Clock $clock,
@@ -138,6 +140,7 @@ final class AdminService
     ) {
         $this->atprotoSessions = new AtprotoSessionRepository($db);
         $this->mastodonOAuth = new MastodonOAuthRepository($db);
+        $this->domainAllows = new DomainAllows($db);
     }
 
     /**
@@ -872,6 +875,105 @@ final class AdminService
     }
 
     /**
+     * The signed-in reporter's own reports, safe fields only: the resolution
+     * note and the moderator's identity stay on the admin surface, so a
+     * private note can never leak through this listing.
+     *
+     * @return array<string, mixed>
+     */
+    public function myReports(string $userId, int $limit = 50): array
+    {
+        $limit = max(1, min(100, $limit));
+        $rows = $this->db->fetchAll(
+            'SELECT id, target_type, target_id, category, comment, state, appeal_count,'
+            . ' created_at, updated_at, resolved_at FROM moderation_report'
+            . ' WHERE reporter_id = :reporter ORDER BY created_at DESC LIMIT ' . $limit,
+            ['reporter' => $userId],
+        );
+
+        return [
+            'reports' => array_map(static fn (array $row): array => [
+                'id' => (string) $row['id'],
+                'target_type' => (string) $row['target_type'],
+                'target_id' => (string) $row['target_id'],
+                'category' => (string) $row['category'],
+                'comment' => $row['comment'] === null ? null : (string) $row['comment'],
+                'state' => (string) $row['state'],
+                'appeal_count' => (int) ($row['appeal_count'] ?? 0),
+                'created_at' => (string) $row['created_at'],
+                'updated_at' => (string) $row['updated_at'],
+                'resolved_at' => $row['resolved_at'] === null ? null : (string) $row['resolved_at'],
+            ], $rows),
+        ];
+    }
+
+    /**
+     * The reporter sends a resolved or dismissed report back to the open
+     * queue. Only the reporter may appeal their own report; each appeal is
+     * audited and counted so moderators see repeated appeals.
+     *
+     * @return array<string, mixed>
+     */
+    public function appealReport(string $userId, string $id, ?string $note): array
+    {
+        $note = $note === null ? null : trim($note);
+        if ($note !== null && mb_strlen($note) > 1000) {
+            throw AdminException::invalid('The appeal is too long.', ['note' => 'At most 1000 characters.']);
+        }
+
+        $row = $this->db->fetchOne('SELECT * FROM moderation_report WHERE id = :id', ['id' => $id]);
+        if ($row === null || (string) $row['reporter_id'] !== $userId) {
+            throw AdminException::notFound('This report does not exist.');
+        }
+        if (!in_array((string) $row['state'], ['resolved', 'dismissed'], true)) {
+            throw AdminException::conflict('Only a resolved or dismissed report can be appealed.');
+        }
+
+        $now = Time::format($this->clock->now());
+        $this->db->execute(
+            "UPDATE moderation_report SET state = 'open', resolution_note = NULL, resolved_at = NULL,"
+            . ' resolved_by = NULL, appeal_count = appeal_count + 1, updated_at = :updated WHERE id = :id',
+            ['updated' => $now, 'id' => $id],
+        );
+
+        $this->record($userId, 'report.appeal', (string) $row['target_type'], (string) $row['target_id'], [
+            'report_id' => $id,
+            'previous_state' => (string) $row['state'],
+            'note' => $note,
+        ]);
+
+        return $this->myReport($id);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function myReport(string $id): array
+    {
+        $row = $this->db->fetchOne(
+            'SELECT id, target_type, target_id, category, comment, state, appeal_count,'
+            . ' created_at, updated_at, resolved_at FROM moderation_report WHERE id = :id',
+            ['id' => $id],
+        );
+        if ($row === null) {
+            throw AdminException::notFound('This report does not exist.');
+        }
+
+        return [
+            'id' => (string) $row['id'],
+            'target_type' => (string) $row['target_type'],
+            'target_id' => (string) $row['target_id'],
+            'category' => (string) $row['category'],
+            'comment' => $row['comment'] === null ? null : (string) $row['comment'],
+            'state' => (string) $row['state'],
+            'appeal_count' => (int) ($row['appeal_count'] ?? 0),
+            'created_at' => (string) $row['created_at'],
+            'updated_at' => (string) $row['updated_at'],
+            'resolved_at' => $row['resolved_at'] === null ? null : (string) $row['resolved_at'],
+        ];
+    }
+
+    /**
      * Removes a reported post. Local posts go through the core so a federated
      * delete is queued; remote copies are tombstoned in the local cache.
      */
@@ -1470,6 +1572,154 @@ final class AdminService
     }
 
     /**
+     * Applies one moderation action to many targets with the same mandatory
+     * dry run as the domain import: `apply` is false by default and the
+     * caller gets a per-target verdict first. `duplicate` means an identical
+     * active action already exists; `invalid` covers malformed targets.
+     *
+     * @param list<string> $targets
+     *
+     * @return array<string, mixed>
+     */
+    public function bulkModeration(
+        string $adminId,
+        string $kind,
+        array $targets,
+        ?string $note = null,
+        ?string $publicComment = null,
+        bool $apply = false,
+    ): array {
+        $actionKind = ModerationActionKind::tryFrom(strtolower(trim($kind)));
+        if ($actionKind === null) {
+            throw AdminException::invalid('Unknown moderation action.', [
+                'kind' => 'silence_actor, suspend_actor or block_domain.',
+            ]);
+        }
+        if (count($targets) === 0 || count($targets) > 100) {
+            throw AdminException::invalid('The bulk action needs between 1 and 100 targets.', [
+                'targets' => 'List up to 100 actor URLs or domains.',
+            ]);
+        }
+
+        $verdicts = [];
+        $seen = [];
+        foreach ($targets as $target) {
+            $raw = is_string($target) ? trim($target) : '';
+            $verdict = ['target' => $raw, 'status' => 'invalid', 'action_id' => null];
+
+            try {
+                $normalized = $actionKind === ModerationActionKind::BlockDomain
+                    ? $this->normalizeDomain($raw)
+                    : $this->normalizeActorTarget($raw);
+            } catch (AdminException) {
+                $verdicts[] = $verdict;
+
+                continue;
+            }
+
+            $verdict['target'] = $normalized;
+            $existing = $this->db->fetchValue(
+                'SELECT COUNT(*) FROM social_moderation_action WHERE kind = :kind AND target = :target AND reversed_at IS NULL',
+                ['kind' => $actionKind->value, 'target' => $normalized],
+            );
+            if (isset($seen[$normalized])) {
+                $verdict['status'] = 'duplicate';
+            } else {
+                $seen[$normalized] = true;
+                $verdict['status'] = (int) ($existing ?? 0) > 0 ? 'duplicate' : 'new';
+            }
+            $verdicts[] = $verdict;
+        }
+
+        $counts = ['new' => 0, 'duplicate' => 0, 'invalid' => 0];
+        foreach ($verdicts as $verdict) {
+            ++$counts[$verdict['status']];
+        }
+
+        $applied = 0;
+        if ($apply) {
+            foreach ($verdicts as $index => $verdict) {
+                if ($verdict['status'] !== 'new') {
+                    continue;
+                }
+                $action = $this->applyModeration(
+                    $adminId,
+                    $actionKind->value,
+                    $verdict['target'],
+                    $note,
+                    $publicComment,
+                );
+                $verdicts[$index]['action_id'] = (string) ($action['id'] ?? '');
+                ++$applied;
+            }
+            $this->record($adminId, 'moderation.bulk', 'actor', null, [
+                'kind' => $actionKind->value,
+                'targets' => count($targets),
+                'applied' => $applied,
+            ]);
+        }
+
+        return [
+            'applied' => $apply,
+            'kind' => $actionKind->value,
+            'counts' => $counts,
+            'applied_count' => $applied,
+            'entries' => $verdicts,
+        ];
+    }
+
+    /**
+     * The federation allow list: while it holds entries, the moderation
+     * policy refuses every remote domain that is not listed.
+     *
+     * @return array{domains: list<array<string, mixed>>, restricted: bool}
+     */
+    public function domainAllows(): array
+    {
+        return [
+            'domains' => $this->domainAllows->all(),
+            'restricted' => $this->domainAllows->restricted(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function addDomainAllow(string $adminId, string $domain, ?string $note): array
+    {
+        // The allow list is enforced through the core policy's own domain
+        // normalization, so entries must validate against that stricter form —
+        // a trailing dot or port would otherwise never match.
+        $normalized = DomainAllows::normalize($domain);
+        if ($normalized === null) {
+            throw AdminException::invalid('Enter a valid domain.', ['domain' => 'For example example.com.']);
+        }
+        $domain = $normalized;
+        $note = $note === null ? null : trim($note);
+        if ($note !== null && mb_strlen($note) > ModerationAction::MAX_NOTE_LENGTH) {
+            throw AdminException::invalid('The note is too long.', ['note' => 'At most 2000 characters.']);
+        }
+        if ($this->domainAllows->has($domain)) {
+            throw AdminException::conflict('This domain is already on the allow list.');
+        }
+
+        $this->domainAllows->add($domain, $note === '' ? null : $note, $adminId, Time::format($this->clock->now()));
+        $this->record($adminId, 'domain_allow.add', 'domain', $domain, ['note' => $note]);
+
+        return ['domain' => $domain, 'note' => $note === '' ? null : $note];
+    }
+
+    public function removeDomainAllow(string $adminId, string $domain): void
+    {
+        $normalized = DomainAllows::normalize($domain);
+        if ($normalized === null || !$this->domainAllows->remove($normalized)) {
+            throw AdminException::notFound('This domain is not on the allow list.');
+        }
+
+        $this->record($adminId, 'domain_allow.remove', 'domain', $domain, []);
+    }
+
+    /**
      * @return array{invitations: list<array<string, mixed>>}
      */
     public function invitations(): array
@@ -1977,6 +2227,27 @@ final class AdminService
         return $domain;
     }
 
+    /**
+     * Normalizes an actor target for a bulk action the same way
+     * {@see applyModeration()} validates a single one.
+     */
+    private function normalizeActorTarget(string $target): string
+    {
+        $target = trim($target);
+        if ($target === '' || mb_strlen($target) > ModerationAction::MAX_TARGET_LENGTH) {
+            throw AdminException::invalid('Enter the actor URL to moderate.', [
+                'target' => 'Use an absolute http(s) actor URL.',
+            ]);
+        }
+        if (preg_match('#^https?://#i', $target) !== 1) {
+            throw AdminException::invalid('Enter the actor URL to moderate.', [
+                'target' => 'Use an absolute http(s) actor URL.',
+            ]);
+        }
+
+        return $target;
+    }
+
     private function domainBlockActive(string $domain): bool
     {
         return (int) $this->db->fetchValue(
@@ -2015,6 +2286,7 @@ final class AdminService
             'assigned_at' => $row['assigned_at'] === null ? null : (string) $row['assigned_at'],
             'assignee_name' => $row['assignee_name'] === null ? null : (string) $row['assignee_name'],
             'assignee_handle' => $row['assignee_handle'] === null ? null : (string) $row['assignee_handle'],
+            'appeal_count' => (int) ($row['appeal_count'] ?? 0),
         ];
     }
 
