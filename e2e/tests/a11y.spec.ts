@@ -102,14 +102,16 @@ test.describe('accessibility sweep (#199)', () => {
 			}
 
 			// German labels are longer; the shell must still not scroll
-			// horizontally at phone width.
+			// horizontally at phone width on any scanned view.
 			await page.setViewportSize({ width: 320, height: 720 });
-			await page.goto('/app#/settings');
-			await page.waitForTimeout(800);
-			const overflow = await page.evaluate(
-				() => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-			);
-			expect(overflow, 'settings must not scroll horizontally at 320px in German').toBeLessThanOrEqual(1);
+			for (const route of ['', 'explore', 'notifications', 'settings', 'u/alice']) {
+				await page.goto(`/app#/${route}`);
+				await page.waitForTimeout(400);
+				const overflow = await page.evaluate(
+					() => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+				);
+				expect(overflow, `${route || 'feed'} must not scroll horizontally at 320px in German`).toBeLessThanOrEqual(1);
+			}
 		} finally {
 			await page.request.patch('/api/v1/host/preferences', {
 				headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
