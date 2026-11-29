@@ -2343,6 +2343,12 @@ final class FrontController
             'handle' => '',
             'email' => '',
             'display_name' => '',
+            'mail_transport' => 'log',
+            'smtp_host' => '',
+            'smtp_port' => '',
+            'smtp_encryption' => 'starttls',
+            'smtp_user' => '',
+            'mail_from' => '',
         ];
 
         foreach ($defaults as $key => $default) {
