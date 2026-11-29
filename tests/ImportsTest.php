@@ -9,6 +9,10 @@ declare(strict_types=1);
 
 namespace AlohaSocial\Server\Tests;
 
+use AlohaSocial\Core\Domain\Filter\FilterRule;
+use AlohaSocial\Core\Service\FollowedHashtagService;
+use AlohaSocial\Server\Community\FeaturedTags;
+use AlohaSocial\Server\Community\Imports;
 use AlohaSocial\Server\Tests\Support\TestServer;
 use PHPUnit\Framework\TestCase;
 
@@ -288,5 +292,127 @@ final class ImportsTest extends TestCase
     {
         $response = $this->server->send('POST', '/api/v1/host/import/apply', [], '{}');
         self::assertSame(401, $response->status);
+    }
+
+    public function testApplyRejectsDocumentsBeyondTheSynchronousLimit(): void
+    {
+        $document = $this->importDocument();
+        $document['preferences']['padding'] = str_repeat('x', Imports::MAX_DOCUMENT_BYTES);
+
+        $response = $this->server->json(
+            'POST',
+            '/api/v1/host/import/apply',
+            $document,
+            $this->cookies,
+            $this->csrf,
+        );
+
+        self::assertSame(413, $response->status, $response->body);
+        self::assertStringContainsString('import_too_large', $response->body);
+
+        // Nothing was written: the size check runs before any section applies.
+        self::assertSame(0, (int) $this->server->runtime->database->fetchValue(
+            'SELECT COUNT(*) FROM social_filter WHERE user_id = :id',
+            ['id' => 'alice'],
+        ));
+    }
+
+    /**
+     * The import writes through the same services as the interactive paths,
+     * so the record caps those services enforce hold here too: extra rows are
+     * skipped and reported, never stored.
+     */
+    public function testApplyEnforcesTheRecordLimitsOfTheWritePaths(): void
+    {
+        $document = [
+            'format' => 'aloha-account-export',
+            'version' => 1,
+            'followed_hashtags' => [],
+            'filters' => [],
+            'featured_tags' => [],
+        ];
+        for ($i = 0; $i < FollowedHashtagService::MAX_FOLLOWED + 20; ++$i) {
+            $document['followed_hashtags'][] = ['hashtag' => 'importtag' . $i];
+        }
+        for ($i = 0; $i < FilterRule::MAX_RULES_PER_USER + 5; ++$i) {
+            $document['filters'][] = [
+                'name' => 'filter' . $i,
+                'action' => 'hide',
+                'contexts' => ['home'],
+                'keywords' => [['text' => 'kw' . $i]],
+                'expires_at' => null,
+            ];
+        }
+        for ($i = 0; $i < FeaturedTags::MAX_TAGS + 5; ++$i) {
+            $document['featured_tags'][] = ['tag' => 'featured' . $i];
+        }
+
+        $response = $this->server->json(
+            'POST',
+            '/api/v1/host/import/apply',
+            $document,
+            $this->cookies,
+            $this->csrf,
+        );
+        self::assertSame(200, $response->status, $response->body);
+        $results = [];
+        foreach (json_decode($response->body, true, 512, JSON_THROW_ON_ERROR)['import']['results'] as $result) {
+            $results[$result['name']] = $result;
+        }
+
+        self::assertSame(FollowedHashtagService::MAX_FOLLOWED, $results['followed_hashtags']['rows']);
+        self::assertSame(20, $results['followed_hashtags']['skipped_rows']);
+        self::assertSame(FilterRule::MAX_RULES_PER_USER, $results['filters']['rows']);
+        self::assertSame(5, $results['filters']['skipped_rows']);
+        self::assertSame(FeaturedTags::MAX_TAGS, $results['featured_tags']['rows']);
+        self::assertSame(5, $results['featured_tags']['skipped_rows']);
+
+        $db = $this->server->runtime->database;
+        self::assertSame(FollowedHashtagService::MAX_FOLLOWED, (int) $db->fetchValue(
+            'SELECT COUNT(*) FROM social_followed_hashtag WHERE user_id = :id',
+            ['id' => 'alice'],
+        ));
+        self::assertSame(FilterRule::MAX_RULES_PER_USER, (int) $db->fetchValue(
+            'SELECT COUNT(*) FROM social_filter WHERE user_id = :id',
+            ['id' => 'alice'],
+        ));
+        self::assertSame(FeaturedTags::MAX_TAGS, (int) $db->fetchValue(
+            'SELECT COUNT(*) FROM featured_tag WHERE account_id = :id',
+            ['id' => 'alice'],
+        ));
+    }
+
+    /**
+     * Attachment metadata only ever appears inside the deferred post, draft
+     * and schedule sections; applying an export never writes attachment or
+     * media rows, and no remote media is re-fetched.
+     */
+    public function testApplyNeverWritesAttachmentOrMediaRows(): void
+    {
+        $document = $this->importDocument();
+        $document['posts'] = [[
+            'id' => 'post-1',
+            'content' => 'hello',
+            'attachments' => [
+                ['id' => 'att-1', 'mime_type' => 'image/png', 'alt_text' => 'pic', 'width' => 10, 'height' => 10, 'byte_size' => 100],
+            ],
+        ]];
+        $document['drafts'] = [
+            ['id' => 'draft-1', 'attachment_ids' => ['att-1']],
+        ];
+
+        $response = $this->server->json(
+            'POST',
+            '/api/v1/host/import/apply',
+            $document,
+            $this->cookies,
+            $this->csrf,
+        );
+        self::assertSame(200, $response->status, $response->body);
+
+        $db = $this->server->runtime->database;
+        self::assertSame(0, (int) $db->fetchValue('SELECT COUNT(*) FROM social_attachment'));
+        self::assertSame(0, (int) $db->fetchValue('SELECT COUNT(*) FROM social_post_attachment'));
+        self::assertSame(0, (int) $db->fetchValue('SELECT COUNT(*) FROM social_post'));
     }
 }
