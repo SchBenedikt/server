@@ -22,7 +22,6 @@ use AlohaSocial\Core\Protocol\Atproto\XrpcAtprotoPublisher;
 use AlohaSocial\Core\Domain\Federation\PdoActivityLog;
 use AlohaSocial\Core\Domain\Moderation\PdoModerationActionRepository;
 use AlohaSocial\Core\Domain\Moderation\StoredModerationPolicy;
-use AlohaSocial\Core\Domain\Notification\PdoNotificationRepository;
 use AlohaSocial\Core\Domain\Post\PdoPostRevisionRepository;
 use AlohaSocial\Core\Http\Router;
 use AlohaSocial\Core\Jobs\PdoJobQueue;
@@ -39,7 +38,6 @@ use AlohaSocial\Core\Security\OpenSslSecretBox;
 use AlohaSocial\Core\Security\SecretBox;
 use AlohaSocial\Core\Service\Federation\FederationTargetGuard;
 use AlohaSocial\Core\Service\Federation\RemotePostAccess;
-use AlohaSocial\Core\Service\NotificationService;
 use AlohaSocial\Core\Support\RandomIdGenerator;
 use AlohaSocial\Server\Federation\Atproto\AtprotoBackoff;
 use AlohaSocial\Server\Federation\Atproto\AtprotoReconciler;
@@ -89,6 +87,7 @@ use AlohaSocial\Server\Community\InstancePages;
 use AlohaSocial\Server\Community\KokuaBoard;
 use AlohaSocial\Server\Community\LiveUpdates;
 use AlohaSocial\Server\Community\Memories;
+use AlohaSocial\Server\Community\NotificationTypePolicyAdapter;
 use AlohaSocial\Server\Community\PinnedPosts;
 use AlohaSocial\Server\Community\Preferences;
 use AlohaSocial\Server\Community\SocialGraph;
@@ -288,6 +287,7 @@ final class ApplicationFactory
             localProfiles: new AccountProfileProvider($accounts, $preferences),
             directMessagePolicy: new AudiencePreferencePolicy($preferences, $socialGraph, 'dm_policy'),
             quotePolicy: new AudiencePreferencePolicy($preferences, $socialGraph, 'default_quote_policy'),
+            notificationTypePolicy: new NotificationTypePolicyAdapter($preferences),
             pdsRepository: $pdsRepository,
             pdsSecrets: $this->secretBox(),
             pdsDirectory: $pdsDirectory,
@@ -336,7 +336,7 @@ final class ApplicationFactory
             $app->posts,
             $database,
             $clock,
-            new NotificationService(new PdoNotificationRepository($database), $clock, $logger),
+            $app->notifications ?? throw new RuntimeException('The core notification service is not available.'),
             $this->config->instanceUrl,
             $app->atprotoInteractions,
             $preferences,
@@ -464,7 +464,7 @@ final class ApplicationFactory
                 $clock,
                 $app->followers,
                 new ActivityFactory($this->config->coreConfig()),
-                new NotificationService(new PdoNotificationRepository($database), $clock, $logger),
+                $app->notifications ?? throw new RuntimeException('The core notification service is not available.'),
                 $app->followRequests,
             ),
             postRevisions: new PdoPostRevisionRepository($database),
