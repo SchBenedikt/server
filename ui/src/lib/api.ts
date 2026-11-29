@@ -296,7 +296,7 @@ export interface HostStatus {
 export interface Api {
 	instance(): Promise<InstanceInfo>;
 	publicTimeline(limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelineItem[]>;
-	publicTimelinePage(limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelinePageData>;
+	publicTimelinePage(limit?: number, before?: string | null, beforeId?: string | null, media?: string): Promise<TimelinePageData>;
 	federatedTimelinePage(limit?: number, before?: string | null, beforeId?: string | null, tag?: string, media?: string): Promise<TimelinePageData>;
 	homeTimeline(limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelineItem[]>;
 	homeTimelinePage(limit?: number, before?: string | null, beforeId?: string | null): Promise<TimelinePageData>;
@@ -1487,8 +1487,9 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 			return pagedTimeline('/api/v1/timelines/public', limit, before, beforeId).then((page) => page.posts);
 		},
 
-		publicTimelinePage(limit = 20, before = null, beforeId = null): Promise<TimelinePageData> {
-			return pagedTimeline('/api/v1/timelines/public', limit, before, beforeId);
+		publicTimelinePage(limit = 20, before = null, beforeId = null, media = ''): Promise<TimelinePageData> {
+			return pagedTimeline('/api/v1/timelines/public', limit, before, beforeId,
+				media === '' ? undefined : { media });
 		},
 
 		// Public posts this instance has received from other servers. The
