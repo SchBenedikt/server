@@ -355,6 +355,7 @@ async function save(): Promise<void> {
 		});
 		setLocale(preferences.value.ui_locale);
 		applyDensity(preferences.value.ui_density);
+		appState.preferences = preferences.value;
 		showToast(t('settings.saved'), 'success');
 	} catch (caught) {
 		showToast(loadErrorMessage(caught, t('settings.saveFailed')), 'error');
