@@ -31,24 +31,50 @@ test.describe('feed rapid tab switching (#169)', () => {
 		});
 		expect(local.ok(), 'local post created').toBeTruthy();
 
-		// Hold every Following-feed response long enough for the reader to
-		// switch tabs while it is still in flight.
+		// Hold every Following-feed response until the test releases it, so
+		// the reader can switch tabs while the request is still in flight —
+		// deterministic, unlike a fixed delay inside the route handler.
+		let releaseFollowing: () => void = () => {};
+		const followingGate = new Promise<void>((resolve) => {
+			releaseFollowing = resolve;
+		});
+		let heldFollowing = 0;
+		let homeResponses = 0;
+		page.on('response', (response) => {
+			if (response.url().includes('/api/v1/timelines/home')) {
+				homeResponses += 1;
+			}
+		});
 		await page.route('**/api/v1/timelines/home**', async (route) => {
-			await new Promise((resolve) => setTimeout(resolve, 1_200));
+			heldFollowing += 1;
+			await followingGate;
 			await route.continue();
 		});
 
 		await page.goto('/app');
 		await page.getByRole('tab', { name: 'Following' }).click();
-		// Switch away before the delayed Following response lands.
+		// Switch away before the held Following response lands.
 		await page.getByRole('tab', { name: 'Local' }).click();
 
 		const feed = page.locator('.a-feed__list');
 		await expect(feed.getByText(`${marker}-local`)).toBeVisible({ timeout: 15_000 });
 
-		// The delayed Following response resolves now; it must be discarded
-		// instead of replacing the Local feed with Following content.
-		await page.waitForTimeout(1_800);
+		// The held Following response(s) resolve now; each must be discarded
+		// instead of replacing the Local feed with Following content. Wait
+		// until every held request has reached the page, then let the app's
+		// render settle before asserting — no fixed delay.
+		const held = heldFollowing;
+		expect(held, 'a Following request was held in flight').toBeGreaterThan(0);
+		const responsesBefore = homeResponses;
+		releaseFollowing();
+		await expect
+			.poll(() => homeResponses - responsesBefore, { timeout: 15_000 })
+			.toBe(held);
+		await page.evaluate(
+			() => new Promise<void>((resolve) => {
+				requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+			}),
+		);
 
 		await expect(feed.getByText(`${marker}-local`)).toBeVisible();
 		await expect(feed.getByText(`${marker}-followers`)).toHaveCount(0);
