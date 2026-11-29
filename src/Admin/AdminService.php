@@ -281,12 +281,24 @@ final class AdminService
             $database = false;
         }
 
-        $worker = $this->workerStatus();
+        // Every probe below reads the database; during an outage the report
+        // must still render `unavailable` instead of throwing a 500.
+        $worker = $database
+            ? $this->workerStatus()
+            : ['online' => false, 'last_beat' => null, 'updated_at' => null, 'age_seconds' => null];
         $queue = $database ? $this->queueCounts() : ['pending' => 0, 'running' => 0, 'dead' => 0, 'oldest_pending' => null];
+        $feed = $database
+            ? $this->feedFreshness($queue)
+            : ['status' => 'unknown', 'detail' => 'Database unavailable'];
         $ready = $database;
 
+        // Readiness stays green while the app can serve; a stale feed or an
+        // offline worker degrades the report instead of failing the probe,
+        // so orchestrators can alert on freshness separately (#170).
+        $status = !$ready ? 'unavailable' : (!$worker['online'] || $feed['status'] === 'warn' ? 'degraded' : 'ok');
+
         return [
-            'status' => $ready ? ($worker['online'] ? 'ok' : 'degraded') : 'unavailable',
+            'status' => $status,
             'ready' => $ready,
             'checks' => [
                 'database' => [
@@ -296,6 +308,10 @@ final class AdminService
                 'worker' => [
                     'status' => $worker['online'] ? 'ok' : 'warn',
                     'last_beat' => $worker['last_beat'],
+                ],
+                'feed' => [
+                    'status' => $feed['status'],
+                    'detail' => $feed['detail'],
                 ],
                 'queue' => [
                     'status' => (int) ($queue['dead'] ?? 0) > 0 ? 'warn' : 'ok',
