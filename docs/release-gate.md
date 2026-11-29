@@ -14,7 +14,7 @@ runs, and — just as important — what it does **not** yet prove.
 | User-journey smoke | `composer smoke:user-journey` | CI `test` job on SQLite **and** on PostgreSQL (`ALOHASOCIAL_SMOKE_DB_DSN`) |
 | Browser journeys | `cd e2e && npm test` | CI `e2e` job, matrix `sqlite` × `postgres` |
 | Failure canary | `E2E_GATE_CANARY=1 npx playwright test gate-canary` | CI `e2e` job, must exit non-zero |
-| Production image | `docker compose build` + `user-journey-smoke.php` inside the container | `compose-smoke` workflow on `main` pushes and `workflow_dispatch`, not on PRs |
+| Production image | `docker compose build` + `user-journey-smoke.php` inside the container **and** the full Playwright suite against `http://127.0.0.1:3000` (the shipped Apache/PHP image, seeded with the same alice/bob/admin fixtures; `docker-compose.e2e.yml` only adds the shared log-mail mount) | `compose-smoke` workflow on `main` pushes and `workflow_dispatch`, not on PRs |
 
 The disposable instance sets `ALOHASOCIAL_DISABLE_RATE_LIMITS=1`: every spec
 shares the same alice/bob/admin accounts, so the declared per-account budgets
@@ -50,7 +50,7 @@ the PHP suite (`RateLimitTest`, route budget tests); no e2e spec asserts a
 | Desktop viewport | covered — `chromium` project runs the full suite |
 | Mobile viewport | partial — `mobile` project runs `mobile.spec.ts` (login, shell, overflow) at 390×844; the full suite is desktop-only. A first run surfaced an axe `label-content-name-mismatch` on the topbar profile link at phone width — a real UI gap tracked here, not asserted away |
 | Encoded URI paths | partial — ids are `encodeURIComponent`-ed on reads/writes in the journey specs and `rawurlencode`-d remote-post reads in the federation smoke; there is no dedicated percent-encoding edge-case spec |
-| Proxy / TLS termination | **not covered** — all harnesses use plain `php -S` HTTP; TLS is deployment-specific and only exercised implicitly by the compose smoke's HTTP health checks |
+| Proxy / TLS termination | partial — `tests/TrustedProxyHttpTest.php` boots real `php -S` instances and proves `X-Forwarded-For` is honored only from `ALOHASOCIAL_TRUSTED_PROXIES` peers (session `ip_hash` is the observable); the compose leg additionally runs the whole browser suite through the shipped Apache vhost, including its `AllowEncodedSlashes NoDecode` handling. TLS termination itself is still not exercised — every harness leg is plain HTTP |
 | Real Mastodon peer | **not covered in CI** — federation smoke uses two local hosts of this codebase; a pinned real-Mastodon-peer leg is planned as a separate, non-PR-blocking workflow (see Gaps) |
 
 ## Failure evidence and hygiene
@@ -85,11 +85,16 @@ invocation cleans `test-results`.
   two-local-host smoke proves the signed ActivityPub path but not
   interoperability with the reference implementation. Until that leg
   exists, this gate makes **no claim of full Mastodon compatibility**.
-- **TLS / reverse proxy**: nothing terminates TLS in the harness; proxy
-  header handling is covered only by unit tests (`TrustedProxyClientAddressTest`).
+- **TLS termination**: no harness leg terminates TLS; the proxy-header seam
+  (`TrustedProxyClientAddress` → session `ip_hash`, login throttle, rate-limit
+  identity) is covered end-to-end by `TrustedProxyHttpTest`, and the compose
+  leg proves the shipped Apache config, but a real TLS-terminating proxy in
+  front of the stack remains deployment-specific and uncovered.
 - **Mobile coverage** is `mobile.spec.ts` only, not the full journey list;
   the phone-width axe sweep is pending the topbar accessible-name fix.
-- **Encoded URI edge cases** are exercised incidentally, not exhaustively.
-- The production-image journeys run the PHP smoke inside the container on
+- **Encoded URI edge cases** are exercised incidentally, not exhaustively —
+  though the compose leg now covers the Apache `AllowEncodedSlashes NoDecode`
+  path the `php -S` harness cannot reproduce.
+- The production-image journeys (PHP smoke + full Playwright suite) run on
   `main`/dispatch only; PRs gate on the `php -S` harness, which is the same
   front controller but not the shipped image.
