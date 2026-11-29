@@ -102,6 +102,7 @@ final class Migrations
             new Version202611280045StreamEventStatusId(),
             new Version202611290001FeedMarkers(),
             new Version202611290002ShowReplies(),
+            new Version202611290003PendingUpdateAudience(),
         ];
     }
 }
