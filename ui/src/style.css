@@ -2063,6 +2063,23 @@ button.a-nav__item {
 	pointer-events: none;
 }
 
+.a-mediagrid__cw {
+	position: absolute;
+	left: 8px;
+	bottom: 8px;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: calc(100% - 16px);
+	padding: 3px 8px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--a-deepsea) 82%, transparent);
+	color: var(--a-sand);
+	font-size: 0.72rem;
+	font-weight: 600;
+	pointer-events: none;
+}
+
 .a-mediagrid__more {
 	display: flex;
 	justify-content: center;

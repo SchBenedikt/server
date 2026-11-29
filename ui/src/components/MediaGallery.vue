@@ -78,7 +78,9 @@ function thumb(cell: Cell): string {
 				<button
 					type="button"
 					class="a-mediagrid__cell"
-					:aria-label="t(cell.video ? 'mediagrid.openVideo' : 'mediagrid.openPhoto')"
+					:aria-label="cell.post.content_warning !== null
+						? `${t(cell.video ? 'mediagrid.openVideo' : 'mediagrid.openPhoto')} — ${t('mediagrid.cwBadge')}`
+						: t(cell.video ? 'mediagrid.openVideo' : 'mediagrid.openPhoto')"
 					@click="open(cell)"
 				>
 					<img
@@ -88,6 +90,9 @@ function thumb(cell: Cell): string {
 					/>
 					<span v-if="cell.video" class="a-mediagrid__badge" aria-hidden="true">
 						<AppIcon name="play" />
+					</span>
+					<span v-if="cell.post.content_warning" class="a-mediagrid__cw" aria-hidden="true">
+						<AppIcon name="info" :size="12" /> {{ t('mediagrid.cwBadge') }}
 					</span>
 				</button>
 			</li>
