@@ -39,8 +39,9 @@ test.describe('grouped conversations (#173)', () => {
 			// follow is idempotent: a previous spec run may already have it.
 			await api(bob, bobCsrf, 'POST', '/api/v1/accounts/alice/follow', {});
 
-			// Grouped conversations ride on the show-replies opt-in.
-			await api(bob, bobCsrf, 'PATCH', '/api/v1/host/preferences', { show_replies: true });
+			// Grouped conversations are their own opt-in now; replies must
+			// also be visible for the member rows inside the card.
+			await api(bob, bobCsrf, 'PATCH', '/api/v1/host/preferences', { show_replies: true, grouped_conversations: true });
 
 			const stamp = Date.now().toString(36);
 			const root = await api(page, aliceCsrf, 'POST', '/api/v1/posts', {
@@ -113,7 +114,7 @@ test.describe('grouped conversations (#173)', () => {
 			await bob.request.fetch('/api/v1/host/preferences', {
 				method: 'PATCH',
 				headers: { 'X-CSRF-Token': bobCsrf, 'Content-Type': 'application/json' },
-				data: JSON.stringify({ show_replies: false }),
+				data: JSON.stringify({ show_replies: false, grouped_conversations: false }),
 			}).catch(() => undefined);
 			await bobContext.close();
 		}
