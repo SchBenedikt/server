@@ -273,6 +273,49 @@ final class MastodonEventBrokerTest extends TestCase
         self::assertStringNotContainsString('https://remote.example/posts/1', $body);
     }
 
+    public function testConversationStreamDeliversDirectStatusesAndMentionNotificationsOnly(): void
+    {
+        $server = new TestServer(['mastodon_api' => true]);
+        $server->createAccount('alice');
+        $server->createAccount('bob');
+
+        $direct = $server->runtime->app->posts->create(new CreatePost(
+            'alice',
+            'dm for bob',
+            Visibility::Direct,
+            recipientIds: ['bob'],
+        ));
+        $publicPost = $server->runtime->app->posts->create(new CreatePost('alice', 'public chatter'));
+        $server->runtime->app->notifications?->recordMention('bob', 'alice', $publicPost->id);
+        $server->runtime->app->notifications?->recordFollow('bob', 'alice');
+
+        $token = $this->issueToken($server, 'bob', ['read:statuses', 'read:notifications']);
+        $response = (new MastodonStreamingController($server->runtime, 1, 10_000))->handle(new Request(
+            'GET',
+            '/api/mastodon/v1/streaming',
+            query: ['stream' => 'conversation'],
+            headers: ['Authorization' => 'Bearer ' . $token],
+            attributes: ['mastodon_oauth' => true],
+            userId: 'bob',
+            scopes: ['read:statuses', 'read:notifications'],
+        ));
+        self::assertNotNull($response);
+        self::assertSame(200, $response->status);
+        $body = implode('', iterator_to_array($response->chunks(), false));
+
+        // The direct message arrives as a status update; the public post
+        // never enters the channel at all.
+        self::assertSame(1, substr_count($body, 'event: update'));
+        self::assertStringContainsString((string) $direct->id, $body);
+
+        // Mentions are delivered as notifications — the direct message
+        // itself notifies as a mention, plus the explicit mention — while
+        // the follow notice is filtered out on the shared channel.
+        self::assertSame(2, substr_count($body, 'event: notification'));
+        self::assertSame(2, substr_count($body, '"type":"mention"'));
+        self::assertStringNotContainsString('"type":"follow"', $body);
+    }
+
     public function testStreamingEmitsDeleteFrameForRemovedPublicStatus(): void
     {
         $server = new TestServer(['mastodon_api' => true]);
