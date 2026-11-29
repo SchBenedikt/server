@@ -58,6 +58,10 @@ the core route contract:
 | `DELETE /api/v1/host/sessions/{id}` · `POST /api/v1/host/sessions/revoke-others` | Revoke one session or every session except the current one. |
 | `GET /api/v1/host/mfa` · `POST /api/v1/host/mfa/totp/begin` · `POST /api/v1/host/mfa/totp/confirm` · `POST /api/v1/host/mfa/totp/disable` | TOTP two-factor status, enrollment, confirmation (returns one-time recovery codes) and code-guarded disable. |
 | `POST` / `GET` / `DELETE /api/v1/host/email-change` | Request a verified email change (password required), read the current/pending address, or cancel a pending change. |
+| `GET /api/v1/host/bluesky` · `POST /api/v1/host/bluesky/connect` · `POST /api/v1/host/bluesky/oauth` · `DELETE /api/v1/host/bluesky` | Linked Bluesky account status, app-password connect, OAuth connect and disconnect. The status reports the DID, handle, PDS, link time and auth method — never tokens. |
+| `GET /api/v1/host/bluesky/diagnostics` | Read-only identity check: re-resolves the stored handle and DID document and reports drift (handle→DID mismatch, moved PDS, unresolvable handle) without touching the credential. |
+| `GET` / `POST` / `DELETE /api/v1/host/bluesky/follows` | Read, create or remove the member's Bluesky follow of a subject DID. |
+| `POST /api/v1/host/bluesky/publish` · `GET /api/v1/host/bluesky/publication-status` | Publish a local post to the linked Bluesky identity, and read its saved publication/delivery state. |
 | `POST` / `DELETE /api/v1/posts/{id}/like` | Idempotent like/unlike for the signed-in account. |
 
 The post menu on your own posts opens the composer in edit mode. Saving sends
