@@ -303,7 +303,9 @@ export function useTimeline(source: () => TimelineSource) {
 	async function markRead(): Promise<void> {
 		const feed = feedNameFor(source());
 		const newest = posts.value[0];
-		if (feed === null || newest === undefined || newest.published_at === '') {
+		// Nothing to advance: either there is no stored anchor (the baseline
+		// write already covered this visit) or nothing newer than it loaded.
+		if (feed === null || newest === undefined || newest.published_at === '' || unreadCount.value === 0) {
 			return;
 		}
 

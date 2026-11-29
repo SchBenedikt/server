@@ -1799,7 +1799,7 @@ button.a-nav__item {
 .a-feed__unread-label {
 	font-size: 12px;
 	font-weight: 600;
-	color: var(--a-accent, #2457a6);
+	color: var(--a-primary, #1f6b59);
 	white-space: nowrap;
 }
 
