@@ -35,6 +35,11 @@ use function strcmp;
  *
  * A cursor older than the window is clamped instead of answered with the whole
  * archive: an idle tab should resume, not flood the page with a backlog.
+ *
+ * Timestamp comparisons are inclusive (`>=`): stored times have only second
+ * precision, so a strict `>` would permanently drop every post, deletion or
+ * counter refresh stamped in the cursor's own second. A boundary item may be
+ * reported twice; clients deduplicate by id.
  */
 final class LiveUpdates
 {
@@ -92,7 +97,7 @@ final class LiveUpdates
 
         $local = $this->db->fetchAll(
             'SELECT id FROM social_post'
-            . ' WHERE published_at > :since AND deleted_at IS NULL'
+            . ' WHERE published_at >= :since AND deleted_at IS NULL'
             . " AND visibility IN ('public', 'unlisted')"
             . ' AND (author_id = :viewer OR author_id IN (' . $localFollowed['sql'] . '))'
             . ' ORDER BY published_at ASC LIMIT ' . self::MAX_ITEMS,
@@ -101,7 +106,7 @@ final class LiveUpdates
 
         $remote = $this->db->fetchAll(
             'SELECT r.activity_id FROM social_remote_post r'
-            . ' WHERE r.published_at > :remote_since AND r.deleted_at IS NULL AND r.kind = \'post\''
+            . ' WHERE r.published_at >= :remote_since AND r.deleted_at IS NULL AND r.kind = \'post\''
             . ' AND r.actor_id IN ('
             . ' SELECT actor_id FROM social_following'
             . " WHERE local_user_id = :remote_follower_main AND state = 'accepted'"
@@ -113,14 +118,14 @@ final class LiveUpdates
         );
 
         $deletedLocal = $this->db->fetchAll(
-            'SELECT id FROM social_post WHERE deleted_at > :since'
+            'SELECT id FROM social_post WHERE deleted_at >= :since'
             . ' AND (author_id = :viewer OR author_id IN (' . $localFollowed['sql'] . '))'
             . ' LIMIT ' . self::MAX_ITEMS,
             array_merge(['since' => $start, 'viewer' => $accountId], $localFollowed['params']),
         );
         $deletedRemote = $this->db->fetchAll(
             'SELECT activity_id FROM social_remote_post r'
-            . ' WHERE r.deleted_at > :deleted_since AND r.kind = \'post\''
+            . ' WHERE r.deleted_at >= :deleted_since AND r.kind = \'post\''
             . ' AND r.actor_id IN ('
             . ' SELECT actor_id FROM social_following'
             . " WHERE local_user_id = :deleted_follower_main AND state = 'accepted'"
@@ -145,7 +150,7 @@ final class LiveUpdates
             'SELECT remote.activity_id, cache.object_id, cache.likes, cache.boosts, cache.replies'
             . ' FROM social_remote_engagement cache'
             . ' INNER JOIN social_remote_post remote ON remote.object_id = cache.object_id'
-            . ' WHERE cache.fetched_at > :engagement_since AND remote.deleted_at IS NULL'
+            . ' WHERE cache.fetched_at >= :engagement_since AND remote.deleted_at IS NULL'
             . ' AND remote.actor_id IN ('
             . ' SELECT actor_id FROM social_following'
             . " WHERE local_user_id = :engagement_follower_main AND state = 'accepted'"
