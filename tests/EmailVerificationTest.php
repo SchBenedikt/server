@@ -103,6 +103,41 @@ final class EmailVerificationTest extends TestCase
         self::assertSame('approval', $verified->disabledReason);
     }
 
+    public function testInvitedRegistrationVerifiesStraightIntoActivation(): void
+    {
+        $server = new TestServer([
+            'registrations' => true,
+            'registration_approval' => true,
+            'registration_email_verify' => true,
+        ]);
+        $server->createAccount('alice', 'alice@example.test', TestServer::PASSWORD, true);
+        $invite = $server->runtime->invitations->create('alice', 1, null, null);
+
+        $account = $server->runtime->registration->register(
+            'invited',
+            'invited@example.test',
+            'correct-horse',
+            null,
+            $invite['code'],
+        );
+        self::assertTrue($account->isDisabled());
+        self::assertSame('invite_verification', $account->disabledReason);
+
+        $server->runtime->mailOutbox->dispatch(10);
+        $mails = glob($server->config->mailLogDirectory . '/*.eml');
+        self::assertCount(1, $mails);
+        self::assertSame(1, preg_match('/token=([A-Za-z0-9_-]+)/', (string) file_get_contents($mails[0]), $match));
+
+        // The host requires approval, but the invite already pre-approved
+        // this registration: mailbox proof must activate the account.
+        self::assertTrue($server->runtime->emailVerification->verify($match[1], false));
+        $verified = $server->runtime->accounts->find('invited');
+        self::assertNotNull($verified);
+        self::assertNotNull($verified->emailVerifiedAt);
+        self::assertFalse($verified->isDisabled());
+        self::assertNull($verified->disabledReason);
+    }
+
     public function testResendIsGenericAndIssuesFreshLink(): void
     {
         $server = $this->server();

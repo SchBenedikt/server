@@ -2929,7 +2929,7 @@ final class FrontController
     private function disabledAccountMessage(?string $reason): string
     {
         return match ($reason) {
-            'verification' => 'Your account is still waiting for email verification. Open the link we sent you, then sign in again.',
+            'verification', 'invite_verification' => 'Your account is still waiting for email verification. Open the link we sent you, then sign in again.',
             'approval' => 'Your account is waiting for approval by an administrator. You can sign in once it is approved.',
             default => 'This account has been suspended. If you believe this is a mistake, contact an administrator.',
         };

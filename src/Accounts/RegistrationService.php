@@ -114,9 +114,11 @@ final class RegistrationService
             }
 
             // Pending registrations record why they cannot sign in yet:
-            // mailbox proof first, administrator approval second.
+            // mailbox proof first, administrator approval second. A redeemed
+            // invite is the administrator's pre-approval, so verification is
+            // the only remaining gate and the account enables on proof.
             $reason = $verify
-                ? 'verification'
+                ? ($invited && $this->approvalRequired() ? 'invite_verification' : 'verification')
                 : (($this->approvalRequired() && !$invited) ? 'approval' : null);
 
             $account = $this->accounts->create(
