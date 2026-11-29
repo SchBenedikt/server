@@ -184,7 +184,7 @@ function statusLabel(user: AdminUser): string {
 	if (user.disabled_reason === 'approval') {
 		return t('ausers.statusAwaitingApproval');
 	}
-	if (user.disabled_reason === 'verification') {
+	if (user.disabled_reason === 'verification' || user.disabled_reason === 'invite_verification') {
 		return t('ausers.statusAwaitingVerification');
 	}
 	return t('ausers.statusDeactivated');
@@ -194,7 +194,9 @@ function statusBadgeClass(user: AdminUser): string {
 	if (user.disabled_at === null) {
 		return 'a-admin-badge--ok';
 	}
-	return user.disabled_reason === 'approval' || user.disabled_reason === 'verification'
+	return user.disabled_reason === 'approval'
+		|| user.disabled_reason === 'verification'
+		|| user.disabled_reason === 'invite_verification'
 		? 'a-admin-badge--amber'
 		: 'a-admin-badge--danger';
 }
