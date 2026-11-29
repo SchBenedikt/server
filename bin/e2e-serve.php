@@ -43,9 +43,12 @@ $env = [
     'ALOHASOCIAL_SECRET_KEY_FILE' => $dir . '/secret.key',
     'ALOHASOCIAL_MAIL_TRANSPORT' => 'log',
     'ALOHASOCIAL_MAIL_FROM' => 'no-reply@example.test',
-    'ALOHASOCIAL_MAIL_LOG_DIR' => $dir . '/mail',
+    // Transactional mail only leaves the outbox when the worker ticks, and
+    // tests need to read the logged messages, so both get stable locations.
+    'ALOHASOCIAL_MAIL_LOG_DIR' => sys_get_temp_dir() . '/aloha-e2e-mail-' . $port,
     'ALOHASOCIAL_DEBUG' => 'true',
     'ALOHASOCIAL_REGISTRATIONS' => 'true',
+    'ALOHASOCIAL_REGISTRATION_EMAIL_VERIFY' => 'true',
     'PHP_CLI_SERVER_WORKERS' => '4',
 ];
 
@@ -108,10 +111,23 @@ if (!is_resource($process)) {
     exit(1);
 }
 
-register_shutdown_function(static function () use ($process, $work): void {
-    if (is_resource($process)) {
-        proc_terminate($process);
-        proc_close($process);
+// Transactional mail (verification links, approval notices) is only
+// delivered by the worker, so the disposable instance runs one alongside
+// the web server like a production deployment does.
+$worker = proc_open(
+    [PHP_BINARY, 'bin/worker.php'],
+    [0 => ['file', '/dev/null', 'r'], 1 => STDOUT, 2 => STDERR],
+    $workerPipes,
+    $root,
+    $serverEnv,
+);
+
+register_shutdown_function(static function () use ($process, $worker, $work): void {
+    foreach ([$process, $worker] as $child) {
+        if (is_resource($child)) {
+            proc_terminate($child);
+            proc_close($child);
+        }
     }
     if (getenv('ALOHASOCIAL_E2E_KEEP') !== '1') {
         // Best-effort cleanup of the throwaway instance.

@@ -58,13 +58,13 @@ final readonly class Account
     }
 
     /**
-     * Why the account cannot sign in: `verification` or `approval` while
-     * registration is still pending, `admin` after a suspension, NULL for
-     * rows that predate the reason column.
+     * Why the account cannot sign in: `verification`, `invite_verification`
+     * or `approval` while registration is still pending, `admin` after a
+     * suspension, NULL for rows that predate the reason column.
      */
     public function isAwaitingRegistration(): bool
     {
-        return $this->disabledReason === 'verification' || $this->disabledReason === 'approval';
+        return in_array($this->disabledReason, ['verification', 'invite_verification', 'approval'], true);
     }
 
     public function name(): string
