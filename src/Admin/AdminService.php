@@ -123,6 +123,8 @@ final class AdminService
 
     private readonly DomainAllows $domainAllows;
 
+    private readonly MediaBlocks $mediaBlocks;
+
     public function __construct(
         private readonly Connection $db,
         private readonly Clock $clock,
@@ -141,6 +143,7 @@ final class AdminService
         $this->atprotoSessions = new AtprotoSessionRepository($db);
         $this->mastodonOAuth = new MastodonOAuthRepository($db);
         $this->domainAllows = new DomainAllows($db);
+        $this->mediaBlocks = new MediaBlocks($db);
     }
 
     /**
@@ -1717,6 +1720,51 @@ final class AdminService
         }
 
         $this->record($adminId, 'domain_allow.remove', 'domain', $domain, []);
+    }
+
+    /**
+     * The remote-media block list: listed hosts have their media bytes
+     * refused at fetch time while federation to them continues.
+     *
+     * @return array{domains: list<array<string, mixed>>}
+     */
+    public function mediaBlocks(): array
+    {
+        return ['domains' => $this->mediaBlocks->all()];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function addMediaBlock(string $adminId, string $domain, ?string $note): array
+    {
+        $normalized = MediaBlocks::normalize($domain);
+        if ($normalized === null) {
+            throw AdminException::invalid('Enter a valid domain.', ['domain' => 'For example example.com.']);
+        }
+        $domain = $normalized;
+        $note = $note === null ? null : trim($note);
+        if ($note !== null && mb_strlen($note) > ModerationAction::MAX_NOTE_LENGTH) {
+            throw AdminException::invalid('The note is too long.', ['note' => 'At most 2000 characters.']);
+        }
+        if ($this->mediaBlocks->has($domain)) {
+            throw AdminException::conflict('This domain is already on the media block list.');
+        }
+
+        $this->mediaBlocks->add($domain, $note === '' ? null : $note, $adminId, Time::format($this->clock->now()));
+        $this->record($adminId, 'media_block.add', 'domain', $domain, ['note' => $note]);
+
+        return ['domain' => $domain, 'note' => $note === '' ? null : $note];
+    }
+
+    public function removeMediaBlock(string $adminId, string $domain): void
+    {
+        $normalized = MediaBlocks::normalize($domain);
+        if ($normalized === null || !$this->mediaBlocks->remove($normalized)) {
+            throw AdminException::notFound('This domain is not on the media block list.');
+        }
+
+        $this->record($adminId, 'media_block.remove', 'domain', $domain, []);
     }
 
     /**

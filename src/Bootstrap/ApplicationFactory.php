@@ -54,6 +54,8 @@ use AlohaSocial\Core\Service\UserPreferenceService;
 use AlohaSocial\Core\Support\RandomIdGenerator;
 use AlohaSocial\Server\Admin\AllowListModerationActions;
 use AlohaSocial\Server\Admin\DomainAllows;
+use AlohaSocial\Server\Admin\MediaBlockHttpClient;
+use AlohaSocial\Server\Admin\MediaBlocks;
 use AlohaSocial\Server\Federation\Atproto\AtprotoBackoff;
 use AlohaSocial\Server\Federation\Atproto\AtprotoReconciler;
 use AlohaSocial\Server\Federation\Atproto\HandleVerifier;
@@ -193,6 +195,10 @@ final class ApplicationFactory
         if ($httpClient instanceof BoundedHttpClient) {
             // Delivery failures otherwise reach the queue as a bare status.
             $httpClient = new FederationHttpDiagnostics($httpClient, $logger);
+            // The media block list refuses remote-media byte downloads from
+            // listed hosts on every bounded fetch the core makes; it stays a
+            // BoundedHttpClient so the core's media fetcher still wires up.
+            $httpClient = new MediaBlockHttpClient($httpClient, new MediaBlocks($database));
         }
         $hostResolver = $this->hostResolver ?? new DnsHostResolver();
         // The host's federation allow list rides on the moderation-action
