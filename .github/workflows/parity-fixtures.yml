@@ -60,7 +60,11 @@ jobs:
             echo "ALOHASOCIAL_ENV_FILE=$INSTANCE_DIR/instance.env"
             echo "PHP_CLI_SERVER_WORKERS=4"
           } >> "$GITHUB_ENV"
-          php bin/migrate.php
+
+      # $GITHUB_ENV only reaches later steps, so migrations must run after the
+      # instance variables above are visible to the PHP process.
+      - name: Migrate disposable instance
+        run: php bin/migrate.php
 
       - name: Seed fixture graph
         run: |
