@@ -32,8 +32,10 @@ export default defineConfig({
 	projects: [
 		{ name: 'chromium', use: { browserName: 'chromium' } },
 		{
-			// Phone-class viewport coverage for the core journeys (#198). The
-			// full suite stays desktop; mobile.spec.ts is the mobile canary.
+			// Phone-class viewport coverage for the core journeys (#198):
+			// mobile.spec.ts is the shell/overflow canary and
+			// mobile-journeys.spec.ts runs the key signed-in journeys at
+			// 390×844. The full suite stays desktop.
 			name: 'mobile',
 			use: {
 				browserName: 'chromium',
@@ -41,7 +43,18 @@ export default defineConfig({
 				isMobile: true,
 				hasTouch: true,
 			},
-			testMatch: 'mobile.spec.ts',
+			testMatch: ['mobile.spec.ts', 'mobile-journeys.spec.ts'],
+		},
+		{
+			// TLS-terminating proxy leg (#198): only runs when the TLS harness
+			// (e2e/scripts/tls-serve.mjs) published ALOHASOCIAL_E2E_TLS_URL.
+			// The spec skips itself otherwise so plain `npm test` stays green.
+			name: 'tls',
+			use: {
+				browserName: 'chromium',
+				ignoreHTTPSErrors: true,
+			},
+			testMatch: 'tls.spec.ts',
 		},
 	],
 });

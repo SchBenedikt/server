@@ -479,7 +479,7 @@ export interface CreateUserPayload {
 export interface ReportPayload {
 	target_type: 'post' | 'account';
 	target_id: string;
-	category: ReportCategory;
+	category: string;
 	comment?: string;
 }
 
@@ -592,6 +592,7 @@ export interface AdminApi {
 	revokeInvitation(id: string): Promise<void>;
 	audit(limit?: number): Promise<AuditEntry[]>;
 	createReport(payload: ReportPayload): Promise<AdminReport>;
+	reportCategories(): Promise<{ categories: string[] }>;
 	myReports(): Promise<{ reports: MyReport[] }>;
 	appealReport(id: string, note?: string | null): Promise<MyReport>;
 }
@@ -988,6 +989,10 @@ export function createAdminApi(bridge: HostBridge): AdminApi {
 			return data.report;
 		},
 
+		async reportCategories(): Promise<{ categories: string[] }> {
+			return request<{ categories: string[] }>('GET', '/api/v1/host/reports/categories');
+		},
+
 		async myReports(): Promise<{ reports: MyReport[] }> {
 			return request<{ reports: MyReport[] }>('GET', '/api/v1/host/reports/mine');
 		},
@@ -1046,9 +1051,26 @@ export function adminSectionHint(section: AdminSection): string {
 export function reportCategoryLabel(category: string): string {
 	const key = `report.cat.${category}.label`;
 	const translated = t(key);
-	return translated === key
-		? (REPORT_CATEGORIES.find((entry) => entry.id === category)?.label ?? category)
-		: translated;
+	if (translated !== key) {
+		return translated;
+	}
+	const known = REPORT_CATEGORIES.find((entry) => entry.id === category);
+	if (known !== undefined) {
+		return known.label;
+	}
+
+	// Operator-configured categories have no translation; show a readable slug.
+	return category.replace(/[-_]+/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+export function reportCategoryHint(category: string): string {
+	const key = `report.cat.${category}.hint`;
+	const translated = t(key);
+	if (translated !== key) {
+		return translated;
+	}
+
+	return REPORT_CATEGORIES.find((entry) => entry.id === category)?.hint ?? '';
 }
 
 export function reportStateLabel(state: string): string {
