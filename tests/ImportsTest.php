@@ -98,6 +98,14 @@ final class ImportsTest extends TestCase
         self::assertSame('mapped', $byName['drafts']['disposition']);
         self::assertSame('mapped', $byName['scheduled_posts']['disposition']);
         self::assertSame('mapped', $byName['follow_requests']['disposition']);
+        self::assertSame('mapped', $byName['lists']['disposition']);
+        self::assertSame('mapped', $byName['collections']['disposition']);
+        self::assertSame('mapped', $byName['starter_packs']['disposition']);
+        self::assertSame('mapped', $byName['announcements']['disposition']);
+        self::assertSame('mapped', $byName['kokua_posts']['disposition']);
+        self::assertSame('mapped', $byName['kokua_responses']['disposition']);
+        self::assertSame('deferred', $byName['stories']['disposition']);
+        self::assertSame('deferred', $byName['recommendation_feedback']['disposition']);
         self::assertArrayNotHasKey('linked_bluesky_account', $byName);
         self::assertNotSame('', (string) $byName['posts']['reason']);
 
@@ -461,11 +469,11 @@ final class ImportsTest extends TestCase
         foreach (['preferences', 'followed_hashtags', 'filters', 'featured_tags', 'mutes', 'blocks', 'following'] as $local) {
             self::assertSame('local', $byName[$local]['disposition'], $local);
         }
-        foreach (['favourites', 'bookmarks', 'pinned_posts', 'archived_posts', 'drafts', 'scheduled_posts', 'followers', 'follow_requests'] as $mapped) {
+        foreach (['favourites', 'bookmarks', 'pinned_posts', 'archived_posts', 'drafts', 'scheduled_posts', 'followers', 'follow_requests', 'lists', 'collections', 'starter_packs', 'announcements', 'kokua_posts', 'kokua_responses'] as $mapped) {
             self::assertSame('mapped', $byName[$mapped]['disposition'], $mapped);
         }
         self::assertSame('deferred', $byName['posts']['disposition']);
-        self::assertSame('deferred', $byName['lists']['disposition']);
+        self::assertSame('deferred', $byName['stories']['disposition']);
         self::assertSame('unknown', $byName['future_section']['disposition']);
 
         $notTransferred = array_column($preview['not_transferred'], 'name');
@@ -535,6 +543,32 @@ final class ImportsTest extends TestCase
             'SELECT COUNT(*) FROM follow_request WHERE target_account_id = :id AND actor_handle = :handle',
             ['id' => 'alice', 'handle' => 'dave'],
         ));
+
+        // The list re-creates with its members rewritten to canonical ids:
+        // the source-local 'bob' and 'old.example/@dave' become remote actor
+        // URLs, the Mastodon member stays verbatim.
+        self::assertSame('applied', $results['lists']['status']);
+        self::assertSame(1, $results['lists']['rows']);
+        self::assertSame(0, $results['lists']['skipped_rows']);
+        $list = $db->fetchOne(
+            'SELECT l.id FROM social_account_list l WHERE l.user_id = :id',
+            ['id' => 'alice'],
+        );
+        self::assertNotNull($list);
+        $memberIds = array_map(
+            static fn (array $row): string => (string) $row['account_id'],
+            $db->fetchAll(
+                'SELECT account_id FROM social_account_list_member WHERE list_id = :list ORDER BY account_id',
+                ['list' => (string) $list['id']],
+            ),
+        );
+        sort($memberIds);
+        self::assertSame([
+            'https://mastodon.example/@carol@mastodon.example',
+            'https://old.example/@bob',
+            'https://old.example/@dave',
+        ], $memberIds);
+
         // Deferred and unknown sections never write.
         self::assertSame(0, (int) $db->fetchValue('SELECT COUNT(*) FROM social_post'));
     }
@@ -789,6 +823,256 @@ final class ImportsTest extends TestCase
         self::assertNull($db->fetchValue(
             'SELECT archived_at FROM social_post WHERE id = :post',
             ['post' => $post2->id],
+        ));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function contentDocument(string $postId, string $kokuaId): array
+    {
+        $postUrl = 'http://localhost:3000/api/v1/posts/' . rawurlencode($postId);
+
+        return [
+            'format' => 'aloha-account-export',
+            'version' => 1,
+            'instance' => ['url' => 'https://old.example', 'name' => 'Old instance'],
+            'lists' => [
+                [
+                    'id' => 'list-1',
+                    'title' => 'Inner circle',
+                    'replies_policy' => 'all',
+                    'exclusive' => false,
+                    'members' => [
+                        ['account_id' => 'alice'],
+                        ['account_id' => 'https://remote.example/@carol'],
+                        ['account_id' => 'did:plc:fixturemember'],
+                    ],
+                ],
+            ],
+            'collections' => [
+                [
+                    'id' => 'col-1',
+                    'title' => 'Reading list',
+                    'description' => 'saved posts',
+                    'is_public' => false,
+                    'items' => [
+                        ['post_id' => $postId, 'post_url' => $postUrl, 'position' => 0],
+                        ['post_id' => 'missing-post', 'position' => 1],
+                    ],
+                ],
+            ],
+            'starter_packs' => [
+                [
+                    'id' => 'pack-1',
+                    'title' => 'Welcome pack',
+                    'description' => 'people to follow',
+                    'members' => [
+                        [
+                            'member_id' => 'bob',
+                            'network' => 'local',
+                            'handle' => 'bob',
+                            'display_name' => 'Bob',
+                            'avatar_url' => null,
+                            'inbox_url' => null,
+                            'position' => 0,
+                        ],
+                        [
+                            'member_id' => 'https://remote.example/@carol',
+                            'network' => 'activitypub',
+                            'handle' => 'carol@remote.example',
+                            'display_name' => 'Carol',
+                            'avatar_url' => 'https://remote.example/avatar.png',
+                            'inbox_url' => 'https://remote.example/inbox',
+                            'position' => 1,
+                        ],
+                        [
+                            'member_id' => 'did:plc:fixturemember',
+                            'network' => 'bluesky',
+                            'handle' => 'carol.bsky.social',
+                            'display_name' => 'Carol BSKY',
+                            'avatar_url' => null,
+                            'inbox_url' => null,
+                            'position' => 2,
+                        ],
+                    ],
+                ],
+            ],
+            'announcements' => [
+                [
+                    'id' => 'ann-1',
+                    'content' => 'Maintenance tonight',
+                    'active' => 0,
+                    'expires_at' => null,
+                ],
+            ],
+            'kokua_posts' => [
+                [
+                    'id' => 'kokua-src-1',
+                    'kind' => 'request',
+                    'title' => 'Need a ladder',
+                    'details' => 'For the shelves',
+                    'category' => 'everyday',
+                    'place' => 'Berlin',
+                    'needed_by' => '2026-12-05',
+                    'status' => 'done',
+                ],
+            ],
+            'kokua_responses' => [
+                ['kokua_id' => $kokuaId, 'message' => 'I can help', 'created_at' => '2026-11-18T10:00:00+00:00'],
+                ['kokua_id' => 'kokua-missing', 'message' => 'Orphan', 'created_at' => '2026-11-18T10:01:00+00:00'],
+            ],
+        ];
+    }
+
+    public function testContentSectionsRecreateThroughTheirServices(): void
+    {
+        $this->server->createAccount('bob', 'bob@example.test', TestServer::PASSWORD, false);
+        $this->server->createAccount('carol', 'carol@example.test', TestServer::PASSWORD, false);
+        $post = $this->server->runtime->app->posts->create(
+            new CreatePost('alice', 'a collectable post', Visibility::Public),
+        );
+        $carolKokua = $this->server->runtime->kokua->create('carol', [
+            'kind' => 'offer',
+            'title' => 'Carols offer',
+            'details' => 'I have tools',
+            'category' => 'skills',
+            'place' => null,
+            'needed_by' => null,
+        ]);
+
+        $response = $this->server->json(
+            'POST',
+            '/api/v1/host/import/apply',
+            $this->contentDocument($post->id, (string) $carolKokua['id']),
+            $this->cookies,
+            $this->csrf,
+        );
+        self::assertSame(200, $response->status, $response->body);
+        $results = [];
+        foreach (json_decode($response->body, true, 512, JSON_THROW_ON_ERROR)['import']['results'] as $result) {
+            $results[$result['name']] = $result;
+        }
+
+        self::assertSame('applied', $results['lists']['status']);
+        self::assertSame(1, $results['lists']['rows']);
+        self::assertSame('applied', $results['collections']['status']);
+        self::assertSame(1, $results['collections']['rows']);
+        self::assertSame(1, $results['collections']['skipped_rows']);
+        self::assertSame('applied', $results['starter_packs']['status']);
+        self::assertSame(1, $results['starter_packs']['rows']);
+        self::assertSame('applied', $results['announcements']['status']);
+        self::assertSame(1, $results['announcements']['rows']);
+        self::assertSame('applied', $results['kokua_posts']['status']);
+        self::assertSame(1, $results['kokua_posts']['rows']);
+        self::assertSame('applied', $results['kokua_responses']['status']);
+        self::assertSame(1, $results['kokua_responses']['rows']);
+        self::assertSame(1, $results['kokua_responses']['skipped_rows']);
+
+        $db = $this->server->runtime->database;
+
+        // List: the export names old.example while the target is
+        // localhost, so every source-local member — including 'alice' — is
+        // rewritten to its canonical remote actor URL; remote and DID
+        // members stay verbatim.
+        $memberIds = array_map(
+            static fn (array $row): string => (string) $row['account_id'],
+            $db->fetchAll(
+                'SELECT m.account_id FROM social_account_list_member m'
+                . ' JOIN social_account_list l ON l.id = m.list_id WHERE l.user_id = :id',
+                ['id' => 'alice'],
+            ),
+        );
+        sort($memberIds);
+        self::assertSame([
+            'did:plc:fixturemember',
+            'https://old.example/@alice',
+            'https://remote.example/@carol',
+        ], $memberIds);
+
+        // Collection: only the post hosted on the target was added.
+        $collection = $db->fetchOne(
+            'SELECT * FROM ' . \AlohaSocial\Core\Domain\Collection\MediaCollectionSchema::TABLE
+            . ' WHERE owner_id LIKE :owner',
+            ['owner' => '%'],
+        );
+        self::assertNotNull($collection);
+        self::assertSame('followers', (string) $collection['audience']);
+        $itemCount = (int) $db->fetchValue(
+            'SELECT COUNT(*) FROM ' . \AlohaSocial\Core\Domain\Collection\MediaCollectionSchema::ITEM_TABLE
+            . ' WHERE collection_id = :id',
+            ['id' => (string) $collection['id']],
+        );
+        self::assertSame(1, $itemCount);
+
+        // Starter pack: the source-local 'bob' becomes an ActivityPub member
+        // on old.example; the remote and DID members keep their identities.
+        $packMembers = $db->fetchAll(
+            'SELECT member_id, network FROM social_starter_pack_member'
+            . ' WHERE pack_id = (SELECT id FROM social_starter_pack WHERE owner_id = :id)',
+            ['id' => 'alice'],
+        );
+        self::assertCount(3, $packMembers);
+        $memberIds = array_map(
+            static fn (array $row): string => (string) $row['member_id'],
+            $packMembers,
+        );
+        sort($memberIds);
+        self::assertSame([
+            'did:plc:fixturemember',
+            'https://old.example/@bob',
+            'https://remote.example/@carol',
+        ], $memberIds);
+
+        // Announcement keeps the inactive flag; Kokua entry is closed.
+        $announcement = $db->fetchOne('SELECT * FROM announcement WHERE author_id = :id', ['id' => 'alice']);
+        self::assertNotNull($announcement);
+        self::assertSame(0, (int) $announcement['active']);
+        $kokua = $db->fetchOne('SELECT * FROM kokua WHERE account_id = :id', ['id' => 'alice']);
+        self::assertNotNull($kokua);
+        self::assertSame('done', (string) $kokua['status']);
+        self::assertSame(1, (int) $db->fetchValue(
+            'SELECT COUNT(*) FROM kokua_help WHERE account_id = :id',
+            ['id' => 'alice'],
+        ));
+
+        // Rollback removes everything the import created.
+        $apply = json_decode($response->body, true)['import'];
+        $operations = [];
+        foreach (array_reverse($apply['results']) as $result) {
+            foreach (array_reverse($result['undo'] ?? []) as $op) {
+                $operations[] = $op;
+            }
+        }
+        $account = $this->server->runtime->accounts->find('alice');
+        self::assertNotNull($account);
+        $outcome = $this->server->runtime->imports->undo($account, $operations);
+        self::assertSame(0, $outcome['failed']);
+
+        self::assertSame(0, (int) $db->fetchValue(
+            'SELECT COUNT(*) FROM social_account_list WHERE user_id = :id',
+            ['id' => 'alice'],
+        ));
+        self::assertSame(0, (int) $db->fetchValue(
+            'SELECT COUNT(*) FROM ' . \AlohaSocial\Core\Domain\Collection\MediaCollectionSchema::TABLE
+            . ' WHERE owner_id LIKE :owner',
+            ['owner' => '%'],
+        ));
+        self::assertSame(0, (int) $db->fetchValue(
+            'SELECT COUNT(*) FROM social_starter_pack WHERE owner_id = :id',
+            ['id' => 'alice'],
+        ));
+        self::assertSame(0, (int) $db->fetchValue(
+            'SELECT COUNT(*) FROM announcement WHERE author_id = :id',
+            ['id' => 'alice'],
+        ));
+        self::assertSame(0, (int) $db->fetchValue(
+            'SELECT COUNT(*) FROM kokua WHERE account_id = :id',
+            ['id' => 'alice'],
+        ));
+        self::assertSame(0, (int) $db->fetchValue(
+            'SELECT COUNT(*) FROM kokua_help WHERE account_id = :id',
+            ['id' => 'alice'],
         ));
     }
 }

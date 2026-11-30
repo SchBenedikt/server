@@ -1,0 +1,127 @@
+name: Parity fixtures
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'bin/parity-contract.php'
+      - 'bin/seed-fixture.php'
+      - 'src/Parity/**'
+      - 'src/Community/**'
+      - 'src/Bootstrap/**'
+      - 'tests/fixtures/**'
+      - '.github/workflows/parity-fixtures.yml'
+
+permissions:
+  contents: read
+
+# Cross-host behavioral fixtures and reference performance baselines (#187).
+#
+# This job is the server-side half of the parity contract: it boots a
+# disposable seeded instance, runs the fixed contract twice and asserts the
+# documents are identical (determinism gate), then records the seeded graph
+# digest and read-path benchmarks as artifacts. Comparing this document
+# against a second host (Nextcloud Social, a Core reference instance, or a
+# second server deployment) is the cross-host half and runs where that
+# second host is reachable — see docs/parity-contract.md and
+# docs/parity-fixtures.md.
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: curl, intl, mbstring, pcntl, pdo_sqlite, sqlite3
+          coverage: none
+
+      - run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Boot disposable instance
+        run: |
+          set -euo pipefail
+          INSTANCE_DIR="$RUNNER_TEMP/aloha-parity-instance"
+          mkdir -p "$INSTANCE_DIR" artifacts
+          {
+            echo "ALOHASOCIAL_INSTANCE_URL=http://127.0.0.1:4173"
+            echo "ALOHASOCIAL_INSTANCE_NAME=Parity fixture"
+            echo "ALOHASOCIAL_DB_DSN=sqlite:$INSTANCE_DIR/server.sqlite"
+            echo "ALOHASOCIAL_VAR_DIRECTORY=$INSTANCE_DIR"
+            echo "ALOHASOCIAL_BLOB_DIRECTORY=$INSTANCE_DIR/blobs"
+            echo "ALOHASOCIAL_SECRET_KEY_FILE=$INSTANCE_DIR/secret.key"
+            echo "ALOHASOCIAL_MAIL_TRANSPORT=log"
+            echo "ALOHASOCIAL_MAIL_FROM=no-reply@example.test"
+            echo "ALOHASOCIAL_DEBUG=true"
+            echo "ALOHASOCIAL_REGISTRATIONS=true"
+            echo "ALOHASOCIAL_DISABLE_RATE_LIMITS=1"
+            echo "ALOHASOCIAL_ENV_FILE=$INSTANCE_DIR/instance.env"
+            echo "PHP_CLI_SERVER_WORKERS=4"
+          } >> "$GITHUB_ENV"
+
+      # $GITHUB_ENV only reaches later steps, so migrations must run after the
+      # instance variables above are visible to the PHP process.
+      - name: Migrate disposable instance
+        run: php bin/migrate.php
+
+      - name: Seed fixture graph
+        run: |
+          php bin/seed-fixture.php \
+            --accounts=12 --posts=6 --follows=3 --likes --boosts \
+            --seed=187 \
+            --bench --bench-out="$RUNNER_TEMP/bench.json" \
+            --digest-out="$RUNNER_TEMP/digest.json"
+          cp "$RUNNER_TEMP/bench.json" artifacts/bench.json
+          cp "$RUNNER_TEMP/digest.json" artifacts/digest.json
+
+      - name: Serve instance
+        run: |
+          php -S 127.0.0.1:4173 -t public public/index.php &
+          echo $! > "$RUNNER_TEMP/server.pid"
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:4173/api/v2/instance >/dev/null 2>&1; then
+              echo "server up after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "server did not come up" >&2
+          exit 1
+
+      - name: Parity contract determinism
+        run: |
+          set -euo pipefail
+          PASSWORD='Fixture!Passw0rd-187'
+          php bin/parity-contract.php \
+            --base-url=http://127.0.0.1:4173 \
+            --actor=fx-actor-0001 --password="$PASSWORD" \
+            --label=standalone --database=sqlite \
+            --out="$RUNNER_TEMP/contract-a.json"
+          php bin/parity-contract.php \
+            --base-url=http://127.0.0.1:4173 \
+            --actor=fx-actor-0001 --password="$PASSWORD" \
+            --label=standalone --database=sqlite \
+            --out="$RUNNER_TEMP/contract-b.json" \
+            --expect="$RUNNER_TEMP/contract-a.json" \
+            --artifact-dir="$RUNNER_TEMP/contract-diff"
+          cp "$RUNNER_TEMP/contract-a.json" artifacts/contract.json
+          if [ -d "$RUNNER_TEMP/contract-diff" ]; then
+            cp -r "$RUNNER_TEMP/contract-diff" artifacts/contract-diff
+          fi
+
+      - name: Upload parity artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parity-fixtures
+          path: artifacts/
+          if-no-files-found: warn
+
+      - name: Stop server
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/server.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/server.pid")" 2>/dev/null || true
+          fi

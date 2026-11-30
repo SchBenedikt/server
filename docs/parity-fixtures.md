@@ -67,6 +67,23 @@ The behavioural half of the contract — API reads and writes over a live
 host, normalization, the `--expect` gate and failure artifacts — lives in
 [parity-contract.md](parity-contract.md) (`bin/parity-contract.php`).
 
+## CI coverage
+
+`.github/workflows/parity-fixtures.yml` runs the server-side half on every
+relevant change: it boots a disposable seeded instance, runs
+`bin/parity-contract.php` twice and requires the second document to match
+the first through `--expect` (the determinism gate), and uploads the graph
+digest, benchmark artifact and contract document for inspection. Comparing
+that document against a *second* host — a Nextcloud Social deployment or a
+Core reference instance — still needs that host reachable from CI; until
+then the cross-host diff is run manually per
+[parity-contract.md](parity-contract.md).
+
+Because fixture accounts sign in with the publicly known password
+`Fixture!Passw0rd-<seed>`, `bin/seed-fixture.php` refuses to write to a
+non-loopback `ALOHASOCIAL_INSTANCE_URL` unless `ALOHASOCIAL_FIXTURE_ALLOW=1`
+is set explicitly for a disposable host.
+
 ## Limits
 
 - The fixture exercises local content only; federation behaviour needs real

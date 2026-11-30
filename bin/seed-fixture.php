@@ -100,6 +100,20 @@ try {
     exit(2);
 }
 
+// The fixture accounts sign in with a publicly known password
+// ('Fixture!Passw0rd-<seed>'), so seeding must never touch a reachable
+// instance. Loopback targets are always fine; anything else needs the
+// explicit ALOHASOCIAL_FIXTURE_ALLOW=1 opt-in for disposable hosts that do
+// not answer on 127.0.0.1 (containers, CI runners with a service name).
+$fixtureHost = parse_url($config->instanceUrl, PHP_URL_HOST);
+$fixtureLocal = in_array(strtolower((string) $fixtureHost), ['127.0.0.1', 'localhost', '::1'], true)
+    || str_ends_with(strtolower((string) $fixtureHost), '.localhost');
+if (!$fixtureLocal && getenv('ALOHASOCIAL_FIXTURE_ALLOW') !== '1' && !$dryRun) {
+    fwrite(STDERR, 'Refusing to seed ' . $config->instanceUrl . ': fixture accounts use a known password. '
+        . "Set ALOHASOCIAL_FIXTURE_ALLOW=1 only on a disposable instance.\n");
+    exit(2);
+}
+
 $instanceUrl = rtrim($config->instanceUrl, '/');
 $password = 'Fixture!Passw0rd-' . $seed;
 $hasher = new PasswordHasher();
