@@ -399,8 +399,9 @@ The **media block list** (migration `202611300003`, table
 `moderation_media_block`) refuses remote-media byte downloads from listed
 hosts. Core fetches media through the shared bounded HTTP client, so the
 host decorates it: only requests carrying the media `Accept` signature are
-refused, meaning actor, thread, preview and delivery traffic to the same
-domain is unaffected, and each redirect hop is checked again. The block
+refused, meaning actor, thread, link-preview document and delivery traffic
+to the same domain is unaffected (link-card images count as media and are
+blocked too), and each redirect hop is checked again. The block
 applies to new downloads only — media already imported into local storage
 stays readable, and AT Protocol blob fetches follow their own path. Entries
 are managed through `GET`/`POST`/`DELETE /api/v1/host/admin/media-blocks`

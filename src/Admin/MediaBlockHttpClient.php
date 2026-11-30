@@ -26,10 +26,11 @@ use function ltrim;
  * Core fetches remote media through `RemoteMediaFetcher`, which is the only
  * bounded-GET caller that advertises the media `Accept` signature
  * (`image/jpeg, image/png, …`). Every other bounded consumer — actor and
- * inbox resolution, thread context, link previews, delivery receipts —
- * sends a different `Accept`, so decorating `requestBounded()` refuses
- * media byte downloads from {@see MediaBlocks}-listed hosts without
- * touching federation traffic to the same domains. Redirect hops re-enter
+ * inbox resolution, thread context, link-preview documents, delivery
+ * receipts — sends a different `Accept`, so decorating `requestBounded()`
+ * refuses media byte downloads (post media, emoji art, link-card images)
+ * from {@see MediaBlocks}-listed hosts without touching federation
+ * traffic to the same domains. Redirect hops re-enter
  * the fetcher with the same headers, so each hop is checked against the
  * list as well.
  *
