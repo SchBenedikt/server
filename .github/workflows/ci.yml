@@ -173,6 +173,37 @@ jobs:
           ALOHASOCIAL_DB_PASSWORD: ${{ matrix.db == 'postgres' && 'postgres' || '' }}
         run: npx playwright test
 
+      - name: TLS-terminating proxy journeys
+        # Boots the disposable instance behind a self-signed TLS proxy
+        # (e2e/scripts/tls-serve.mjs) and runs the tls Playwright project
+        # against the https origin — the deployment shape production uses.
+        # SQLite leg only; the proxy adds a second instance boot.
+        if: matrix.db == 'sqlite'
+        working-directory: e2e
+        run: |
+          node scripts/tls-serve.mjs > tls-serve.log 2>&1 &
+          TLS_PID=$!
+          trap 'kill $TLS_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 120); do
+            if grep -q '^TLS_READY ' tls-serve.log; then break; fi
+            if ! kill -0 $TLS_PID 2>/dev/null; then
+              echo "tls-serve died before becoming ready:" >&2
+              cat tls-serve.log >&2
+              exit 1
+            fi
+            sleep 1
+          done
+          TLS_URL=$(sed -n 's/^TLS_READY url=//p' tls-serve.log | head -1)
+          if [ -z "$TLS_URL" ]; then
+            echo "tls-serve never became ready:" >&2
+            cat tls-serve.log >&2
+            exit 1
+          fi
+          echo "TLS origin: $TLS_URL"
+          ALOHASOCIAL_E2E_BASE_URL="$TLS_URL" \
+          ALOHASOCIAL_E2E_TLS_URL="$TLS_URL" \
+            npx playwright test --project=tls
+
       - name: Record release context
         # Server/Core SHAs and runtime versions travel with the artifacts so
         # a failure report says exactly what was tested (#198).

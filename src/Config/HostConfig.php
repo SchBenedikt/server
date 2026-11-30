@@ -85,6 +85,8 @@ final readonly class HostConfig
         /** @var list<string> Trusted proxy IPs or CIDRs for X-Forwarded-For. */
         public array $trustedProxies = [],
         public int $runtimeErrorRetentionDays = 90,
+        /** @var list<string> Report reason slugs users may pick. */
+        public array $reportCategories = [],
         /**
          * Setup-owned keys that were already present in the real process
          * environment before dotenv loading. The setup file still wins, but
@@ -283,6 +285,26 @@ final readonly class HostConfig
             }
         }
 
+        $reportCategoriesValue = $pick('report_categories', 'ALOHASOCIAL_REPORT_CATEGORIES', '');
+        $reportCategoriesRaw = is_array($reportCategoriesValue)
+            ? $reportCategoriesValue
+            : explode(',', (string) $reportCategoriesValue);
+        $reportCategories = [];
+        foreach ($reportCategoriesRaw as $categoryValue) {
+            $slug = strtolower(trim((string) $categoryValue));
+            if ($slug === '') {
+                continue;
+            }
+            if (preg_match('/^[a-z0-9][a-z0-9_-]{0,31}$/', $slug) !== 1) {
+                throw new RuntimeException(
+                    'ALOHASOCIAL_REPORT_CATEGORIES must be a comma-separated list of slugs'
+                    . ' (letters, digits, "-" and "_", at most 32 characters), got: ' . $slug,
+                );
+            }
+            $reportCategories[] = $slug;
+        }
+        $reportCategories = array_values(array_unique($reportCategories));
+
         $storageDriver = strtolower(trim((string) $pick('storage_driver', 'ALOHASOCIAL_STORAGE_DRIVER', 'local')));
         if (!in_array($storageDriver, ['local', 's3'], true)) {
             throw new RuntimeException('storage_driver must be local or s3.');
@@ -440,6 +462,7 @@ final readonly class HostConfig
             atprotoJetstreamUrl: $atprotoJetstream,
             trustedProxies: $trustedProxies,
             runtimeErrorRetentionDays: $runtimeErrorRetentionDays,
+            reportCategories: $reportCategories,
             externallyManagedSetupKeys: $externallyManagedSetupKeys,
         );
     }

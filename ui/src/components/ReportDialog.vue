@@ -9,7 +9,8 @@ import { ApiError, loadErrorMessage } from '../lib/api';
 import {
 	REPORT_CATEGORIES,
 	getAdminApi,
-	type ReportCategory,
+	reportCategoryHint,
+	reportCategoryLabel,
 } from '../lib/admin';
 import { showToast } from '../lib/state';
 import { t } from '../lib/i18n';
@@ -25,11 +26,15 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ close: []; submitted: [] }>();
 
-const category = ref<ReportCategory>('spam');
+const category = ref<string>('spam');
 const comment = ref('');
 const saving = ref(false);
 const error = ref('');
 const fieldErrors = ref<Record<string, string>>({});
+
+// The instance may configure its own report reasons (#476); the dialog asks
+// the API which slugs are accepted and falls back to the built-in five.
+const categoryIds = ref<string[]>(REPORT_CATEGORIES.map((entry) => entry.id));
 
 const targetName = computed(() => (
 	props.targetType === 'post' ? t('report.introPost') : t('report.introProfile')
@@ -38,12 +43,29 @@ const label = computed(() => props.targetLabel !== '' ? props.targetLabel : prop
 
 watch(() => props.open, (open) => {
 	if (open) {
-		category.value = 'spam';
 		comment.value = '';
 		error.value = '';
 		fieldErrors.value = {};
+		void loadCategories();
 	}
 });
+
+async function loadCategories(): Promise<void> {
+	try {
+		const { categories } = await getAdminApi().reportCategories();
+		if (categories.length > 0) {
+			categoryIds.value = categories;
+			if (!categories.includes(category.value)) {
+				category.value = categories[0];
+			}
+		}
+	} catch {
+		// Keep the built-in list when the endpoint is unreachable.
+	}
+	if (!categoryIds.value.includes(category.value)) {
+		category.value = categoryIds.value[0] ?? 'other';
+	}
+}
 
 function close(): void {
 	if (saving.value) {
@@ -127,15 +149,15 @@ async function submit(): Promise<void> {
 				<fieldset class="a-admin-report-dialog__categories">
 					<legend class="a-profile-edit__label">{{ t('report.reason') }}</legend>
 					<label
-						v-for="entry in REPORT_CATEGORIES"
-						:key="entry.id"
+						v-for="id in categoryIds"
+						:key="id"
 						class="a-admin-report-choice"
-						:class="{ 'a-admin-report-choice--active': category === entry.id }"
+						:class="{ 'a-admin-report-choice--active': category === id }"
 					>
-						<input v-model="category" type="radio" name="report-category" :value="entry.id">
+						<input v-model="category" type="radio" name="report-category" :value="id">
 						<span>
-							<strong>{{ t(`report.cat.${entry.id}.label`) }}</strong>
-							<small>{{ t(`report.cat.${entry.id}.hint`) }}</small>
+							<strong>{{ reportCategoryLabel(id) }}</strong>
+							<small v-if="reportCategoryHint(id) !== ''">{{ reportCategoryHint(id) }}</small>
 						</span>
 					</label>
 				</fieldset>

@@ -13,6 +13,8 @@ runs, and — just as important — what it does **not** yet prove.
 | Federation smoke | `composer smoke:federation` | inside `composer check` in CI; the delivery leg skips only when the runner has no globally routable address (`ALOHASOCIAL_SMOKE_ALLOW_SKIP`) |
 | User-journey smoke | `composer smoke:user-journey` | CI `test` job on SQLite **and** on PostgreSQL (`ALOHASOCIAL_SMOKE_DB_DSN`) |
 | Browser journeys | `cd e2e && npm test` | CI `e2e` job, matrix `sqlite` × `postgres` |
+| Mobile journeys | `mobile` Playwright project (`mobile.spec.ts` + `mobile-journeys.spec.ts` at 390×844) | inside the browser journeys run above, both DB legs and the production-image leg |
+| TLS-terminated proxy | `e2e/scripts/tls-serve.mjs` + `tls` Playwright project | CI `e2e` job, SQLite leg: disposable instance behind a self-signed TLS proxy, `ignoreHTTPSErrors` |
 | Failure canary | `E2E_GATE_CANARY=1 npx playwright test gate-canary` | CI `e2e` job, must exit non-zero |
 | Production image | `docker compose build` + `user-journey-smoke.php` inside the container **and** the full Playwright suite against `http://127.0.0.1:3000` (the shipped Apache/PHP image, seeded with the same alice/bob/admin fixtures; `docker-compose.e2e.yml` only adds the shared log-mail mount) | `compose-smoke` workflow on `main` pushes and `workflow_dispatch`, not on PRs |
 
@@ -48,9 +50,9 @@ the PHP suite (`RateLimitTest`, route budget tests); no e2e spec asserts a
 | SQLite | covered — e2e matrix leg, phpunit, both smokes |
 | PostgreSQL | covered — e2e matrix leg (`postgres:17` service), `Postgres*Test`s, user-journey smoke on PG |
 | Desktop viewport | covered — `chromium` project runs the full suite |
-| Mobile viewport | partial — `mobile` project runs `mobile.spec.ts` (login, shell, overflow) at 390×844; the full suite is desktop-only. A first run surfaced an axe `label-content-name-mismatch` on the topbar profile link at phone width — a real UI gap tracked here, not asserted away |
+| Mobile viewport | covered for key journeys — `mobile` project runs `mobile.spec.ts` (login, shell, overflow) and `mobile-journeys.spec.ts` (bottom-nav routing, FAB compose, follow/like fan-out to notifications, settings sheet, sign-out) at 390×844 on both DB legs and the production image. The full suite remains desktop-only; the phone-width axe sweep is still pending the topbar accessible-name fix |
 | Encoded URI paths | partial — ids are `encodeURIComponent`-ed on reads/writes in the journey specs and `rawurlencode`-d remote-post reads in the federation smoke; there is no dedicated percent-encoding edge-case spec |
-| Proxy / TLS termination | partial — `tests/TrustedProxyHttpTest.php` boots real `php -S` instances and proves `X-Forwarded-For` is honored only from `ALOHASOCIAL_TRUSTED_PROXIES` peers (session `ip_hash` is the observable); the compose leg additionally runs the whole browser suite through the shipped Apache vhost, including its `AllowEncodedSlashes NoDecode` handling. TLS termination itself is still not exercised — every harness leg is plain HTTP |
+| Proxy / TLS termination | covered — `tests/TrustedProxyHttpTest.php` boots real `php -S` instances and proves `X-Forwarded-For` is honored only from `ALOHASOCIAL_TRUSTED_PROXIES` peers; the compose leg runs the whole browser suite through the shipped Apache vhost including `AllowEncodedSlashes NoDecode`; and the `tls` Playwright project runs sign-in/post/like/logout through a real TLS-terminating proxy (`e2e/scripts/tls-serve.mjs`, self-signed cert, `X-Forwarded-Proto: https`) on the SQLite CI leg |
 | Real Mastodon peer | **not covered in CI** — federation smoke uses two local hosts of this codebase; a pinned real-Mastodon-peer leg is planned as a separate, non-PR-blocking workflow (see Gaps) |
 
 ## Failure evidence and hygiene
@@ -85,13 +87,15 @@ invocation cleans `test-results`.
   two-local-host smoke proves the signed ActivityPub path but not
   interoperability with the reference implementation. Until that leg
   exists, this gate makes **no claim of full Mastodon compatibility**.
-- **TLS termination**: no harness leg terminates TLS; the proxy-header seam
-  (`TrustedProxyClientAddress` → session `ip_hash`, login throttle, rate-limit
-  identity) is covered end-to-end by `TrustedProxyHttpTest`, and the compose
-  leg proves the shipped Apache config, but a real TLS-terminating proxy in
-  front of the stack remains deployment-specific and uncovered.
-- **Mobile coverage** is `mobile.spec.ts` only, not the full journey list;
-  the phone-width axe sweep is pending the topbar accessible-name fix.
+- **TLS termination** is covered by a local self-signed proxy leg on the
+  SQLite CI job (`tls` project). What remains uncovered is a *production*
+  TLS path — real certificates, HSTS, a specific reverse proxy (Caddy,
+  nginx, a load balancer) — which stays deployment-specific; the app only
+  sees `X-Forwarded-Proto`/peer headers, and those seams are covered by
+  `TrustedProxyHttpTest` and the proxy leg.
+- **Mobile coverage** is `mobile.spec.ts` + `mobile-journeys.spec.ts`, not
+  the full journey list; the phone-width axe sweep is pending the topbar
+  accessible-name fix.
 - **Encoded URI edge cases** are exercised incidentally, not exhaustively —
   though the compose leg now covers the Apache `AllowEncodedSlashes NoDecode`
   path the `php -S` harness cannot reproduce.

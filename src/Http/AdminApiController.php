@@ -91,6 +91,14 @@ final class AdminApiController
 
         try {
             if ($isReport) {
+                if ($path === '/api/v1/host/reports/categories') {
+                    if ($request->method !== 'GET') {
+                        return $this->error(405, 'method_not_allowed', 'This route only accepts GET.');
+                    }
+
+                    return Response::json(['categories' => $this->runtime->admin->reportCategories()]);
+                }
+
                 if ($path === '/api/v1/host/reports/mine') {
                     if ($request->method !== 'GET') {
                         return $this->error(405, 'method_not_allowed', 'This route only accepts GET.');

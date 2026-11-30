@@ -346,9 +346,11 @@ deliberately has no administration API.
 | Protokoll | Every administrative mutation with actor, action, target, details and time. |
 
 Every signed-in reader can report a post from its action bar or a profile from
-its header. A report stores the reporter, target, category (`spam`, `abuse`,
-`harassment`, `misinformation`, `other`), an optional comment and the target
-snapshot. Remote posts and profiles may be reported by canonical URL, `at://`
+its header. A report stores the reporter, target, category, an optional comment
+and the target snapshot. The accepted categories default to `spam`, `abuse`,
+`harassment`, `misinformation` and `other`; an operator replaces the whole list
+with `ALOHASOCIAL_REPORT_CATEGORIES` (see *Configuration*), and the report
+dialog asks `GET /api/v1/host/reports/categories` which slugs are enabled. Remote posts and profiles may be reported by canonical URL, `at://`
 or `did:` even before they are cached; the moderation view marks them as
 `remote` and links to the origin. Duplicate open reports from the same reporter
 for the same target answer `409`. Reporters see their own reports through

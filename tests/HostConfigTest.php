@@ -331,6 +331,27 @@ final class HostConfigTest extends TestCase
         ]);
     }
 
+    public function testReportCategoriesDefaultToEmptyAndParseCustomSlugs(): void
+    {
+        $defaults = HostConfig::load($this->root);
+        self::assertSame([], $defaults->reportCategories);
+
+        $config = HostConfig::load($this->root, [
+            'report_categories' => 'Spam, vote-brigading, Duplicate,,OTHER',
+        ]);
+
+        self::assertSame(['spam', 'vote-brigading', 'duplicate', 'other'], $config->reportCategories);
+    }
+
+    public function testInvalidReportCategorySlugIsRejected(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('ALOHASOCIAL_REPORT_CATEGORIES');
+        HostConfig::load($this->root, [
+            'report_categories' => 'spam, bad slug!',
+        ]);
+    }
+
     private static function removeDirectory(string $directory): void
     {
         if (!is_dir($directory)) {

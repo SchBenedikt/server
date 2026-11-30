@@ -46,7 +46,10 @@ if (!mkdir($dir, 0o770, true) && !is_dir($dir)) {
 }
 
 $env = [
-    'ALOHASOCIAL_INSTANCE_URL' => 'http://127.0.0.1:' . $port,
+    // The TLS harness (e2e/scripts/tls-serve.mjs) serves the same instance
+    // behind a TLS-terminating proxy; the instance URL then names the https
+    // origin users actually reach, like a production deployment.
+    'ALOHASOCIAL_INSTANCE_URL' => getenv('ALOHASOCIAL_E2E_INSTANCE_URL') ?: 'http://127.0.0.1:' . $port,
     'ALOHASOCIAL_INSTANCE_NAME' => 'E2E smoke',
     'ALOHASOCIAL_DB_DSN' => is_string($dbDsn) && $dbDsn !== ''
         ? $dbDsn
