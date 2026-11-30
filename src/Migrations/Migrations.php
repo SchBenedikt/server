@@ -114,6 +114,7 @@ final class Migrations
             new Version202611290012CoreSchemaColumns(),
             new Version202611300001CoreRecommendationSnapshots(),
             new Version202611300002CoreRecommendationConsent(),
+            new Version202611300003ModerationMediaBlocks(),
         ];
     }
 }

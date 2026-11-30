@@ -13,6 +13,13 @@ entry below. `tests/VersionTest.php` fails when those three drift apart.
 
 ### Added
 
+- **Remote media block list:** administrators can list domains whose media
+  bytes the instance refuses to download (`moderation_media_block`, managed
+  under Administration → Moderation and audited as `media_block.add` /
+  `media_block.remove`). The host decorates the shared bounded HTTP client,
+  so only media fetches are refused — federation, actor, thread and preview
+  traffic to the same domains continues, and already-imported media stays
+  readable.
 - **Grouped conversations in the feed:** with "Show replies" enabled, the
   Following timeline requests the core's grouped presentation and renders
   each verified reply chain as one expandable card — canonical parent

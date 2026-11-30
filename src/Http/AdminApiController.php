@@ -211,16 +211,17 @@ final class AdminApiController
     /**
      * The moderation console is the only admin surface a moderator may use:
      * reports, actor/domain actions, reversals and bulk actions, plus the
-     * read-only domain block/allow lists for context. Writing the allow list
-     * changes what the whole instance may federate with, so it stays
-     * administrator-only together with settings, accounts, pages, invitations,
-     * audit, federation and bulk imports.
+     * read-only domain block/allow and media block lists for context. Writing
+     * the allow list changes what the whole instance may federate with and
+     * writing the media block list changes which remote bytes it downloads,
+     * so both stay administrator-only together with settings, accounts,
+     * pages, invitations, audit, federation and bulk imports.
      */
     private static function moderatorRoute(string $method, string $path): bool
     {
         $prefix = self::PREFIX;
 
-        if ($method === 'GET' && ($path === $prefix . '/reports' || $path === $prefix . '/moderation' || $path === $prefix . '/domain-blocks' || $path === $prefix . '/domain-allows')) {
+        if ($method === 'GET' && ($path === $prefix . '/reports' || $path === $prefix . '/moderation' || $path === $prefix . '/domain-blocks' || $path === $prefix . '/domain-allows' || $path === $prefix . '/media-blocks')) {
             return true;
         }
 
@@ -476,6 +477,28 @@ final class AdminApiController
 
         if ($method === 'GET' && $path === self::PREFIX . '/domain-allows') {
             return Response::json($this->runtime->admin->domainAllows());
+        }
+
+        if ($method === 'GET' && $path === self::PREFIX . '/media-blocks') {
+            return Response::json($this->runtime->admin->mediaBlocks());
+        }
+
+        if ($method === 'POST' && $path === self::PREFIX . '/media-blocks') {
+            $body = $this->jsonBody($request);
+
+            return Response::json([
+                'domain' => $this->runtime->admin->addMediaBlock(
+                    $userId,
+                    $this->text($body, 'domain'),
+                    $this->optionalText($body, 'note'),
+                ),
+            ], 201);
+        }
+
+        if ($method === 'DELETE' && preg_match('#^' . self::PREFIX . '/media-blocks/([^/]+)$#', $path, $match) === 1) {
+            $this->runtime->admin->removeMediaBlock($userId, rawurldecode($match[1]));
+
+            return Response::json(['removed' => true]);
         }
 
         if ($method === 'POST' && $path === self::PREFIX . '/domain-allows') {

@@ -311,6 +311,10 @@ export interface DomainAllowList {
 	restricted: boolean;
 }
 
+export interface MediaBlockList {
+	domains: DomainAllow[];
+}
+
 export interface BulkModerationVerdict {
 	target: string;
 	status: 'new' | 'duplicate' | 'invalid' | string;
@@ -556,6 +560,9 @@ export interface AdminApi {
 	domainAllows(): Promise<DomainAllowList>;
 	addDomainAllow(domain: string, note?: string | null): Promise<DomainAllow>;
 	removeDomainAllow(domain: string): Promise<void>;
+	mediaBlocks(): Promise<MediaBlockList>;
+	addMediaBlock(domain: string, note?: string | null): Promise<DomainAllow>;
+	removeMediaBlock(domain: string): Promise<void>;
 	importDomainBlocks(
 		entries: (string | { domain: string; comment?: string | null })[],
 		apply?: boolean,
@@ -823,6 +830,27 @@ export function createAdminApi(bridge: HostBridge): AdminApi {
 
 		async removeDomainAllow(domain): Promise<void> {
 			await request<unknown>('DELETE', `/api/v1/host/admin/domain-allows/${encodeURIComponent(domain)}`);
+		},
+
+		async mediaBlocks(): Promise<MediaBlockList> {
+			const data = await request<MediaBlockList>('GET', '/api/v1/host/admin/media-blocks');
+
+			return { domains: Array.isArray(data.domains) ? data.domains : [] };
+		},
+
+		async addMediaBlock(domain, note = null): Promise<DomainAllow> {
+			const data = await request<{ domain: DomainAllow }>(
+				'POST',
+				'/api/v1/host/admin/media-blocks',
+				undefined,
+				{ domain, note },
+			);
+
+			return data.domain;
+		},
+
+		async removeMediaBlock(domain): Promise<void> {
+			await request<unknown>('DELETE', `/api/v1/host/admin/media-blocks/${encodeURIComponent(domain)}`);
 		},
 
 		async importDomainBlocks(entries, apply = false): Promise<DomainImportResult> {

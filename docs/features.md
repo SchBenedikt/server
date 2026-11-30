@@ -338,7 +338,7 @@ deliberately has no administration API.
 | Overview | Account, post, federation, queue, report and storage counters; health checks; worker heartbeat; recent accounts, posts and audit entries. While setup steps remain, a *Getting started* card lists them — worker, migrations, mail, admin two-factor, HTTPS, a published instance page and the federation preflight — each derived live and linked to the section that completes it. |
 | Accounts | Create accounts, change display names and roles, reset passwords, revoke sessions, disable and re-enable accounts. |
 | Meldungen | Open, resolved and dismissed reports with target preview, reporter, category, assignee and internal note; assign a report to an administrator, reopen a closed case, delete the reported post or disable the reported local account. |
-| Moderation | Apply `silence_actor`, `suspend_actor` or `block_domain` actions with a private note and optional publishable comment; reverse any active action; inspect the full action history; list blocked domains; and import a blocklist (one domain per line, `# comment` suffix) through the mandatory dry-run verdict flow. A bulk-action card previews up to 100 actor or domain targets per call — verdicts (`new`, `duplicate`, `invalid`) before anything is written — and only applies on an explicit second request. An allow-list card manages the domain allow list: once at least one domain is listed, the instance accepts federation traffic only from listed domains plus itself; administrators add and remove entries, moderators see the list read-only. |
+| Moderation | Apply `silence_actor`, `suspend_actor` or `block_domain` actions with a private note and optional publishable comment; reverse any active action; inspect the full action history; list blocked domains; and import a blocklist (one domain per line, `# comment` suffix) through the mandatory dry-run verdict flow. A bulk-action card previews up to 100 actor or domain targets per call — verdicts (`new`, `duplicate`, `invalid`) before anything is written — and only applies on an explicit second request. An allow-list card manages the domain allow list: once at least one domain is listed, the instance accepts federation traffic only from listed domains plus itself; administrators add and remove entries, moderators see the list read-only. A media-block card manages the remote-media block list: media bytes hosted on listed domains are refused at fetch time while federation to them continues; administrators write, moderators read. |
 | Federation | Peer domains, cached remote posts and actors, follower/following totals, active blocks and the most recent remote posts. |
 | Warteschlange | Pending, running and dead jobs with payload inspection, single retry/delete, retry-all, purge of old dead jobs and an immediate worker run. |
 | Instance | Effective identity, versions, feature flags, limits, paths, configuration checks and operator warnings. |
@@ -396,6 +396,19 @@ moderators, writes stay administrator-only and audited. The list feeds a
 host-side `ModerationActionRepository` decorator, so every core policy
 consumer (ingest, delivery, timelines, search, notification and the federation
 target guard) sees non-listed domains as blocked without a core change.
+
+The **media block list** (migration `202611300003`, table
+`moderation_media_block`) refuses remote-media byte downloads from listed
+hosts. Core fetches media through the shared bounded HTTP client, so the
+host decorates it: only requests carrying the media `Accept` signature are
+refused, meaning actor, thread, link-preview document and delivery traffic
+to the same domain is unaffected (link-card images count as media and are
+blocked too), and each redirect hop is checked again. The block
+applies to new downloads only — media already imported into local storage
+stays readable, and AT Protocol blob fetches follow their own path. Entries
+are managed through `GET`/`POST`/`DELETE /api/v1/host/admin/media-blocks`
+(moderator read, administrator write, audited as `media_block.add` /
+`media_block.remove`).
 
 Registration invitations live in `account_invitation` (migration
 `202611280035`). An administrator creates a code under Administration →

@@ -1280,4 +1280,68 @@ final class AdminTest extends TestCase
             'cookies' => $cookies,
         ])->status);
     }
+
+    public function testMediaBlockListIsManagedAndAudited(): void
+    {
+        ['server' => $server, 'cookies' => $cookies, 'csrf' => $csrf] = $this->admin();
+
+        $empty = $this->decoded($server->send('GET', '/api/v1/host/admin/media-blocks', ['cookies' => $cookies]));
+        self::assertSame([], $empty['domains']);
+
+        $added = $server->json('POST', '/api/v1/host/admin/media-blocks', [
+            'domain' => 'https://media.example/',
+            'note' => 'Tracker-heavy CDN',
+        ], $cookies, $csrf);
+        self::assertSame(201, $added->status);
+        self::assertSame('media.example', $this->decoded($added)['domain']['domain']);
+
+        $duplicate = $server->json('POST', '/api/v1/host/admin/media-blocks', [
+            'domain' => 'media.example',
+        ], $cookies, $csrf);
+        self::assertSame(409, $duplicate->status);
+
+        $invalid = $server->json('POST', '/api/v1/host/admin/media-blocks', [
+            'domain' => 'not a domain',
+        ], $cookies, $csrf);
+        self::assertSame(422, $invalid->status);
+
+        $listed = $this->decoded($server->send('GET', '/api/v1/host/admin/media-blocks', ['cookies' => $cookies]));
+        self::assertSame('media.example', $listed['domains'][0]['domain']);
+        self::assertSame('Tracker-heavy CDN', $listed['domains'][0]['note']);
+
+        $removed = $server->json('DELETE', '/api/v1/host/admin/media-blocks/media.example', [], $cookies, $csrf);
+        self::assertSame(200, $removed->status);
+
+        $missing = $server->json('DELETE', '/api/v1/host/admin/media-blocks/media.example', [], $cookies, $csrf);
+        self::assertSame(404, $missing->status);
+
+        $audit = $this->decoded($server->send('GET', '/api/v1/host/admin/audit', ['cookies' => $cookies]));
+        $actions = array_column($audit['entries'], 'action');
+        self::assertContains('media_block.add', $actions);
+        self::assertContains('media_block.remove', $actions);
+    }
+
+    public function testMediaBlockListStaysAdministratorOnly(): void
+    {
+        $server = new TestServer();
+        $server->createAccount('root', 'root@example.test', TestServer::PASSWORD, true);
+        $server->createAccount('mod', 'mod@example.test', TestServer::PASSWORD, false, Account::ROLE_MODERATOR);
+        $mod = $server->signIn('mod');
+
+        // Reading the list for context is part of the moderation console.
+        self::assertSame(200, $server->send('GET', '/api/v1/host/admin/media-blocks', ['cookies' => $mod['cookies']])->status);
+
+        // Writing it changes which remote bytes the instance downloads:
+        // administrators only.
+        self::assertSame(403, $server->send(
+            'POST',
+            '/api/v1/host/admin/media-blocks',
+            ['cookies' => $mod['cookies']],
+        )->status);
+        self::assertSame(403, $server->send(
+            'DELETE',
+            '/api/v1/host/admin/media-blocks/example.com',
+            ['cookies' => $mod['cookies']],
+        )->status);
+    }
 }
