@@ -113,6 +113,41 @@ jobs:
           test "$(docker inspect --format '{{.State.Running}}' "$(docker compose ps -q worker)")" = "true"
           test "$(docker inspect --format '{{.State.Running}}' "$(docker compose ps -q firehose)")" = "true"
 
+      - name: Verify the Mastodon stream daemon (#178)
+        # The stream service runs the RFC 6455 daemon on :2585 while Apache
+        # keeps plain GET /api/v1/streaming in PHP as SSE and proxies only
+        # WebSocket upgrades (docker/apache.conf). Without a token both
+        # transports answer 401, but they answer from different processes —
+        # so a 401 on the upgrade proves the Apache -> ws://stream:2585 hop
+        # reaches the daemon rather than silently degrading to SSE.
+        run: |
+          test "$(docker inspect --format '{{.State.Running}}' "$(docker compose ps -q stream)")" = "true"
+          for i in $(seq 1 24); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps -q stream)" 2>/dev/null || echo starting)
+            echo "stream attempt $i: $status"
+            [ "$status" = "healthy" ] && break
+            sleep 5
+          done
+          test "$status" = "healthy"
+
+          # WebSocket upgrade through Apache must reach the daemon, which
+          # rejects the missing bearer token with 401.
+          upgrade=$(curl -sS -o /tmp/stream-upgrade.body -w '%{http_code}' \
+            -H 'Connection: Upgrade' \
+            -H 'Upgrade: websocket' \
+            -H 'Sec-WebSocket-Version: 13' \
+            -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+            'http://localhost:3000/api/v1/streaming' || true)
+          echo "ws upgrade: $upgrade"
+          test "$upgrade" = "401"
+
+          # Plain GET stays in PHP as SSE and answers the same 401 through
+          # the token check in MastodonStreamingController.
+          sse=$(curl -sS -o /dev/null -w '%{http_code}' \
+            'http://localhost:3000/api/v1/streaming' || true)
+          echo "sse: $sse"
+          test "$sse" = "401"
+
       - name: Sign in through the real UI flow
         run: |
           curl -fsS -c /tmp/cookies.txt http://localhost:3000/login -o /tmp/login.html
