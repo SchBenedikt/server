@@ -716,6 +716,48 @@ final class AdminTest extends TestCase
         self::assertContains('user.create', $actions);
     }
 
+    public function testReportCategoriesAreConfigurable(): void
+    {
+        $server = new TestServer(['report_categories' => 'spam,vote-brigading']);
+        $server->createAccount('alice', 'alice@example.test', TestServer::PASSWORD, true);
+        $server->createAccount('bob', 'bob@example.test', TestServer::PASSWORD, false);
+        $reporter = $server->signIn('bob');
+
+        $categories = $server->send('GET', '/api/v1/host/reports/categories', [
+            'cookies' => $reporter['cookies'],
+        ]);
+        self::assertSame(200, $categories->status);
+        self::assertSame(['spam', 'vote-brigading'], $this->decoded($categories)['categories']);
+
+        $post = $server->json('POST', '/api/v1/posts', [
+            'content' => 'A post reported with a custom reason',
+            'visibility' => 'public',
+        ], $reporter['cookies'], $reporter['csrf']);
+        self::assertSame(201, $post->status);
+        $postId = $this->decoded($post)['post']['id'];
+
+        $custom = $server->json('POST', '/api/v1/host/reports', [
+            'target_type' => 'post',
+            'target_id' => $postId,
+            'category' => 'vote-brigading',
+        ], $reporter['cookies'], $reporter['csrf']);
+        self::assertSame(201, $custom->status);
+        self::assertSame('vote-brigading', $this->decoded($custom)['report']['category']);
+
+        // A built-in reason the operator removed is refused again.
+        $post2 = $server->json('POST', '/api/v1/posts', [
+            'content' => 'A second post for the rejected reason',
+            'visibility' => 'public',
+        ], $reporter['cookies'], $reporter['csrf']);
+        self::assertSame(201, $post2->status);
+        $rejected = $server->json('POST', '/api/v1/host/reports', [
+            'target_type' => 'post',
+            'target_id' => $this->decoded($post2)['post']['id'],
+            'category' => 'other',
+        ], $reporter['cookies'], $reporter['csrf']);
+        self::assertSame(422, $rejected->status);
+    }
+
     public function testReportsCanBeAssignedAndReopened(): void
     {
         ['server' => $server, 'cookies' => $cookies, 'csrf' => $csrf] = $this->admin();

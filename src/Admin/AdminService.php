@@ -677,6 +677,20 @@ final class AdminService
     }
 
     /**
+     * The report reasons this instance accepts. Operators can replace the
+     * built-in five with `report_categories` /
+     * `ALOHASOCIAL_REPORT_CATEGORIES`; an empty setting keeps the default.
+     *
+     * @return list<string>
+     */
+    public function reportCategories(): array
+    {
+        return $this->config->reportCategories !== []
+            ? $this->config->reportCategories
+            : self::REPORT_CATEGORIES;
+    }
+
+    /**
      * A user-submitted report. The target must exist when it is reported, so
      * an admin never opens an empty case.
      */
@@ -698,7 +712,7 @@ final class AdminService
         if ($targetId === '' || mb_strlen($targetId) > 512) {
             throw AdminException::invalid('The target is missing.', ['target_id' => 'Please provide a target.']);
         }
-        if (!in_array($category, self::REPORT_CATEGORIES, true)) {
+        if (!in_array($category, $this->reportCategories(), true)) {
             throw AdminException::invalid('Unknown report reason.', ['category' => 'Please choose a reason.']);
         }
         if ($comment !== null && mb_strlen($comment) > 1000) {
