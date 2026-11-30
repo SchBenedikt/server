@@ -449,6 +449,7 @@ final class ApplicationFactory
             $queue,
             $accounts,
             $this->config,
+            $remoteDirectory,
         );
 
         return new Runtime(
