@@ -192,6 +192,12 @@ served from the same origin through `public/index.php`; do not rewrite only
 ActivityPub from the `Accept` header and the activity URLs advertised by the
 outbox are publicly dereferenceable.
 
+## Moderation
+
+| Variable | Config file key | Default | Meaning |
+| --- | --- | --- | --- |
+| `ALOHASOCIAL_REPORT_CATEGORIES` | `report_categories` | `spam,abuse,harassment,misinformation,other` | Comma-separated slugs (letters, digits, `-` and `_`, at most 32 characters) offered as report reasons in the report dialog. An empty value keeps the built-in list; the reporting API validates against the same list. |
+
 ## Mail
 
 | Variable | Config file key | Default | Meaning |
