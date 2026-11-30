@@ -12,6 +12,7 @@ import {
 	type DomainAllowList,
 	type DomainBlock,
 	type DomainImportResult,
+	type MediaBlockList,
 	type ModerationAction,
 	type ModerationActionList,
 	type ModerationKind,
@@ -24,6 +25,7 @@ import { loadErrorMessage } from '../../lib/api';
 const actions = ref<ModerationActionList | null>(null);
 const blocks = ref<DomainBlock[]>([]);
 const allows = ref<DomainAllowList | null>(null);
+const mediaBlockList = ref<MediaBlockList | null>(null);
 const loading = ref(false);
 const error = ref('');
 
@@ -49,6 +51,11 @@ const allowDomain = ref('');
 const allowNote = ref('');
 const allowBusy = ref(false);
 const allowError = ref('');
+
+const mediaDomain = ref('');
+const mediaNote = ref('');
+const mediaBusy = ref(false);
+const mediaError = ref('');
 
 const bulkKind = ref<ModerationKind>('silence_actor');
 const bulkTargets = ref('');
@@ -78,6 +85,7 @@ const canApplyBulk = computed(() => {
 	return result !== null && result.applied === false && (bulkCounts.value['new'] ?? 0) > 0;
 });
 const allowDomains = computed(() => allows.value?.domains ?? []);
+const mediaBlockDomains = computed(() => mediaBlockList.value?.domains ?? []);
 
 function parseBulkTargets(): string[] {
 	return bulkTargets.value
@@ -106,14 +114,16 @@ async function load(): Promise<void> {
 	loading.value = true;
 	error.value = '';
 	try {
-		const [actionList, domainBlocks, domainAllows] = await Promise.all([
+		const [actionList, domainBlocks, domainAllows, mediaBlocks] = await Promise.all([
 			getAdminApi().moderation(),
 			getAdminApi().domainBlocks(),
 			getAdminApi().domainAllows(),
+			getAdminApi().mediaBlocks(),
 		]);
 		actions.value = actionList;
 		blocks.value = domainBlocks;
 		allows.value = domainAllows;
+		mediaBlockList.value = mediaBlocks;
 	} catch (caught) {
 		error.value = loadErrorMessage(caught, t('amod.loadFailed'));
 	} finally {
@@ -326,6 +336,45 @@ async function removeAllow(domain: string): Promise<void> {
 		allowError.value = loadErrorMessage(caught, t('amod.allowFailed'));
 	} finally {
 		allowBusy.value = false;
+	}
+}
+
+async function addMediaBlock(): Promise<void> {
+	if (mediaBusy.value || mediaDomain.value.trim() === '') {
+		return;
+	}
+	mediaBusy.value = true;
+	mediaError.value = '';
+	try {
+		await getAdminApi().addMediaBlock(
+			mediaDomain.value,
+			mediaNote.value.trim() === '' ? null : mediaNote.value,
+		);
+		showToast(t('amod.mediaAdded'), 'success');
+		mediaDomain.value = '';
+		mediaNote.value = '';
+		await load();
+	} catch (caught) {
+		mediaError.value = loadErrorMessage(caught, t('amod.mediaFailed'));
+	} finally {
+		mediaBusy.value = false;
+	}
+}
+
+async function removeMediaBlock(domain: string): Promise<void> {
+	if (mediaBusy.value) {
+		return;
+	}
+	mediaBusy.value = true;
+	mediaError.value = '';
+	try {
+		await getAdminApi().removeMediaBlock(domain);
+		showToast(t('amod.mediaRemoved'), 'success');
+		await load();
+	} catch (caught) {
+		mediaError.value = loadErrorMessage(caught, t('amod.mediaFailed'));
+	} finally {
+		mediaBusy.value = false;
 	}
 }
 
@@ -644,6 +693,52 @@ onMounted(() => {
 							</button>
 						</li>
 						<li v-if="allowDomains.length === 0" class="a-admin-empty">{{ t('amod.allowEmpty') }}</li>
+					</ul>
+				</section>
+
+				<section class="a-admin-card">
+					<header class="a-admin-card__head">
+						<div>
+							<h3>{{ t('amod.mediaTitle') }}</h3>
+							<p>{{ t('amod.mediaHint') }}</p>
+						</div>
+					</header>
+					<form v-if="appState.session.admin" class="a-admin-form" @submit.prevent="addMediaBlock">
+						<div class="a-admin-form__grid">
+							<label>
+								<span>{{ t('amod.fieldDomain') }}</span>
+								<input v-model="mediaDomain" type="text" class="a-input" :placeholder="t('amod.mediaDomainPlaceholder')" />
+							</label>
+							<label>
+								<span>{{ t('amod.fieldNote') }}</span>
+								<input v-model="mediaNote" type="text" class="a-input" :placeholder="t('amod.mediaNotePlaceholder')" />
+							</label>
+						</div>
+						<p v-if="mediaError !== ''" class="a-form-error" role="alert">{{ mediaError }}</p>
+						<div class="a-admin-form__actions">
+							<button type="submit" class="a-btn a-btn--primary a-btn--small" :disabled="mediaBusy || mediaDomain.trim() === ''">
+								{{ t('amod.mediaAdd') }}
+							</button>
+						</div>
+					</form>
+					<p v-else class="a-admin-muted">{{ t('amod.mediaAdminOnly') }}</p>
+					<ul class="a-admin-list">
+						<li v-for="entry in mediaBlockDomains" :key="entry.domain" class="a-admin-list__row">
+							<div>
+								<strong>{{ entry.domain }}</strong>
+								<small v-if="entry.note">{{ entry.note }}</small>
+							</div>
+							<button
+								v-if="appState.session.admin"
+								type="button"
+								class="a-btn a-btn--ghost a-btn--small"
+								:disabled="mediaBusy"
+								@click="removeMediaBlock(entry.domain)"
+							>
+								{{ t('amod.mediaRemove') }}
+							</button>
+						</li>
+						<li v-if="mediaBlockDomains.length === 0" class="a-admin-empty">{{ t('amod.mediaEmpty') }}</li>
 					</ul>
 				</section>
 			</div>
