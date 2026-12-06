@@ -10,10 +10,12 @@ import { getApi, loadErrorMessage } from '../lib/api';
 import { t } from '../lib/i18n';
 import { handleLabel, relativeTime } from '../lib/format';
 import { appState, showToast } from '../lib/state';
-import type { MediaStory, Story, StoryGroup } from '../lib/types';
+import type { MediaStory, Story, StoryGroup, StoryReaction, StoryReply } from '../lib/types';
+import { hostDisplayName, primeAuthorNames } from '../lib/account';
 
 const STORY_DURATION = 8000;
 const TICK = 80;
+const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '👏', '🔥'];
 
 const backgrounds = [
 	{ id: 'ocean', labelKey: 'story.tone.ocean' },
@@ -62,6 +64,13 @@ const saving = ref(false);
 const deleting = ref('');
 const progress = ref(0);
 const seenMedia = ref<Set<string>>(new Set());
+const socialAvailable = ref(false);
+const storyReactions = ref<StoryReaction[]>([]);
+const storyReplies = ref<StoryReply[]>([]);
+const replyOpen = ref(false);
+const replyDraft = ref('');
+const sendingReply = ref(false);
+const reactingEmoji = ref('');
 let timer = 0;
 
 const signedIn = computed(() => appState.session.user !== null);
@@ -88,6 +97,19 @@ const activeGroupStories = computed(() => {
 });
 const activeAuthor = computed(() => activeStory.value?.account_id ?? '');
 const canDeleteActive = computed(() => signedIn.value && activeAuthor.value === selfId.value);
+
+const myReactions = computed(() => new Set(
+	storyReactions.value.filter((reaction) => reaction.user_id === selfId.value).map((reaction) => reaction.emoji),
+));
+
+const reactionSummary = computed(() => {
+	const counts = new Map<string, number>();
+	for (const reaction of storyReactions.value) {
+		counts.set(reaction.emoji, (counts.get(reaction.emoji) ?? 0) + 1);
+	}
+
+	return [...counts.entries()].map(([emoji, count]) => ({ emoji, count }));
+});
 
 function seenStorageKey(): string {
 	return `aloha.storyseen.v1.${selfHandle.value || 'anon'}`;
@@ -303,6 +325,91 @@ async function markSeen(story: ViewerStory): Promise<void> {
 	});
 }
 
+async function loadSocial(story: ViewerStory): Promise<void> {
+	socialAvailable.value = false;
+	storyReactions.value = [];
+	storyReplies.value = [];
+	replyOpen.value = false;
+	replyDraft.value = '';
+
+	if (!signedIn.value) {
+		return;
+	}
+
+	try {
+		const [reactions, replies] = await Promise.all([
+			getApi().storyReactions(story.id),
+			getApi().storyReplies(story.id),
+		]);
+		// The viewer may have advanced while the request was in flight.
+		if (activeStory.value?.id !== story.id) {
+			return;
+		}
+
+		storyReactions.value = reactions;
+		storyReplies.value = replies;
+		socialAvailable.value = true;
+		void primeAuthorNames(replies.map((reply) => reply.author_id));
+	} catch {
+		// Hosts without the reaction/reply surface (or stories the reader may
+		// not see) simply hide the social row.
+	}
+}
+
+async function toggleReaction(emoji: string): Promise<void> {
+	const story = activeStory.value;
+	if (story === null || reactingEmoji.value !== '' || !signedIn.value) {
+		return;
+	}
+
+	reactingEmoji.value = emoji;
+	const had = myReactions.value.has(emoji);
+	try {
+		if (had) {
+			await getApi().unreactFromStory(story.id, emoji);
+			storyReactions.value = storyReactions.value.filter(
+				(reaction) => !(reaction.user_id === selfId.value && reaction.emoji === emoji),
+			);
+		} else {
+			const reaction = await getApi().reactToStory(story.id, emoji);
+			storyReactions.value = [...storyReactions.value, reaction];
+		}
+	} catch (error) {
+		showToast(loadErrorMessage(error, t('story.reactFailed')), 'error');
+	} finally {
+		reactingEmoji.value = '';
+	}
+}
+
+function replyAuthorName(authorId: string): string {
+	if (authorId === selfId.value) {
+		return appState.session.user?.displayName || handleLabel(selfHandle.value);
+	}
+
+	return hostDisplayName(authorId) || handleLabel(authorId);
+}
+
+async function sendReply(): Promise<void> {
+	const story = activeStory.value;
+	const content = replyDraft.value.trim();
+	if (story === null || content === '' || sendingReply.value) {
+		return;
+	}
+
+	sendingReply.value = true;
+	try {
+		const reply = await getApi().replyToStory(story.id, content);
+		if (activeStory.value?.id === story.id) {
+			storyReplies.value = [...storyReplies.value, reply];
+		}
+		replyDraft.value = '';
+	} catch (error) {
+		showToast(loadErrorMessage(error, t('story.replyFailed')), 'error');
+	} finally {
+		sendingReply.value = false;
+	}
+}
+
 function open(groupIndex: number): void {
 	activeGroup.value = groupIndex;
 	activeIndex.value = 0;
@@ -453,6 +560,7 @@ watch(activeStory, (story) => {
 		startTimer();
 		document.body.style.overflow = 'hidden';
 		void markSeen(story);
+		void loadSocial(story);
 	}
 });
 
@@ -603,6 +711,58 @@ onUnmounted(() => {
 					playsinline
 				/>
 				<p v-if="activeStory.content !== ''" class="a-story-viewer__text" :class="{ 'a-story-viewer__text--media': activeStory.kind === 'media' }">{{ activeStory.content }}</p>
+
+				<div v-if="socialAvailable" class="a-story-viewer__social">
+					<div class="a-story-viewer__reactions" role="group" :aria-label="t('story.reactions')">
+						<button
+							v-for="emoji in QUICK_REACTIONS"
+							:key="emoji"
+							type="button"
+							class="a-story-reaction"
+							:class="{ 'a-story-reaction--active': myReactions.has(emoji) }"
+							:disabled="reactingEmoji !== ''"
+							@click="toggleReaction(emoji)"
+						>
+							{{ emoji }}
+						</button>
+						<span
+							v-for="entry in reactionSummary"
+							:key="entry.emoji"
+							class="a-story-reaction-chip"
+							:class="{ 'a-story-reaction-chip--active': myReactions.has(entry.emoji) }"
+						>
+							{{ entry.emoji }} {{ entry.count }}
+						</span>
+					</div>
+
+					<button type="button" class="a-story-reply-toggle" :aria-expanded="replyOpen" @click="replyOpen = !replyOpen">
+						<AppIcon name="message" :size="16" />
+						{{ t('story.reply') }}
+						<span v-if="storyReplies.length > 0" class="a-story-reply-count">{{ storyReplies.length }}</span>
+					</button>
+
+					<div v-if="replyOpen" class="a-story-viewer__replies">
+						<p v-if="storyReplies.length === 0" class="a-story-viewer__replies-empty">{{ t('story.noReplies') }}</p>
+						<ul v-else class="a-story-viewer__reply-list">
+							<li v-for="reply in storyReplies" :key="reply.id">
+								<strong>{{ replyAuthorName(reply.author_id) }}</strong>
+								<span>{{ reply.content }}</span>
+								<small>{{ relativeTime(reply.created_at) }}</small>
+							</li>
+						</ul>
+						<form class="a-story-reply-form" @submit.prevent="sendReply">
+							<input
+								v-model="replyDraft"
+								type="text"
+								maxlength="2000"
+								:placeholder="t('story.replyPlaceholder')"
+							/>
+							<button type="submit" class="a-btn a-btn--primary a-btn--small" :disabled="sendingReply || replyDraft.trim() === ''">
+								{{ t('story.replySend') }}
+							</button>
+						</form>
+					</div>
+				</div>
 
 				<footer class="a-story-viewer__actions">
 					<button type="button" class="a-btn a-btn--ghost a-btn--small" @click="step(-1)">{{ t('common.back') }}</button>

@@ -109,6 +109,54 @@ final class MediaStoriesTest extends TestCase
         self::assertStringContainsString($textStoryId, $hostFeed->body);
     }
 
+    public function testStoryReactionsRepliesAndUnreact(): void
+    {
+        $server = new TestServer();
+        $server->createAccount();
+        $session = $server->signIn();
+        $storyId = $this->createMediaStory($server, $session);
+
+        $react = $server->json('POST', '/api/v1/stories/' . $storyId . '/reactions', [
+            'emoji' => '❤️',
+        ], $session['cookies'], $session['csrf']);
+        self::assertSame(201, $react->status, $react->body);
+
+        $reactions = $server->json('GET', '/api/v1/stories/' . $storyId . '/reactions', [], $session['cookies']);
+        self::assertSame(200, $reactions->status, $reactions->body);
+        self::assertStringContainsString('❤️', $reactions->body);
+
+        $unreact = $server->json(
+            'DELETE',
+            '/api/v1/stories/' . $storyId . '/reactions/' . rawurlencode('❤️'),
+            [],
+            $session['cookies'],
+            $session['csrf'],
+        );
+        self::assertSame(204, $unreact->status, $unreact->body);
+
+        $reactions = $server->json('GET', '/api/v1/stories/' . $storyId . '/reactions', [], $session['cookies']);
+        self::assertStringNotContainsString('❤️', $reactions->body);
+
+        // Removing an absent reaction is a successful no-op.
+        $again = $server->json(
+            'DELETE',
+            '/api/v1/stories/' . $storyId . '/reactions/' . rawurlencode('❤️'),
+            [],
+            $session['cookies'],
+            $session['csrf'],
+        );
+        self::assertSame(204, $again->status, $again->body);
+
+        $reply = $server->json('POST', '/api/v1/stories/' . $storyId . '/replies', [
+            'content' => 'Love this one',
+        ], $session['cookies'], $session['csrf']);
+        self::assertSame(201, $reply->status, $reply->body);
+
+        $replies = $server->json('GET', '/api/v1/stories/' . $storyId . '/replies', [], $session['cookies']);
+        self::assertSame(200, $replies->status, $replies->body);
+        self::assertStringContainsString('Love this one', $replies->body);
+    }
+
     public function testStoriesCanBeDisabled(): void
     {
         $server = new TestServer(['stories_enabled' => false]);
@@ -118,6 +166,39 @@ final class MediaStoriesTest extends TestCase
         $feed = $server->json('GET', '/api/v1/stories', [], $session['cookies']);
         self::assertSame(503, $feed->status, $feed->body);
         self::assertStringContainsString('stories_disabled', $feed->body);
+    }
+
+    /**
+     * @param array{cookies: array<string, string>, csrf: string} $session
+     */
+    private function createMediaStory(TestServer $server, array $session): string
+    {
+        $png = base64_decode(self::PIXEL_PNG, true);
+        self::assertIsString($png);
+
+        $upload = $server->send('POST', '/api/v1/media', [
+            'cookies' => $session['cookies'],
+            'headers' => [
+                'Content-Type' => $this->multipartContentType(),
+                'X-CSRF-Token' => $session['csrf'],
+            ],
+            'body' => $this->multipartBody($png),
+        ]);
+        self::assertSame(201, $upload->status, $upload->body);
+
+        /** @var array{attachment: array{id: string}} $uploadBody */
+        $uploadBody = json_decode($upload->body, true, 512, JSON_THROW_ON_ERROR);
+
+        $created = $server->json('POST', '/api/v1/stories', [
+            'attachment_id' => $uploadBody['attachment']['id'],
+            'caption' => 'A federated story',
+        ], $session['cookies'], $session['csrf']);
+        self::assertSame(201, $created->status, $created->body);
+
+        /** @var array{story: array{id: string}} $storyBody */
+        $storyBody = json_decode($created->body, true, 512, JSON_THROW_ON_ERROR);
+
+        return $storyBody['story']['id'];
     }
 
     private function multipartContentType(): string

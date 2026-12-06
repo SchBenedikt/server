@@ -22,6 +22,12 @@ entry below. `tests/VersionTest.php` fails when those three drift apart.
   uses the PDO repository. The whole surface can be switched off with
   `stories_enabled` / `ALOHASOCIAL_STORIES` (the core then answers
   `stories_disabled` and the UI hides the composer affordance).
+- **Story reactions and replies:** the story viewer now shows a quick
+  emoji reaction row with aggregated counts (tap again to remove, backed
+  by the new core `DELETE /api/v1/stories/{id}/reactions/{emoji}` route)
+  and an expandable private-reply thread. Both stay inside the story's
+  audience and are never federated as posts; the row hides itself when
+  the host does not serve the endpoints.
 - **Remote media block list:** administrators can list domains whose media
   bytes the instance refuses to download (`moderation_media_block`, managed
   under Administration → Moderation and audited as `media_block.add` /

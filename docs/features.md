@@ -695,6 +695,11 @@ feed (and media stories never leak into the host text feed, which only
 reads its own prefix). The UI merges both kinds into one story bar, keeps
 per-author seen state for media stories in `sessionStorage`, and falls
 back gracefully when the host reports the stories capability as disabled
-(`stories_enabled` / `ALOHASOCIAL_STORIES`, default `true`). Migration
+(`stories_enabled` / `ALOHASOCIAL_STORIES`, default `true`). The viewer
+also exposes the core's private story reactions (quick emoji row with
+aggregated counts, toggle via
+`DELETE /api/v1/stories/{id}/reactions/{emoji}`) and private replies
+(expandable thread with author names resolved through the host profile
+cache); both degrade to a hidden row when the endpoints are unavailable. Migration
 `202611280008` copies every story and view marker into the core tables and
 drops `story`/`story_seen`.
