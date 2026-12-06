@@ -50,6 +50,15 @@ Accounts, sessions and CSRF are host-owned per
 - **Committed artifact.** `public/ui/app.js` and `public/ui/app.css` are tracked
   in Git. A deployment serves them from `public/` and does not need Node; Node
   is only required to rebuild the UI.
+- **Syncing the shared package.** `ui/shared-ui/` is a built copy of Core's
+  `ui/` (`@alohasocial/ui`); it does not update itself when the Composer core
+  pin moves. After changing Core `ui/` sources, re-vendor with
+  `ui/scripts/sync-shared-ui.sh <path-to-core-checkout>` — it builds the core
+  package, copies `dist/`, records the core commit in
+  `ui/shared-ui/REVISION` and reminds you to rebuild `public/ui`. Always run
+  `(cd ui && npm run build)` afterwards and commit `ui/shared-ui/` and
+  `public/ui/` together. `SharedUiPackageTest` fails when the vendored
+  package loses its entry points or revision marker.
 - **Route.** `FrontController::appPage()` serves `GET /app` through
   `resources/views/app.php`. The view mounts `#aloha-social`, references
   `/ui/app.js` and `/ui/app.css`, and passes the handle, display name, CSRF
