@@ -138,6 +138,61 @@ final class RemoteAudienceVisibilityTest extends TestCase
         self::assertNotContains('https://peer.example/activities/unlisted', $body['created']);
     }
 
+    public function testHydrationRevalidatesAudienceAfterTheSnapshot(): void
+    {
+        $author = 'https://peer.example/users/carol';
+        $this->remotePost('https://peer.example/activities/mutable', 'public', $author);
+        $this->remotePost('https://peer.example/activities/vanishing', 'public', $author);
+
+        $trending = $this->server->send('GET', '/api/v1/host/trending');
+        self::assertSame(200, $trending->status, $trending->body);
+        $listed = json_decode($trending->body, true, 512, JSON_THROW_ON_ERROR)['posts'];
+        self::assertContains('https://peer.example/activities/mutable', $listed);
+        self::assertContains('https://peer.example/activities/vanishing', $listed);
+
+        // The snapshot is a ranking, not an authorization grant: an audience
+        // downgrade or a delete between ranking and hydration must still
+        // hide the row from an anonymous reader.
+        $this->server->runtime->database->execute(
+            "UPDATE social_remote_post SET audience = 'followers'"
+            . " WHERE activity_id = 'https://peer.example/activities/mutable'",
+        );
+        $this->server->runtime->database->execute(
+            "UPDATE social_remote_post SET deleted_at = '2026-12-06T10:00:00Z'"
+            . " WHERE activity_id = 'https://peer.example/activities/vanishing'",
+        );
+
+        $ids = 'https://peer.example/activities/mutable,https://peer.example/activities/vanishing';
+        $anonymous = $this->server->send('GET', '/api/v1/host/posts', ['query' => ['ids' => $ids]]);
+        $posts = json_decode($anonymous->body, true, 512, JSON_THROW_ON_ERROR)['posts'];
+        self::assertArrayNotHasKey('https://peer.example/activities/mutable', $posts);
+        self::assertArrayNotHasKey('https://peer.example/activities/vanishing', $posts);
+
+        // A follower of the author regains the downgraded row but never the
+        // deleted one.
+        $this->follow('alice', $author);
+        $follower = $this->server->send('GET', '/api/v1/host/posts', [
+            'query' => ['ids' => $ids],
+            'cookies' => $this->alice['cookies'],
+        ]);
+        $followerPosts = json_decode($follower->body, true, 512, JSON_THROW_ON_ERROR)['posts'];
+        self::assertArrayHasKey('https://peer.example/activities/mutable', $followerPosts);
+        self::assertArrayNotHasKey('https://peer.example/activities/vanishing', $followerPosts);
+
+        // A block applied after ranking hides the row even from a follower.
+        $this->server->runtime->database->execute(
+            'INSERT INTO social_block (id, local_user_id, actor_id, blocked_at)'
+            . " VALUES ('block-carol', 'alice', :actor, '2026-12-06T10:00:00Z')",
+            ['actor' => $author],
+        );
+        $blocked = $this->server->send('GET', '/api/v1/host/posts', [
+            'query' => ['ids' => $ids],
+            'cookies' => $this->alice['cookies'],
+        ]);
+        $blockedPosts = json_decode($blocked->body, true, 512, JSON_THROW_ON_ERROR)['posts'];
+        self::assertArrayNotHasKey('https://peer.example/activities/mutable', $blockedPosts);
+    }
+
     private function remotePost(
         string $activityId,
         ?string $audience,
