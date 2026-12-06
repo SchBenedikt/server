@@ -250,6 +250,7 @@ final class AccountLifecycleTest extends TestCase
         $login = $server->signIn('alice');
         $db = $server->runtime->database;
         $stamp = '2026-11-24T12:00:00Z';
+        $refreshExpiry = (new \DateTimeImmutable('+60 days'))->format('Y-m-d\TH:i:s\Z');
 
         $db->execute(
             'INSERT INTO draft (id, account_id, content, created_at, updated_at)'
@@ -371,7 +372,7 @@ final class AccountLifecycleTest extends TestCase
         $db->execute(
             'INSERT INTO atproto_session (access_hash, refresh_hash, account_id, created_at, access_expires_at, refresh_expires_at)'
             . ' VALUES (:access, :refresh, :account, :created, :access_expires, :refresh_expires)',
-            ['access' => str_repeat('d', 64), 'refresh' => str_repeat('e', 64), 'account' => 'alice', 'created' => $stamp, 'access_expires' => '2026-11-25T12:00:00Z', 'refresh_expires' => '2026-12-24T12:00:00Z'],
+            ['access' => str_repeat('d', 64), 'refresh' => str_repeat('e', 64), 'account' => 'alice', 'created' => $stamp, 'access_expires' => '2026-11-25T12:00:00Z', 'refresh_expires' => $refreshExpiry],
         );
         $db->execute(
             'INSERT INTO atproto_account'
@@ -394,7 +395,7 @@ final class AccountLifecycleTest extends TestCase
             'INSERT INTO mastodon_oauth_token'
             . ' (access_hash, refresh_hash, client_id, account_id, scopes, created_at, expires_at, refresh_expires_at)'
             . ' VALUES (:access, :refresh, :client, :account, :scopes, :created, :expires, :refresh_expires)',
-            ['access' => str_repeat('3', 64), 'refresh' => str_repeat('4', 64), 'client' => str_repeat('1', 64), 'account' => 'alice', 'scopes' => 'read', 'created' => $stamp, 'expires' => '2026-11-25T12:00:00Z', 'refresh_expires' => '2026-12-24T12:00:00Z'],
+            ['access' => str_repeat('3', 64), 'refresh' => str_repeat('4', 64), 'client' => str_repeat('1', 64), 'account' => 'alice', 'scopes' => 'read', 'created' => $stamp, 'expires' => '2026-11-25T12:00:00Z', 'refresh_expires' => $refreshExpiry],
         );
         $db->execute(
             'INSERT INTO atproto_oauth_flow (state_hash, account_id, browser_session_hash, payload, created_at, expires_at)'
