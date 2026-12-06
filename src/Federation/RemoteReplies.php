@@ -117,32 +117,13 @@ final class RemoteReplies
         // accepted-follow rule. A policy-store failure is an unavailable
         // authorization service, never permission to write or deliver.
         try {
+            // The core policy refreshes a NULL-audience row through the
+            // importer once before refusing, so no host-side retry is needed.
             $authorized = $this->authorization?->remotePostFor($userId, $target);
         } catch (ReactionException $exception) {
-            // A cached row without a stored audience keeps the old follow
-            // gate; let the origin prove the object public once before
-            // reporting the refusal.
-            if ($exception->reason === 'remote_post_not_followed' && $this->importer !== null) {
-                $this->importer->refreshAudience($target);
+            [$status, $code, $message] = $this->replyDenial($exception);
 
-                try {
-                    $authorized = $this->authorization?->remotePostFor($userId, $target);
-                } catch (ReactionException $retry) {
-                    [$status, $code, $message] = $this->replyDenial($retry);
-
-                    throw new RemoteReplyException($status, $code, $message);
-                } catch (Throwable) {
-                    throw new RemoteReplyException(
-                        503,
-                        'remote_reply_authorization_unavailable',
-                        'Remote reply authorization is temporarily unavailable.',
-                    );
-                }
-            } else {
-                [$status, $code, $message] = $this->replyDenial($exception);
-
-                throw new RemoteReplyException($status, $code, $message);
-            }
+            throw new RemoteReplyException($status, $code, $message);
         } catch (Throwable) {
             throw new RemoteReplyException(
                 503,

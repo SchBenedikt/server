@@ -129,27 +129,11 @@ final class RemoteReactions
         $this->ensure($objectId);
 
         try {
+            // The core policy refreshes a NULL-audience row through the
+            // importer once before refusing, so no host-side retry is needed.
             return $this->service()->remotePostFor($userId, $objectId);
         } catch (ReactionException $exception) {
-            // A cached row without a stored audience keeps the old follow
-            // gate. Give the origin one chance to prove the object public
-            // before reporting the refusal.
-            if ($exception->reason !== 'remote_post_not_followed' || $this->importer === null) {
-                throw $exception;
-            }
-
-            $this->importer->refreshAudience($objectId);
-
-            try {
-                return $this->service()->remotePostFor($userId, $objectId);
-            } catch (ReactionException $retry) {
-                throw $retry;
-            } catch (Throwable) {
-                throw new ReactionException(
-                    'authorization_unavailable',
-                    'Remote interaction authorization is temporarily unavailable.',
-                );
-            }
+            throw $exception;
         } catch (Throwable) {
             throw new ReactionException(
                 'authorization_unavailable',
