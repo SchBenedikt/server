@@ -167,6 +167,10 @@ function mediaToViewer(story: MediaStory): ViewerStory | null {
 
 	const authorKey = story.owner_id;
 	const isLocalOwner = !authorKey.includes('://');
+	// Remote stories carry only a URL: sniff the container extension when
+	// the payload has no kind or MIME hint.
+	const remoteKind = story.media.kind
+		?? (story.media.mime_type?.startsWith('video/') === true || /\.(mp4|webm|mov)(\?|#|$)/i.test(story.media.url) ? 'video' : 'image');
 
 	return {
 		id: story.id,
@@ -177,7 +181,7 @@ function mediaToViewer(story: MediaStory): ViewerStory | null {
 		content: story.caption,
 		background: 'night',
 		media_url: story.media.url,
-		media_kind: story.media.kind ?? (story.media.mime_type?.startsWith('video/') ? 'video' : 'image'),
+		media_kind: remoteKind,
 		media_remote: story.media.remote === true,
 		media_alt: story.media.alt_text ?? undefined,
 		created_at: story.published_at,
