@@ -53,6 +53,7 @@ import type {
 	MediaStory,
 	StoryReaction,
 	StoryReply,
+	StoryViewer,
 	Collection,
 	StarterPack,
 	StarterPackMember,
@@ -419,6 +420,7 @@ export interface Api {
 	unreactFromStory(id: string, emoji: string): Promise<void>;
 	storyReplies(id: string): Promise<StoryReply[]>;
 	replyToStory(id: string, content: string): Promise<StoryReply>;
+	storyViewers(id: string): Promise<StoryViewer[]>;
 	collections(account?: string): Promise<Collection[]>;
 	collection(id: string): Promise<Collection>;
 	createCollection(title: string, description?: string, isPublic?: boolean): Promise<Collection>;
@@ -1318,6 +1320,17 @@ function normalizeStoryReply(value: unknown): StoryReply | null {
 		author_id: value.author_id,
 		content: value.content,
 		created_at: value.created_at,
+	};
+}
+
+function normalizeStoryViewer(value: unknown): StoryViewer | null {
+	if (!isRecord(value) || typeof value.viewer_id !== 'string' || typeof value.viewed_at !== 'string') {
+		return null;
+	}
+
+	return {
+		viewer_id: value.viewer_id,
+		viewed_at: value.viewed_at,
 	};
 }
 
@@ -3255,6 +3268,14 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 			}
 
 			return reply;
+		},
+
+		async storyViewers(id: string): Promise<StoryViewer[]> {
+			const data = await request<{ viewers?: unknown }>('GET', `/api/v1/stories/${encodeURIComponent(id)}/viewers`);
+
+			return Array.isArray(data?.viewers)
+				? data.viewers.map(normalizeStoryViewer).filter((item): item is StoryViewer => item !== null)
+				: [];
 		},
 
 		async collections(account?: string): Promise<Collection[]> {
