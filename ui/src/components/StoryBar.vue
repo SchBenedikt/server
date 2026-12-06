@@ -564,7 +564,16 @@ async function removeActive(): Promise<void> {
 	}
 }
 
-watch(activeStory, (story) => {
+// Keyed by id, not object identity: a timeline refresh rebuilds the groups
+// and would otherwise retrigger the whole viewer lifecycle (timer reset,
+// seen marker, social reload) on every poll.
+const activeStoryKey = computed(() => {
+	const story = activeStory.value;
+	return story === null ? null : `${story.kind}:${story.id}`;
+});
+
+watch(activeStoryKey, () => {
+	const story = activeStory.value;
 	if (story === null) {
 		stopTimer();
 		document.body.style.removeProperty('overflow');
@@ -709,20 +718,23 @@ onUnmounted(() => {
 					</span>
 				</div>
 
-				<img
-					v-if="activeStory.kind === 'media' && activeStory.media_kind === 'image' && activeStory.media_url"
-					class="a-story-viewer__media"
-					:src="activeStory.media_url"
-					:alt="activeStory.media_alt ?? activeStory.content"
-				/>
-				<video
-					v-else-if="activeStory.kind === 'media' && activeStory.media_url"
-					class="a-story-viewer__media"
-					:src="activeStory.media_url"
-					controls
-					playsinline
-				/>
-				<p v-if="activeStory.content !== ''" class="a-story-viewer__text" :class="{ 'a-story-viewer__text--media': activeStory.kind === 'media' }">{{ activeStory.content }}</p>
+				<div v-if="activeStory.kind === 'media'" class="a-story-viewer__stage">
+					<img
+						v-if="activeStory.media_kind === 'image' && activeStory.media_url"
+						class="a-story-viewer__media"
+						:src="activeStory.media_url"
+						:alt="activeStory.media_alt ?? activeStory.content"
+					/>
+					<video
+						v-else-if="activeStory.media_url"
+						class="a-story-viewer__media"
+						:src="activeStory.media_url"
+						controls
+						playsinline
+					/>
+					<p v-if="activeStory.content !== ''" class="a-story-viewer__text a-story-viewer__text--media">{{ activeStory.content }}</p>
+				</div>
+				<p v-else-if="activeStory.content !== ''" class="a-story-viewer__text">{{ activeStory.content }}</p>
 
 				<div v-if="socialAvailable" class="a-story-viewer__social">
 					<div class="a-story-viewer__reactions" role="group" :aria-label="t('story.reactions')">
@@ -780,7 +792,7 @@ onUnmounted(() => {
 						</form>
 					</div>
 
-					<div v-if="viewersOpen" class="a-story-viewer__replies">
+					<div v-if="viewersOpen" class="a-story-viewer__replies a-story-viewer__viewers">
 						<p v-if="storyViewers.length === 0" class="a-story-viewer__replies-empty">{{ t('story.noViewers') }}</p>
 						<ul v-else class="a-story-viewer__reply-list">
 							<li v-for="viewer in storyViewers" :key="viewer.viewer_id">
