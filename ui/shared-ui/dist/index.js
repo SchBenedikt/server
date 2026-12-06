@@ -1,1201 +1,1414 @@
-var mt = Object.defineProperty;
-var vt = (o, t, e) => t in o ? mt(o, t, { enumerable: !0, configurable: !0, writable: !0, value: e }) : o[t] = e;
-var P = (o, t, e) => vt(o, typeof t != "symbol" ? t + "" : t, e);
-import { inject as yt, ref as $, shallowRef as j, watch as at, onBeforeUnmount as Z, onMounted as tt, toValue as lt, defineComponent as D, computed as k, openBlock as l, createElementBlock as r, unref as s, createElementVNode as i, toDisplayString as m, Fragment as F, createCommentVNode as N, createTextVNode as S, renderList as G, withModifiers as bt, withDirectives as K, vModelText as rt, normalizeClass as gt, vModelCheckbox as wt, vModelSelect as $t, createVNode as dt } from "vue";
-const ot = "0.8.0", Tt = "v1", O = 1, kt = [
+var Ae = Object.defineProperty;
+var Ce = (o, e, t) => e in o ? Ae(o, e, { enumerable: !0, configurable: !0, writable: !0, value: t }) : o[e] = t;
+var M = (o, e, t) => Ce(o, typeof e != "symbol" ? e + "" : e, t);
+import { inject as Ie, ref as $, shallowRef as D, watch as ne, onBeforeUnmount as te, onMounted as oe, toValue as ce, defineComponent as G, computed as T, openBlock as d, createElementBlock as f, unref as s, createElementVNode as n, toDisplayString as m, Fragment as L, createCommentVNode as F, createTextVNode as R, renderList as B, withModifiers as Ee, withDirectives as z, vModelText as ue, normalizeClass as Pe, vModelCheckbox as Ue, vModelSelect as de, createVNode as he } from "vue";
+const ie = "0.8.0", Ne = "v1", O = 1, Fe = [
   "currentUser",
   "request",
   "loginUrl",
   "logout",
   "navigate",
   "capabilities"
-], Ct = ["media", "atproto"];
-function It(o) {
+], Me = ["media", "atproto"];
+function qe(o) {
   if (typeof o.apiBase != "string" || o.apiBase.length === 0)
     throw new Error(
-      `HostBridge.apiBase must be a non-empty string; @alohasocial/ui ${ot} implements contract ${O}.`
+      `HostBridge.apiBase must be a non-empty string; @alohasocial/ui ${ie} implements contract ${O}.`
     );
-  for (const a of kt)
+  for (const a of Fe)
     if (typeof o[a] != "function")
       throw new Error(
-        `HostBridge is missing the required "${a}" method; @alohasocial/ui ${ot} implements contract ${O}.`
+        `HostBridge is missing the required "${a}" method; @alohasocial/ui ${ie} implements contract ${O}.`
       );
-  const t = o.contractVersion === void 0 ? O : o.contractVersion;
-  if (!Number.isInteger(t) || t !== O)
+  const e = o.contractVersion === void 0 ? O : o.contractVersion;
+  if (!Number.isInteger(e) || e !== O)
     throw new Error(
-      `HostBridge contract ${String(t)} is not supported by @alohasocial/ui ${ot} (contract ${O}). Upgrade @alohasocial/ui and alohasocial/core together.`
+      `HostBridge contract ${String(e)} is not supported by @alohasocial/ui ${ie} (contract ${O}). Upgrade @alohasocial/ui and alohasocial/core together.`
     );
-  const e = o.capabilities();
-  for (const a of Ct)
-    if (typeof (e == null ? void 0 : e[a]) != "boolean")
+  const t = o.capabilities();
+  for (const a of Me)
+    if (typeof (t == null ? void 0 : t[a]) != "boolean")
       throw new Error(
         `HostBridge.capabilities() must return a boolean "${a}" field; use false when the host does not provide it.`
       );
 }
-const ft = Symbol("alohasocial.host-bridge");
-function Co(o) {
+const _e = Symbol("alohasocial.host-bridge");
+function Vo(o) {
   if (!o.bridge)
     throw new Error("createAlohaUi() needs a HostBridge.");
-  return It(o.bridge), {
-    install(t) {
-      t.provide(ft, o.bridge);
+  return qe(o.bridge), {
+    install(e) {
+      e.provide(_e, o.bridge);
     }
   };
 }
-function st() {
-  const o = yt(ft);
+function ae() {
+  const o = Ie(_e);
   if (!o)
     throw new Error("No Aloha Social HostBridge was provided; install createAlohaUi() at the page boundary.");
   return o;
 }
-const I = `/api/${Tt}`, L = {
-  publicTimeline: `${I}/timelines/public`,
-  hashtagTimelinePattern: `${I}/timelines/tag/{tag}`,
-  hashtagTimeline: (o) => `${I}/timelines/tag/${encodeURIComponent(o)}`,
-  posts: `${I}/posts`,
-  postPattern: `${I}/posts/{id}`,
-  post: (o) => `${I}/posts/${encodeURIComponent(o)}`,
-  accountPattern: `${I}/accounts/{id}`,
-  account: (o) => `${I}/accounts/${encodeURIComponent(o)}`,
-  accountFollowPattern: `${I}/accounts/{id}/follow`,
-  accountFollow: (o) => `${I}/accounts/${encodeURIComponent(o)}/follow`,
-  notifications: `${I}/notifications`,
-  notificationDismissPattern: `${I}/notifications/{id}/dismiss`,
-  notificationDismiss: (o) => `${I}/notifications/${encodeURIComponent(o)}/dismiss`,
-  notificationsClear: `${I}/notifications/clear`,
-  notificationsUnreadCount: `${I}/notifications/unread_count`
+const C = `/api/${Ne}`, I = {
+  publicTimeline: `${C}/timelines/public`,
+  hashtagTimelinePattern: `${C}/timelines/tag/{tag}`,
+  hashtagTimeline: (o) => `${C}/timelines/tag/${encodeURIComponent(o)}`,
+  posts: `${C}/posts`,
+  postPattern: `${C}/posts/{id}`,
+  post: (o) => `${C}/posts/${encodeURIComponent(o)}`,
+  accountPattern: `${C}/accounts/{id}`,
+  account: (o) => `${C}/accounts/${encodeURIComponent(o)}`,
+  accountFollowPattern: `${C}/accounts/{id}/follow`,
+  accountFollow: (o) => `${C}/accounts/${encodeURIComponent(o)}/follow`,
+  notifications: `${C}/notifications`,
+  notificationDismissPattern: `${C}/notifications/{id}/dismiss`,
+  notificationDismiss: (o) => `${C}/notifications/${encodeURIComponent(o)}/dismiss`,
+  notificationsClear: `${C}/notifications/clear`,
+  notificationsUnreadCount: `${C}/notifications/unread_count`,
+  capabilities: `${C}/capabilities`,
+  atprotoFeeds: `${C}/atproto/feeds`,
+  atprotoFeedSuggested: `${C}/atproto/feeds/suggested`,
+  atprotoFeedTimeline: `${C}/atproto/feeds/timeline`,
+  atprotoFeedGenerator: `${C}/atproto/feed-generators`
 };
-class g extends Error {
-  constructor(e, a, n, c = {}) {
-    super(n);
-    P(this, "status");
-    P(this, "code");
-    P(this, "fields");
-    this.name = "UiApiError", this.status = e, this.code = a, this.fields = c;
+class y extends Error {
+  constructor(t, a, i, l = {}) {
+    super(i);
+    M(this, "status");
+    M(this, "code");
+    M(this, "fields");
+    this.name = "UiApiError", this.status = t, this.code = a, this.fields = l;
   }
 }
-class W extends Error {
-  constructor(t = "The server could not be reached.") {
-    super(t), this.name = "UiTransportError";
+class X extends Error {
+  constructor(e = "The server could not be reached.") {
+    super(e), this.name = "UiTransportError";
   }
 }
-function nt(o) {
-  return o instanceof g || o instanceof W;
+function le(o) {
+  return o instanceof y || o instanceof X;
 }
-const At = 20, Nt = 40, Pt = 20, Ut = 40, Q = 5e3, Y = 200;
-function ht(o) {
-  return o === void 0 || !Number.isFinite(o) ? At : Math.min(Nt, Math.max(1, Math.trunc(o)));
+const Le = 20, ve = 40, Re = 20, Se = 40, Z = 5e3, ee = 200;
+function me(o) {
+  return o === void 0 || !Number.isFinite(o) ? Le : Math.min(ve, Math.max(1, Math.trunc(o)));
 }
-function pt(o) {
-  return o === void 0 || !Number.isFinite(o) ? Pt : Math.min(Ut, Math.max(1, Math.trunc(o)));
+function ye(o) {
+  return o === void 0 || !Number.isFinite(o) ? Re : Math.min(Se, Math.max(1, Math.trunc(o)));
 }
-class Et {
-  constructor(t) {
-    this.bridge = t;
+class be {
+  constructor(e) {
+    this.bridge = e;
   }
-  async publicTimeline(t = {}) {
-    return this.timeline(L.publicTimeline, t);
+  async publicTimeline(e = {}) {
+    return this.timeline(I.publicTimeline, e);
   }
-  async hashtagTimeline(t, e = {}) {
-    const a = t.trim().replace(/^#/, "");
+  async hashtagTimeline(e, t = {}) {
+    const a = e.trim().replace(/^#/, "");
     if (a === "")
-      throw new g(400, "invalid_tag", "A hashtag is required.");
-    return this.timeline(L.hashtagTimeline(a), e);
+      throw new y(400, "invalid_tag", "A hashtag is required.");
+    return this.timeline(I.hashtagTimeline(a), t);
   }
-  async getPost(t) {
-    if (t === "")
-      throw new g(400, "invalid_post_id", "A post id is required.");
-    const e = await this.request({
+  async getPost(e) {
+    if (e === "")
+      throw new y(400, "invalid_post_id", "A post id is required.");
+    const t = await this.request({
       method: "GET",
-      path: L.post(t)
+      path: I.post(e)
     });
-    if (!A(e) || !A(e.post))
-      throw new g(502, "invalid_response", "The post response has no post object.");
-    return e.post;
+    if (!w(t) || !w(t.post))
+      throw new y(502, "invalid_response", "The post response has no post object.");
+    return t.post;
   }
-  async getAccount(t) {
-    if (t.trim() === "")
-      throw new g(400, "invalid_account_id", "An account id is required.");
-    const e = await this.request({
+  async getAccount(e) {
+    if (e.trim() === "")
+      throw new y(400, "invalid_account_id", "An account id is required.");
+    const t = await this.request({
       method: "GET",
-      path: L.account(t)
+      path: I.account(e)
     });
-    if (!A(e) || !A(e.account))
-      throw new g(502, "invalid_response", "The account response has no account object.");
-    return e.account;
+    if (!w(t) || !w(t.account))
+      throw new y(502, "invalid_response", "The account response has no account object.");
+    return t.account;
   }
-  async followAccount(t) {
-    if (t.trim() === "")
-      throw new g(400, "invalid_account_id", "An account id is required.");
-    const e = await this.request({
+  async followAccount(e) {
+    if (e.trim() === "")
+      throw new y(400, "invalid_account_id", "An account id is required.");
+    const t = await this.request({
       method: "POST",
-      path: L.accountFollow(t)
+      path: I.accountFollow(e)
     });
-    return ct(e);
+    return fe(t);
   }
-  async unfollowAccount(t) {
-    if (t.trim() === "")
-      throw new g(400, "invalid_account_id", "An account id is required.");
-    const e = await this.request({
+  async unfollowAccount(e) {
+    if (e.trim() === "")
+      throw new y(400, "invalid_account_id", "An account id is required.");
+    const t = await this.request({
       method: "DELETE",
-      path: L.accountFollow(t)
+      path: I.accountFollow(e)
     });
-    return ct(e);
+    return fe(t);
   }
-  async notifications(t = {}) {
-    const e = {
-      limit: String(pt(t.limit))
+  async notifications(e = {}) {
+    const t = {
+      limit: String(ye(e.limit))
     };
-    t.before !== void 0 && t.before !== "" && (e.before = t.before);
+    e.before !== void 0 && e.before !== "" && (t.before = e.before);
     const a = await this.request({
       method: "GET",
-      path: L.notifications,
-      query: e
+      path: I.notifications,
+      query: t
     });
-    if (!A(a) || !Array.isArray(a.notifications) || typeof a.unread_count != "number")
-      throw new g(502, "invalid_response", "The notification response is incomplete.");
+    if (!w(a) || !Array.isArray(a.notifications) || typeof a.unread_count != "number")
+      throw new y(502, "invalid_response", "The notification response is incomplete.");
     return {
       notifications: a.notifications,
       unreadCount: a.unread_count
     };
   }
-  async dismissNotification(t) {
-    if (t.trim() === "")
-      throw new g(400, "invalid_notification_id", "A notification id is required.");
+  async dismissNotification(e) {
+    if (e.trim() === "")
+      throw new y(400, "invalid_notification_id", "A notification id is required.");
     await this.request({
       method: "POST",
-      path: L.notificationDismiss(t)
+      path: I.notificationDismiss(e)
     });
   }
   async clearNotifications() {
-    const t = await this.request({
+    const e = await this.request({
       method: "POST",
-      path: L.notificationsClear
+      path: I.notificationsClear
     });
-    if (!A(t) || typeof t.cleared != "number")
-      throw new g(502, "invalid_response", "The clear response has no count.");
-    return t.cleared;
+    if (!w(e) || typeof e.cleared != "number")
+      throw new y(502, "invalid_response", "The clear response has no count.");
+    return e.cleared;
   }
   async notificationUnreadCount() {
+    const e = await this.request({
+      method: "GET",
+      path: I.notificationsUnreadCount
+    });
+    if (!w(e) || typeof e.count != "number")
+      throw new y(502, "invalid_response", "The unread-count response has no count.");
+    return e.count;
+  }
+  /**
+   * The instance feature manifest plus the viewer section. The endpoint is
+   * public; an older core without it answers 404 and the caller treats the
+   * manifest as unknown rather than as "everything off".
+   */
+  async capabilities() {
+    const e = await this.request({
+      method: "GET",
+      path: I.capabilities
+    });
+    if (!w(e) || !w(e.capabilities) || !w(e.viewer))
+      throw new y(502, "invalid_response", "The capabilities response is incomplete.");
+    const t = e.capabilities, a = t.features;
+    if (typeof t.version != "number" || !w(a))
+      throw new y(502, "invalid_response", "The capabilities response has no feature map.");
+    const i = {};
+    for (const [r, u] of Object.entries(a)) {
+      if (!w(u) || typeof u.enabled != "boolean")
+        throw new y(502, "invalid_response", `The capability "${r}" is malformed.`);
+      i[r] = {
+        enabled: u.enabled,
+        reason: typeof u.reason == "string" ? u.reason : null
+      };
+    }
+    const l = e.viewer;
+    if (typeof l.authenticated != "boolean" || !Array.isArray(l.scopes))
+      throw new y(502, "invalid_response", "The capabilities viewer section is malformed.");
+    return {
+      capabilities: {
+        version: t.version,
+        features: i
+      },
+      viewer: {
+        authenticated: l.authenticated,
+        scopes: l.scopes.filter((r) => typeof r == "string")
+      }
+    };
+  }
+  async createPost(e) {
+    var u;
+    const t = e.content.trim(), a = Array.from(t).length;
+    if (a === 0)
+      throw new y(400, "invalid_post", "A post needs text.");
+    if (a > Z)
+      throw new y(
+        400,
+        "invalid_post",
+        `A post may be at most ${Z} characters long.`
+      );
+    const i = ((u = e.contentWarning) == null ? void 0 : u.trim()) ?? "";
+    if (Array.from(i).length > ee)
+      throw new y(
+        400,
+        "invalid_post",
+        `A content warning may be at most ${ee} characters long.`
+      );
+    const l = {
+      content: e.content,
+      visibility: e.visibility ?? "public"
+    };
+    i !== "" && (l.content_warning = i), e.inReplyToId !== void 0 && e.inReplyToId !== null && e.inReplyToId !== "" && (l.in_reply_to_id = e.inReplyToId), e.replyPolicy !== void 0 && e.replyPolicy !== null && e.replyPolicy !== "" && (l.reply_policy = e.replyPolicy);
+    const r = await this.request({
+      method: "POST",
+      path: I.posts,
+      body: l
+    });
+    if (!w(r) || !w(r.post))
+      throw new y(502, "invalid_response", "The post response has no post object.");
+    return r.post;
+  }
+  /**
+   * Saved feed subscriptions for the linked AT identity. Passing
+   * `accountDid` scopes the list to that identity; omitting it returns
+   * every linked identity's feeds so a host can group them.
+   */
+  async atprotoFeeds(e) {
     const t = await this.request({
       method: "GET",
-      path: L.notificationsUnreadCount
+      path: I.atprotoFeeds,
+      ...e === void 0 ? {} : { query: { account_did: e } }
     });
-    if (!A(t) || typeof t.count != "number")
-      throw new g(502, "invalid_response", "The unread-count response has no count.");
-    return t.count;
+    if (!w(t) || !Array.isArray(t.feeds))
+      throw new y(502, "invalid_response", "The feed list response has no feeds array.");
+    return t.feeds;
   }
-  async createPost(t) {
-    var f;
-    const e = t.content.trim(), a = Array.from(e).length;
-    if (a === 0)
-      throw new g(400, "invalid_post", "A post needs text.");
-    if (a > Q)
-      throw new g(
-        400,
-        "invalid_post",
-        `A post may be at most ${Q} characters long.`
-      );
-    const n = ((f = t.contentWarning) == null ? void 0 : f.trim()) ?? "";
-    if (Array.from(n).length > Y)
-      throw new g(
-        400,
-        "invalid_post",
-        `A content warning may be at most ${Y} characters long.`
-      );
-    const c = {
-      content: t.content,
-      visibility: t.visibility ?? "public"
-    };
-    n !== "" && (c.content_warning = n), t.inReplyToId !== void 0 && t.inReplyToId !== null && t.inReplyToId !== "" && (c.in_reply_to_id = t.inReplyToId);
-    const u = await this.request({
+  /**
+   * Saves a generator. The core resolves it on the AppView first, so an
+   * unknown or non-generator URI fails before anything is stored.
+   */
+  async subscribeAtprotoFeed(e, t = {}) {
+    if (!e.startsWith("at://"))
+      throw new y(400, "invalid_feed", "A feed must be an at:// URI.");
+    const a = { feed: e };
+    t.pinned !== void 0 && (a.pinned = t.pinned), t.accountDid !== void 0 && t.accountDid !== "" && (a.account_did = t.accountDid);
+    const i = await this.request({
       method: "POST",
-      path: L.posts,
-      body: c
+      path: I.atprotoFeeds,
+      body: a
     });
-    if (!A(u) || !A(u.post))
-      throw new g(502, "invalid_response", "The post response has no post object.");
-    return u.post;
+    if (!w(i) || !w(i.feed))
+      throw new y(502, "invalid_response", "The subscribe response has no feed object.");
+    return i.feed;
   }
-  async timeline(t, e) {
-    const a = {
-      limit: String(ht(e.limit))
-    };
-    e.before !== void 0 && e.before !== "" && (a.before = e.before);
-    const n = await this.request({
-      method: "GET",
-      path: t,
+  async unsubscribeAtprotoFeed(e, t) {
+    if (!e.startsWith("at://"))
+      throw new y(400, "invalid_feed", "A feed must be an at:// URI.");
+    const a = { uri: e };
+    t !== void 0 && t !== "" && (a.account_did = t), await this.request({
+      method: "DELETE",
+      path: I.atprotoFeeds,
       query: a
     });
-    if (!n || !Array.isArray(n.posts))
-      throw new g(502, "invalid_response", "The timeline response has no posts array.");
-    return n.posts;
   }
-  async request(t) {
-    let e;
+  async atprotoSuggestedFeeds(e) {
+    const t = await this.request({
+      method: "GET",
+      path: I.atprotoFeedSuggested,
+      ...e === void 0 ? {} : { query: { account_did: e } }
+    });
+    if (!w(t) || !Array.isArray(t.feeds))
+      throw new y(502, "invalid_response", "The suggested-feeds response has no feeds array.");
+    return t.feeds;
+  }
+  /**
+   * One bounded page of a generator. `cursor` is the AppView's own token;
+   * the UI passes it back unchanged on the next page.
+   */
+  async atprotoFeedTimeline(e, t = {}) {
+    if (!e.startsWith("at://"))
+      throw new y(400, "invalid_feed", "A feed must be an at:// URI.");
+    const a = { feed: e };
+    t.limit !== void 0 && (a.limit = String(Math.min(ve, Math.max(1, Math.trunc(t.limit))))), t.cursor !== void 0 && t.cursor !== "" && (a.cursor = t.cursor), t.accountDid !== void 0 && t.accountDid !== "" && (a.account_did = t.accountDid);
+    const i = await this.request({
+      method: "GET",
+      path: I.atprotoFeedTimeline,
+      query: a
+    });
+    if (!w(i) || !Array.isArray(i.feed))
+      throw new y(502, "invalid_response", "The feed timeline response has no feed array.");
+    return {
+      feed: i.feed,
+      cursor: typeof i.cursor == "string" ? i.cursor : null
+    };
+  }
+  /** Resolves a generator without subscribing — the preview card. */
+  async atprotoFeedGenerator(e, t) {
+    if (!e.startsWith("at://"))
+      throw new y(400, "invalid_feed", "A feed must be an at:// URI.");
+    const a = { uri: e };
+    t !== void 0 && t !== "" && (a.account_did = t);
+    const i = await this.request({
+      method: "GET",
+      path: I.atprotoFeedGenerator,
+      query: a
+    });
+    if (!w(i) || !w(i.feed))
+      throw new y(502, "invalid_response", "The generator response has no feed object.");
+    return i.feed;
+  }
+  async timeline(e, t) {
+    const a = {
+      limit: String(me(t.limit))
+    };
+    t.before !== void 0 && t.before !== "" && (a.before = t.before);
+    const i = await this.request({
+      method: "GET",
+      path: e,
+      query: a
+    });
+    if (!i || !Array.isArray(i.posts))
+      throw new y(502, "invalid_response", "The timeline response has no posts array.");
+    return i.posts;
+  }
+  async request(e) {
+    let t;
     try {
-      e = await this.bridge.request(t);
+      t = await this.bridge.request(e);
     } catch {
-      throw new W();
+      throw new X();
     }
-    if (e.status < 200 || e.status >= 300)
-      throw Mt(e);
-    if (e.body === "")
+    if (t.status < 200 || t.status >= 300)
+      throw Ve(t);
+    if (t.body === "")
       return;
     let a;
     try {
-      a = JSON.parse(e.body);
+      a = JSON.parse(t.body);
     } catch {
-      throw new g(502, "invalid_response", "The server returned invalid JSON.");
+      throw new y(502, "invalid_response", "The server returned invalid JSON.");
     }
     return a;
   }
 }
-function ct(o) {
-  if (!A(o) || !A(o.relationship))
-    throw new g(502, "invalid_response", "The relationship response is missing.");
-  const t = o.relationship;
-  if (typeof t.following != "boolean" || typeof t.followed_by != "boolean" || typeof t.blocking != "boolean" || typeof t.muting != "boolean")
-    throw new g(502, "invalid_response", "The relationship response is incomplete.");
+function fe(o) {
+  if (!w(o) || !w(o.relationship))
+    throw new y(502, "invalid_response", "The relationship response is missing.");
+  const e = o.relationship;
+  if (typeof e.following != "boolean" || typeof e.followed_by != "boolean" || typeof e.blocking != "boolean" || typeof e.muting != "boolean")
+    throw new y(502, "invalid_response", "The relationship response is incomplete.");
   return {
-    following: t.following,
-    followed_by: t.followed_by,
-    blocking: t.blocking,
-    muting: t.muting
+    following: e.following,
+    followed_by: e.followed_by,
+    blocking: e.blocking,
+    muting: e.muting
   };
 }
-function Mt(o) {
-  let t;
+function Ve(o) {
+  let e;
   try {
-    t = JSON.parse(o.body);
+    e = JSON.parse(o.body);
   } catch {
-    return new g(o.status, "http_error", `The request failed with status ${o.status}.`);
+    return new y(o.status, "http_error", `The request failed with status ${o.status}.`);
   }
-  const e = A(t) && A(t.error) ? t.error : null, a = typeof (e == null ? void 0 : e.code) == "string" && e.code !== "" ? e.code : "http_error", n = typeof (e == null ? void 0 : e.message) == "string" && e.message !== "" ? e.message : `The request failed with status ${o.status}.`, c = A(e == null ? void 0 : e.fields) ? Lt(e.fields) : {};
-  return new g(o.status, a, n, c);
+  const t = w(e) && w(e.error) ? e.error : null, a = typeof (t == null ? void 0 : t.code) == "string" && t.code !== "" ? t.code : "http_error", i = typeof (t == null ? void 0 : t.message) == "string" && t.message !== "" ? t.message : `The request failed with status ${o.status}.`, l = w(t == null ? void 0 : t.fields) ? xe(t.fields) : {};
+  return new y(o.status, a, i, l);
 }
-function Lt(o) {
-  const t = {};
-  for (const [e, a] of Object.entries(o))
-    typeof a == "string" && (t[e] = a);
-  return t;
+function xe(o) {
+  const e = {};
+  for (const [t, a] of Object.entries(o))
+    typeof a == "string" && (e[t] = a);
+  return e;
 }
-function A(o) {
+function w(o) {
   return typeof o == "object" && o !== null && !Array.isArray(o);
 }
-function z() {
-  return new Et(st());
+function J() {
+  return new be(ae());
 }
-function B(o) {
-  return nt(o) ? o : new W();
+function V(o) {
+  return le(o) ? o : new X();
 }
-function Rt(o) {
-  const t = z(), e = $(null), a = $(!0), n = $(!1), c = j(null);
-  let u = 0, f = !1;
+function Oe(o) {
+  const e = J(), t = $(null), a = $(!0), i = $(!1), l = D(null);
+  let r = 0, u = !1;
   async function h() {
     var p;
-    const d = o.value.trim(), y = ++u;
-    if (c.value = null, d === "") {
-      e.value = null, a.value = !1, c.value = new g(400, "invalid_account_id", "An account id is required.");
+    const c = o.value.trim(), v = ++r;
+    if (l.value = null, c === "") {
+      t.value = null, a.value = !1, l.value = new y(400, "invalid_account_id", "An account id is required.");
       return;
     }
-    a.value = !0, ((p = e.value) == null ? void 0 : p.id) !== d && (e.value = null);
+    a.value = !0, ((p = t.value) == null ? void 0 : p.id) !== c && (t.value = null);
     try {
-      const _ = await t.getAccount(d);
-      !f && y === u && (e.value = _);
+      const _ = await e.getAccount(c);
+      !u && v === r && (t.value = _);
     } catch (_) {
-      !f && y === u && (c.value = B(_));
+      !u && v === r && (l.value = V(_));
     } finally {
-      !f && y === u && (a.value = !1);
+      !u && v === r && (a.value = !1);
     }
   }
-  async function v() {
-    var y;
-    const d = e.value;
-    if (!(d === null || d.relationship === null || n.value)) {
-      n.value = !0, c.value = null;
+  async function g() {
+    var v;
+    const c = t.value;
+    if (!(c === null || c.relationship === null || i.value)) {
+      i.value = !0, l.value = null;
       try {
-        const p = d.relationship.following ? await t.unfollowAccount(d.id) : await t.followAccount(d.id);
-        ((y = e.value) == null ? void 0 : y.id) === d.id && (e.value = { ...e.value, relationship: p });
+        const p = c.relationship.following ? await e.unfollowAccount(c.id) : await e.followAccount(c.id);
+        ((v = t.value) == null ? void 0 : v.id) === c.id && (t.value = { ...t.value, relationship: p });
       } catch (p) {
-        c.value = B(p);
+        l.value = V(p);
       } finally {
-        n.value = !1;
+        i.value = !1;
       }
     }
   }
-  return at(o, () => void h(), { immediate: !0 }), Z(() => {
-    f = !0;
+  return ne(o, () => void h(), { immediate: !0 }), te(() => {
+    u = !0;
   }), {
-    account: e,
+    account: t,
     loading: a,
-    busy: n,
-    error: c,
-    toggleFollow: v,
+    busy: i,
+    error: l,
+    toggleFollow: g,
     reload: h
   };
 }
-function Ft() {
-  const o = z(), t = $(!1), e = j(null);
-  async function a(n) {
-    if (t.value)
-      return null;
-    t.value = !0, e.value = null;
+const Y = /* @__PURE__ */ new WeakMap();
+function Be(o, e = !1) {
+  let t = Y.get(o);
+  return (t === void 0 || e) && (t = new be(o).capabilities(), Y.set(o, t), t.catch(() => {
+    Y.get(o) === t && Y.delete(o);
+  })), t;
+}
+function De() {
+  const o = ae(), e = $(null), t = $(null), a = $(!1), i = D(null);
+  let l = !1;
+  async function r(c) {
+    a.value = !0, i.value = null;
     try {
-      return await o.createPost(n);
-    } catch (c) {
-      return e.value = B(c), null;
+      const v = await Be(o, c);
+      e.value = v.capabilities, t.value = v.viewer;
+    } catch (v) {
+      i.value = V(v);
     } finally {
-      t.value = !1;
+      a.value = !1;
+    }
+  }
+  function u() {
+    l || (l = !0, r(!1));
+  }
+  return u(), {
+    manifest: e,
+    viewer: t,
+    loading: a,
+    error: i,
+    isEnabled: (c) => {
+      var p;
+      const v = e.value;
+      return v === null ? !0 : ((p = v.features[c]) == null ? void 0 : p.enabled) === !0;
+    },
+    reason: (c) => {
+      const v = e.value;
+      if (v === null)
+        return null;
+      const p = v.features[c];
+      return p === void 0 ? "not_configured" : p.reason;
+    },
+    reload: () => r(!0)
+  };
+}
+function Ge() {
+  const o = J(), e = $(!1), t = D(null);
+  async function a(i) {
+    if (e.value)
+      return null;
+    e.value = !0, t.value = null;
+    try {
+      return await o.createPost(i);
+    } catch (l) {
+      return t.value = V(l), null;
+    } finally {
+      e.value = !1;
     }
   }
   return {
-    submitting: t,
-    error: e,
+    submitting: e,
+    error: t,
     submit: a,
     resetError: () => {
-      e.value = null;
+      t.value = null;
     }
   };
 }
-function St(o, t) {
-  const e = z(), a = pt(o), n = $([]), c = $(0), u = $(!0), f = $(!1), h = j(null), v = $(!1);
-  let d = !1, y = !1;
-  async function p(w) {
-    var V;
-    if (w) {
-      if (y && u.value)
+function He(o, e) {
+  const t = J(), a = ye(o), i = $([]), l = $(0), r = $(!0), u = $(!1), h = D(null), g = $(!1);
+  let c = !1, v = !1;
+  async function p(k) {
+    var x;
+    if (k) {
+      if (v && r.value)
         return;
-      y = !0;
-    } else if (u.value || !v.value)
+      v = !0;
+    } else if (r.value || !g.value)
       return;
-    const U = w || (V = n.value.at(-1)) == null ? void 0 : V.id;
-    if (!w && U === void 0) {
-      v.value = !1;
+    const U = k || (x = i.value.at(-1)) == null ? void 0 : x.id;
+    if (!k && U === void 0) {
+      g.value = !1;
       return;
     }
-    u.value = !0, h.value = null;
+    r.value = !0, h.value = null;
     try {
-      const E = await e.notifications(
+      const q = await t.notifications(
         U === void 0 ? { limit: a } : { limit: a, before: U }
       );
-      if (d)
+      if (c)
         return;
-      n.value = w ? E.notifications : Vt(n.value, E.notifications), c.value = E.unreadCount, v.value = E.notifications.length === a;
-    } catch (E) {
-      d || (h.value = B(E));
+      i.value = k ? q.notifications : We(i.value, q.notifications), l.value = q.unreadCount, g.value = q.notifications.length === a;
+    } catch (q) {
+      c || (h.value = V(q));
     } finally {
-      d || (u.value = !1);
+      c || (r.value = !1);
     }
   }
-  async function _(w) {
-    if (!f.value) {
-      f.value = !0, h.value = null;
+  async function _(k) {
+    if (!u.value) {
+      u.value = !0, h.value = null;
       try {
-        if (await e.dismissNotification(w), d)
+        if (await t.dismissNotification(k), c)
           return;
-        n.value = n.value.filter((U) => U.id !== w), c.value = Math.max(0, c.value - 1);
+        i.value = i.value.filter((U) => U.id !== k), l.value = Math.max(0, l.value - 1);
       } catch (U) {
-        d || (h.value = B(U));
+        c || (h.value = V(U));
       } finally {
-        f.value = !1;
+        u.value = !1;
       }
     }
   }
   async function b() {
-    if (!f.value) {
-      f.value = !0, h.value = null;
+    if (!u.value) {
+      u.value = !0, h.value = null;
       try {
-        if (await e.clearNotifications(), d)
+        if (await t.clearNotifications(), c)
           return;
-        n.value = [], c.value = 0, v.value = !1;
-      } catch (w) {
-        d || (h.value = B(w));
+        i.value = [], l.value = 0, g.value = !1;
+      } catch (k) {
+        c || (h.value = V(k));
       } finally {
-        f.value = !1;
+        u.value = !1;
       }
     }
   }
-  return t === void 0 ? tt(() => {
+  return e === void 0 ? oe(() => {
     p(!0);
-  }) : at(t, (w) => {
-    w && !y && p(!0);
-  }, { immediate: !0 }), Z(() => {
-    d = !0;
+  }) : ne(e, (k) => {
+    k && !v && p(!0);
+  }, { immediate: !0 }), te(() => {
+    c = !0;
   }), {
-    notifications: n,
-    unreadCount: c,
-    loading: u,
-    mutating: f,
+    notifications: i,
+    unreadCount: l,
+    loading: r,
+    mutating: u,
     error: h,
-    hasMore: v,
+    hasMore: g,
     loadMore: () => p(!1),
     reload: () => p(!0),
     dismiss: _,
     clear: b
   };
 }
-function Vt(o, t) {
-  const e = /* @__PURE__ */ new Map();
+function We(o, e) {
+  const t = /* @__PURE__ */ new Map();
   for (const a of o)
-    e.set(a.id, a);
-  for (const a of t)
-    e.set(a.id, a);
-  return [...e.values()];
+    t.set(a.id, a);
+  for (const a of e)
+    t.set(a.id, a);
+  return [...t.values()];
 }
-function xt(o) {
-  const t = z(), e = $(null), a = $(!0), n = j(null);
-  let c = !1, u = 0;
-  async function f() {
-    const h = ++u, v = lt(o);
-    a.value = !0, n.value = null, e.value = null;
+function je(o) {
+  const e = J(), t = $(null), a = $(!0), i = D(null);
+  let l = !1, r = 0;
+  async function u() {
+    const h = ++r, g = ce(o);
+    a.value = !0, i.value = null, t.value = null;
     try {
-      const d = await t.getPost(v);
-      if (c || h !== u)
+      const c = await e.getPost(g);
+      if (l || h !== r)
         return;
-      e.value = d;
-    } catch (d) {
-      !c && h === u && (n.value = qt(d));
+      t.value = c;
+    } catch (c) {
+      !l && h === r && (i.value = ze(c));
     } finally {
-      !c && h === u && (a.value = !1);
+      !l && h === r && (a.value = !1);
     }
   }
-  return at(() => lt(o), () => {
-    f();
-  }, { immediate: !0 }), Z(() => {
-    c = !0, u++;
+  return ne(() => ce(o), () => {
+    u();
+  }, { immediate: !0 }), te(() => {
+    l = !0, r++;
   }), {
-    post: e,
+    post: t,
     loading: a,
-    error: n,
-    reload: f
+    error: i,
+    reload: u
   };
 }
-function qt(o) {
-  return nt(o) ? o : new W();
+function ze(o) {
+  return le(o) ? o : new X();
 }
-function Ot(o, t) {
-  const e = z(), a = ht(o), n = $([]), c = $(!0), u = j(null), f = $(!1);
-  let h = !1, v = !1;
-  async function d(y) {
-    if (y) {
-      if (v && c.value)
+function Xe(o, e) {
+  const t = J(), a = me(o), i = $([]), l = $(!0), r = D(null), u = $(!1);
+  let h = !1, g = !1;
+  async function c(v) {
+    if (v) {
+      if (g && l.value)
         return;
-      v = !0;
-    } else if (c.value || !f.value)
+      g = !0;
+    } else if (l.value || !u.value)
       return;
-    const p = y ? void 0 : ut(n.value);
-    if (!y && p === void 0) {
-      f.value = !1;
+    const p = v ? void 0 : pe(i.value);
+    if (!v && p === void 0) {
+      u.value = !1;
       return;
     }
-    c.value = !0, u.value = null;
+    l.value = !0, r.value = null;
     try {
-      const _ = p === void 0 ? { limit: a } : { limit: a, before: p }, b = t === void 0 || t.trim() === "" ? await e.publicTimeline(_) : await e.hashtagTimeline(t, _);
+      const _ = p === void 0 ? { limit: a } : { limit: a, before: p }, b = e === void 0 || e.trim() === "" ? await t.publicTimeline(_) : await t.hashtagTimeline(e, _);
       if (h)
         return;
-      n.value = y ? b : Bt(n.value, b);
-      const w = ut(n.value);
-      f.value = b.length === a && w !== void 0 && w !== p;
+      i.value = v ? b : Je(i.value, b);
+      const k = pe(i.value);
+      u.value = b.length === a && k !== void 0 && k !== p;
     } catch (_) {
-      h || (u.value = Dt(_));
+      h || (r.value = Ke(_));
     } finally {
-      h || (c.value = !1);
+      h || (l.value = !1);
     }
   }
-  return tt(() => {
-    d(!0);
-  }), Z(() => {
+  return oe(() => {
+    c(!0);
+  }), te(() => {
     h = !0;
   }), {
-    posts: n,
-    loading: c,
-    error: u,
-    hasMore: f,
-    loadMore: () => d(!1),
-    reload: () => d(!0)
+    posts: i,
+    loading: l,
+    error: r,
+    hasMore: u,
+    loadMore: () => c(!1),
+    reload: () => c(!0)
   };
 }
-function ut(o) {
-  var t;
-  return (t = o.at(-1)) == null ? void 0 : t.published_at;
+function pe(o) {
+  var e;
+  return (e = o.at(-1)) == null ? void 0 : e.published_at;
 }
-function Bt(o, t) {
-  const e = /* @__PURE__ */ new Map();
+function Je(o, e) {
+  const t = /* @__PURE__ */ new Map();
   for (const a of o)
-    e.set(a.id, a);
-  for (const a of t)
-    e.set(a.id, a);
-  return [...e.values()];
+    t.set(a.id, a);
+  for (const a of e)
+    t.set(a.id, a);
+  return [...t.values()];
 }
-function Dt(o) {
-  return nt(o) ? o : new W();
+function Ke(o) {
+  return le(o) ? o : new X();
 }
-const Ht = ["aria-busy"], Gt = {
+const Qe = ["aria-busy"], Ye = {
   key: 0,
   class: "aloha-actor__status",
   role: "status",
   "aria-live": "polite"
-}, jt = {
+}, Ze = {
   key: 1,
   class: "aloha-actor__error",
   role: "alert"
-}, Wt = ["disabled"], zt = {
+}, et = ["disabled"], tt = {
   key: 2,
   class: "aloha-actor__status",
   role: "status",
   "aria-live": "polite"
-}, Xt = { class: "aloha-actor__header" }, Jt = {
+}, ot = { class: "aloha-actor__header" }, at = {
   class: "aloha-actor__avatar",
   "aria-hidden": "true"
-}, Kt = { class: "aloha-actor__identity" }, Qt = { class: "aloha-actor__name" }, Yt = { class: "aloha-actor__handle" }, Zt = ["disabled", "aria-pressed"], te = { class: "aloha-actor__counts" }, ee = {
+}, st = { class: "aloha-actor__identity" }, it = { class: "aloha-actor__name" }, nt = { class: "aloha-actor__handle" }, lt = ["disabled", "aria-pressed"], rt = { class: "aloha-actor__counts" }, ct = {
   key: 0,
   class: "aloha-actor__error",
   role: "alert"
-}, oe = /* @__PURE__ */ D({
+}, ut = /* @__PURE__ */ G({
   __name: "ActorHeader",
   props: {
     accountId: {}
   },
   setup(o) {
-    const t = o, e = k(() => t.accountId), { account: a, loading: n, busy: c, error: u, toggleFollow: f, reload: h } = Rt(e), v = k(() => {
+    const e = o, t = T(() => e.accountId), { account: a, loading: i, busy: l, error: r, toggleFollow: u, reload: h } = Oe(t), g = T(() => {
       var _, b;
       const p = ((b = (_ = a.value) == null ? void 0 : _.display_name) == null ? void 0 : b.trim()) ?? "";
       return p === "" ? "?" : Array.from(p).slice(0, 2).join("").toUpperCase();
-    }), d = k(() => {
+    }), c = T(() => {
       var p;
       return ((p = a.value) == null ? void 0 : p.relationship) != null;
-    }), y = k(() => {
+    }), v = T(() => {
       var p, _;
       return ((_ = (p = a.value) == null ? void 0 : p.relationship) == null ? void 0 : _.following) === !0;
     });
-    return (p, _) => (l(), r("section", {
+    return (p, _) => (d(), f("section", {
       class: "aloha-actor",
       "aria-label": "Account profile",
-      "aria-busy": s(n)
+      "aria-busy": s(i)
     }, [
-      s(n) && s(a) === null ? (l(), r("p", Gt, " Loading profile… ")) : s(u) && s(a) === null ? (l(), r("div", jt, [
-        i("p", null, m(s(u).message), 1),
-        i("button", {
+      s(i) && s(a) === null ? (d(), f("p", Ye, " Loading profile… ")) : s(r) && s(a) === null ? (d(), f("div", Ze, [
+        n("p", null, m(s(r).message), 1),
+        n("button", {
           type: "button",
-          disabled: s(n),
+          disabled: s(i),
           onClick: _[0] || (_[0] = //@ts-ignore
           (...b) => s(h) && s(h)(...b))
-        }, "Try again", 8, Wt)
-      ])) : s(a) === null ? (l(), r("p", zt, " Account not found. ")) : (l(), r(F, { key: 3 }, [
-        i("header", Xt, [
-          i("span", Jt, m(v.value), 1),
-          i("div", Kt, [
-            i("h2", Qt, m(s(a).display_name), 1),
-            i("p", Yt, "@" + m(s(a).handle), 1)
+        }, "Try again", 8, et)
+      ])) : s(a) === null ? (d(), f("p", tt, " Account not found. ")) : (d(), f(L, { key: 3 }, [
+        n("header", ot, [
+          n("span", at, m(g.value), 1),
+          n("div", st, [
+            n("h2", it, m(s(a).display_name), 1),
+            n("p", nt, "@" + m(s(a).handle), 1)
           ]),
-          d.value ? (l(), r("button", {
+          c.value ? (d(), f("button", {
             key: 0,
             class: "aloha-actor__follow",
             type: "button",
-            disabled: s(c),
-            "aria-pressed": y.value,
+            disabled: s(l),
+            "aria-pressed": v.value,
             onClick: _[1] || (_[1] = //@ts-ignore
-            (...b) => s(f) && s(f)(...b))
-          }, m(y.value ? "Unfollow" : "Follow"), 9, Zt)) : N("", !0)
+            (...b) => s(u) && s(u)(...b))
+          }, m(v.value ? "Unfollow" : "Follow"), 9, lt)) : F("", !0)
         ]),
-        i("p", te, [
-          i("span", null, [
-            i("strong", null, m(s(a).followers_count), 1),
-            _[2] || (_[2] = S(" followers", -1))
+        n("p", rt, [
+          n("span", null, [
+            n("strong", null, m(s(a).followers_count), 1),
+            _[2] || (_[2] = R(" followers", -1))
           ]),
-          i("span", null, [
-            i("strong", null, m(s(a).following_count), 1),
-            _[3] || (_[3] = S(" following", -1))
+          n("span", null, [
+            n("strong", null, m(s(a).following_count), 1),
+            _[3] || (_[3] = R(" following", -1))
           ])
         ]),
-        s(u) ? (l(), r("p", ee, m(s(u).message), 1)) : N("", !0)
+        s(r) ? (d(), f("p", ct, m(s(r).message), 1)) : F("", !0)
       ], 64))
-    ], 8, Ht));
+    ], 8, Qe));
   }
-}), H = (o, t) => {
-  const e = o.__vccOpts || o;
-  for (const [a, n] of t)
-    e[a] = n;
-  return e;
-}, Io = /* @__PURE__ */ H(oe, [["__scopeId", "data-v-f529dfce"]]), ae = ["aria-busy"], se = { class: "aloha-notifications__header" }, ne = {
+}), H = (o, e) => {
+  const t = o.__vccOpts || o;
+  for (const [a, i] of e)
+    t[a] = i;
+  return t;
+}, xo = /* @__PURE__ */ H(ut, [["__scopeId", "data-v-f529dfce"]]), dt = ["aria-busy"], ft = { class: "aloha-notifications__header" }, pt = {
   key: 0,
   class: "aloha-notifications__badge",
   "aria-live": "polite"
-}, ie = {
+}, ht = {
   key: 0,
   class: "aloha-notifications__status",
   role: "status",
   "aria-live": "polite"
-}, le = {
+}, _t = {
   key: 1,
   class: "aloha-notifications__status"
-}, re = ["href"], ce = {
+}, vt = ["href"], mt = {
   key: 2,
   class: "aloha-notifications__status",
   role: "status",
   "aria-live": "polite"
-}, ue = {
+}, yt = {
   key: 3,
   class: "aloha-notifications__error",
   role: "alert"
-}, de = ["disabled"], fe = {
+}, bt = ["disabled"], gt = {
   key: 4,
   class: "aloha-notifications__status",
   role: "status",
   "aria-live": "polite"
-}, he = {
+}, wt = {
   class: "aloha-notifications__list",
   "aria-label": "Notification events"
-}, pe = { class: "aloha-notifications__text" }, _e = ["onClick"], me = ["datetime"], ve = { class: "aloha-notifications__actions" }, ye = ["onClick"], be = ["disabled", "aria-label", "onClick"], ge = {
+}, $t = { class: "aloha-notifications__text" }, Tt = ["onClick"], kt = ["datetime"], At = { class: "aloha-notifications__actions" }, Ct = ["onClick"], It = ["disabled", "aria-label", "onClick"], Et = {
   key: 0,
   class: "aloha-notifications__error",
   role: "alert"
-}, we = ["disabled"], $e = { class: "aloha-notifications__footer" }, Te = ["disabled"], ke = ["disabled"], Ce = /* @__PURE__ */ D({
+}, Pt = ["disabled"], Ut = { class: "aloha-notifications__footer" }, Nt = ["disabled"], Ft = ["disabled"], Mt = /* @__PURE__ */ G({
   __name: "NotificationList",
   emits: ["open-post", "open-actor"],
-  setup(o, { emit: t }) {
-    const e = t, a = st(), n = $(null), c = k(() => n.value === !0), {
-      notifications: u,
-      unreadCount: f,
+  setup(o, { emit: e }) {
+    const t = e, a = ae(), i = $(null), l = T(() => i.value === !0), {
+      notifications: r,
+      unreadCount: u,
       loading: h,
-      mutating: v,
-      error: d,
-      hasMore: y,
+      mutating: g,
+      error: c,
+      hasMore: v,
       loadMore: p,
       reload: _,
       dismiss: b,
-      clear: w
-    } = St(20, c), U = k(() => a.loginUrl(et())), V = k(() => n.value === !1 || d.value instanceof g && d.value.status === 401), E = {
+      clear: k
+    } = He(20, l), U = T(() => a.loginUrl(W())), x = T(() => i.value === !1 || c.value instanceof y && c.value.status === 401), q = {
       favourite: "favourited your post",
       follow: "followed you",
       mention: "mentioned you",
       reblog: "boosted your post"
     };
-    tt(async () => {
+    oe(async () => {
       try {
-        n.value = await a.currentUser() !== null;
+        i.value = await a.currentUser() !== null;
       } catch {
-        n.value = !1;
+        i.value = !1;
       }
     });
-    function X(x) {
-      return E[x.type];
+    function K(S) {
+      return q[S.type];
     }
-    function J(x) {
-      const C = new Date(x);
-      return Number.isNaN(C.getTime()) ? x : new Intl.DateTimeFormat(void 0, {
+    function Q(S) {
+      const E = new Date(S);
+      return Number.isNaN(E.getTime()) ? S : new Intl.DateTimeFormat(void 0, {
         year: "numeric",
         month: "short",
         day: "numeric",
         hour: "2-digit",
         minute: "2-digit"
-      }).format(C);
+      }).format(E);
     }
-    function et() {
+    function W() {
       return typeof window > "u" ? "/" : window.location.pathname + window.location.search;
     }
-    return (x, C) => (l(), r("section", {
+    return (S, E) => (d(), f("section", {
       class: "aloha-notifications",
       "aria-label": "Notifications",
       "aria-busy": s(h)
     }, [
-      i("header", se, [
-        C[4] || (C[4] = i("h2", { class: "aloha-notifications__title" }, "Notifications", -1)),
-        n.value ? (l(), r("span", ne, m(s(f)) + " unread ", 1)) : N("", !0)
+      n("header", ft, [
+        E[4] || (E[4] = n("h2", { class: "aloha-notifications__title" }, "Notifications", -1)),
+        i.value ? (d(), f("span", pt, m(s(u)) + " unread ", 1)) : F("", !0)
       ]),
-      n.value === null ? (l(), r("p", ie, " Checking your session… ")) : V.value ? (l(), r("p", le, [
-        i("a", { href: U.value }, "Sign in to see notifications", 8, re)
-      ])) : s(h) && s(u).length === 0 ? (l(), r("p", ce, " Loading notifications… ")) : s(d) && s(u).length === 0 ? (l(), r("div", ue, [
-        i("p", null, m(s(d).message), 1),
-        i("button", {
+      i.value === null ? (d(), f("p", ht, " Checking your session… ")) : x.value ? (d(), f("p", _t, [
+        n("a", { href: U.value }, "Sign in to see notifications", 8, vt)
+      ])) : s(h) && s(r).length === 0 ? (d(), f("p", mt, " Loading notifications… ")) : s(c) && s(r).length === 0 ? (d(), f("div", yt, [
+        n("p", null, m(s(c).message), 1),
+        n("button", {
           type: "button",
           disabled: s(h),
-          onClick: C[0] || (C[0] = //@ts-ignore
-          (...T) => s(_) && s(_)(...T))
-        }, "Try again", 8, de)
-      ])) : s(u).length === 0 ? (l(), r("p", fe, " No notifications yet. ")) : (l(), r(F, { key: 5 }, [
-        i("ul", he, [
-          (l(!0), r(F, null, G(s(u), (T) => (l(), r("li", {
-            key: T.id,
+          onClick: E[0] || (E[0] = //@ts-ignore
+          (...A) => s(_) && s(_)(...A))
+        }, "Try again", 8, bt)
+      ])) : s(r).length === 0 ? (d(), f("p", gt, " No notifications yet. ")) : (d(), f(L, { key: 5 }, [
+        n("ul", wt, [
+          (d(!0), f(L, null, B(s(r), (A) => (d(), f("li", {
+            key: A.id,
             class: "aloha-notifications__item"
           }, [
-            i("p", pe, [
-              i("button", {
+            n("p", $t, [
+              n("button", {
                 class: "aloha-notifications__actor",
                 type: "button",
-                onClick: (q) => e("open-actor", T.actor_id)
-              }, " @" + m(T.actor_id), 9, _e),
-              S(" " + m(X(T)), 1)
+                onClick: (j) => t("open-actor", A.actor_id)
+              }, " @" + m(A.actor_id), 9, Tt),
+              R(" " + m(K(A)), 1)
             ]),
-            i("time", {
+            n("time", {
               class: "aloha-notifications__time",
-              datetime: T.created_at
-            }, m(J(T.created_at)), 9, me),
-            i("div", ve, [
-              T.post_id ? (l(), r("button", {
+              datetime: A.created_at
+            }, m(Q(A.created_at)), 9, kt),
+            n("div", At, [
+              A.post_id ? (d(), f("button", {
                 key: 0,
                 type: "button",
-                onClick: (q) => e("open-post", T.post_id)
-              }, " View post ", 8, ye)) : N("", !0),
-              i("button", {
+                onClick: (j) => t("open-post", A.post_id)
+              }, " View post ", 8, Ct)) : F("", !0),
+              n("button", {
                 type: "button",
-                disabled: s(v),
-                "aria-label": `Dismiss notification from ${T.actor_id}`,
-                onClick: (q) => s(b)(T.id)
-              }, " Dismiss ", 8, be)
+                disabled: s(g),
+                "aria-label": `Dismiss notification from ${A.actor_id}`,
+                onClick: (j) => s(b)(A.id)
+              }, " Dismiss ", 8, It)
             ])
           ]))), 128))
         ]),
-        s(d) ? (l(), r("p", ge, [
-          S(m(s(d).message) + " ", 1),
-          i("button", {
+        s(c) ? (d(), f("p", Et, [
+          R(m(s(c).message) + " ", 1),
+          n("button", {
             type: "button",
             disabled: s(h),
-            onClick: C[1] || (C[1] = //@ts-ignore
-            (...T) => s(p) && s(p)(...T))
-          }, "Try again", 8, we)
-        ])) : N("", !0),
-        i("div", $e, [
-          s(y) && !s(d) ? (l(), r("button", {
+            onClick: E[1] || (E[1] = //@ts-ignore
+            (...A) => s(p) && s(p)(...A))
+          }, "Try again", 8, Pt)
+        ])) : F("", !0),
+        n("div", Ut, [
+          s(v) && !s(c) ? (d(), f("button", {
             key: 0,
             type: "button",
             disabled: s(h),
-            onClick: C[2] || (C[2] = //@ts-ignore
-            (...T) => s(p) && s(p)(...T))
-          }, m(s(h) ? "Loading…" : "Load more"), 9, Te)) : N("", !0),
-          i("button", {
+            onClick: E[2] || (E[2] = //@ts-ignore
+            (...A) => s(p) && s(p)(...A))
+          }, m(s(h) ? "Loading…" : "Load more"), 9, Nt)) : F("", !0),
+          n("button", {
             type: "button",
-            disabled: s(v),
-            onClick: C[3] || (C[3] = //@ts-ignore
-            (...T) => s(w) && s(w)(...T))
-          }, " Clear all ", 8, ke)
+            disabled: s(g),
+            onClick: E[3] || (E[3] = //@ts-ignore
+            (...A) => s(k) && s(k)(...A))
+          }, " Clear all ", 8, Ft)
         ])
       ], 64))
-    ], 8, ae));
+    ], 8, dt));
   }
-}), Ao = /* @__PURE__ */ H(Ce, [["__scopeId", "data-v-0a02883c"]]), Ie = ["aria-label"], Ae = { class: "aloha-post-card__header" }, Ne = { class: "aloha-post-card__author" }, Pe = ["datetime"], Ue = {
+}), Oo = /* @__PURE__ */ H(Mt, [["__scopeId", "data-v-0a02883c"]]), qt = ["aria-label"], Lt = { class: "aloha-post-card__header" }, Rt = { class: "aloha-post-card__author" }, St = ["datetime"], Vt = {
   key: 0,
   class: "aloha-post-card__warning"
-}, Ee = { class: "aloha-post-card__content" }, Me = {
+}, xt = { class: "aloha-post-card__content" }, Ot = {
   key: 1,
   class: "aloha-post-card__content"
-}, Le = {
+}, Bt = {
   key: 2,
   class: "aloha-post-card__poll"
-}, Re = {
+}, Dt = {
   key: 3,
   class: "aloha-post-card__attachments",
   "aria-label": "Attachments"
-}, Fe = ["src", "alt"], Se = /* @__PURE__ */ D({
+}, Gt = ["src", "alt"], Ht = /* @__PURE__ */ G({
   __name: "PostCard",
   props: {
     post: {}
   },
   setup(o) {
-    const t = o, e = k(() => a(t.post.published_at));
-    function a(n) {
-      const c = new Date(n);
-      return Number.isNaN(c.getTime()) ? n : new Intl.DateTimeFormat(void 0, {
+    const e = o, t = T(() => a(e.post.published_at));
+    function a(i) {
+      const l = new Date(i);
+      return Number.isNaN(l.getTime()) ? i : new Intl.DateTimeFormat(void 0, {
         year: "numeric",
         month: "short",
         day: "numeric",
         hour: "2-digit",
         minute: "2-digit"
-      }).format(c);
+      }).format(l);
     }
-    return (n, c) => {
-      var u;
-      return l(), r("article", {
+    return (i, l) => {
+      var r;
+      return d(), f("article", {
         class: "aloha-post-card",
         "aria-label": `Post by ${o.post.author_id}`
       }, [
-        i("header", Ae, [
-          i("span", Ne, "@" + m(o.post.author_id), 1),
-          i("time", {
+        n("header", Lt, [
+          n("span", Rt, "@" + m(o.post.author_id), 1),
+          n("time", {
             class: "aloha-post-card__time",
             datetime: o.post.published_at
-          }, m(e.value), 9, Pe)
+          }, m(t.value), 9, St)
         ]),
-        o.post.content_warning ? (l(), r("details", Ue, [
-          i("summary", null, "Content warning: " + m(o.post.content_warning), 1),
-          i("p", Ee, m(o.post.content), 1)
-        ])) : (l(), r("p", Me, m(o.post.content), 1)),
-        o.post.poll ? (l(), r("fieldset", Le, [
-          i("legend", null, m(o.post.poll.multiple ? "Poll (multiple choice)" : "Poll"), 1),
-          i("ul", null, [
-            (l(!0), r(F, null, G(o.post.poll.options, (f, h) => (l(), r("li", { key: h }, [
-              S(m(f.title) + " ", 1),
-              i("span", null, "(" + m(f.votes_count) + " votes)", 1)
+        o.post.content_warning ? (d(), f("details", Vt, [
+          n("summary", null, "Content warning: " + m(o.post.content_warning), 1),
+          n("p", xt, m(o.post.content), 1)
+        ])) : (d(), f("p", Ot, m(o.post.content), 1)),
+        o.post.poll ? (d(), f("fieldset", Bt, [
+          n("legend", null, m(o.post.poll.multiple ? "Poll (multiple choice)" : "Poll"), 1),
+          n("ul", null, [
+            (d(!0), f(L, null, B(o.post.poll.options, (u, h) => (d(), f("li", { key: h }, [
+              R(m(u.title) + " ", 1),
+              n("span", null, "(" + m(u.votes_count) + " votes)", 1)
             ]))), 128))
           ])
-        ])) : N("", !0),
-        (u = o.post.attachments) != null && u.length ? (l(), r("ul", Re, [
-          (l(!0), r(F, null, G(o.post.attachments, (f) => (l(), r("li", {
-            key: f.id
+        ])) : F("", !0),
+        (r = o.post.attachments) != null && r.length ? (d(), f("ul", Dt, [
+          (d(!0), f(L, null, B(o.post.attachments, (u) => (d(), f("li", {
+            key: u.id
           }, [
-            i("img", {
-              src: f.thumbnail_url ?? f.url,
-              alt: f.alt_text ?? "",
+            n("img", {
+              src: u.thumbnail_url ?? u.url,
+              alt: u.alt_text ?? "",
               loading: "lazy",
               decoding: "async"
-            }, null, 8, Fe)
+            }, null, 8, Gt)
           ]))), 128))
-        ])) : N("", !0)
-      ], 8, Ie);
+        ])) : F("", !0)
+      ], 8, qt);
     };
   }
-}), _t = /* @__PURE__ */ H(Se, [["__scopeId", "data-v-4c582831"]]), Ve = ["aria-busy"], xe = {
+}), ge = /* @__PURE__ */ H(Ht, [["__scopeId", "data-v-4c582831"]]), Wt = ["aria-busy"], jt = {
   key: 0,
   class: "aloha-composer__status",
   role: "status",
   "aria-live": "polite"
-}, qe = {
+}, zt = {
   key: 1,
   class: "aloha-composer__status"
-}, Oe = ["href"], Be = ["for"], De = ["id", "aria-invalid", "aria-describedby"], He = ["id"], Ge = { class: "aloha-composer__toggle" }, je = {
+}, Xt = ["href"], Jt = {
+  key: 2,
+  class: "aloha-composer__status",
+  role: "status"
+}, Kt = ["for"], Qt = ["id", "aria-invalid", "aria-describedby"], Yt = ["id"], Zt = { class: "aloha-composer__toggle" }, eo = {
   key: 0,
   class: "aloha-composer__field"
-}, We = ["for"], ze = ["id", "aria-invalid"], Xe = { class: "aloha-composer__count" }, Je = { class: "aloha-composer__field" }, Ke = ["for"], Qe = ["id"], Ye = {
+}, to = ["for"], oo = ["id", "aria-invalid"], ao = { class: "aloha-composer__count" }, so = { class: "aloha-composer__field" }, io = ["for"], no = ["id"], lo = { class: "aloha-composer__field" }, ro = ["for"], co = ["id"], uo = ["value"], fo = {
   key: 1,
   class: "aloha-composer__error",
   role: "alert"
-}, Ze = {
+}, po = {
   key: 2,
   class: "aloha-composer__success",
   role: "status",
   "aria-live": "polite"
-}, to = ["disabled"];
-let eo = 0;
-const oo = /* @__PURE__ */ D({
+}, ho = ["disabled"];
+let _o = 0;
+const vo = /* @__PURE__ */ G({
   __name: "PostComposer",
   props: {
     inReplyToId: { default: null },
     defaultVisibility: { default: "public" }
   },
   emits: ["created"],
-  setup(o, { emit: t }) {
-    const e = o, a = t, n = st(), { submitting: c, error: u, submit: f, resetError: h } = Ft(), v = `aloha-composer-${++eo}`, d = $(null), y = $(""), p = $(""), _ = $(!1), b = $(
-      e.defaultVisibility === "direct" ? "public" : e.defaultVisibility
-    ), w = $(!1), U = k(() => Array.from(y.value).length), V = k(() => Array.from(p.value).length), E = k(() => U.value > Q), X = k(() => V.value > Y), J = k(() => d.value === !0 && y.value.trim() !== "" && !E.value && !X.value && !c.value), et = k(() => u.value instanceof g ? u.value.fields : {}), x = k(() => n.loginUrl(T()));
-    tt(async () => {
+  setup(o, { emit: e }) {
+    const t = o, a = e, i = ae(), l = De(), { submitting: r, error: u, submit: h, resetError: g } = Ge(), c = `aloha-composer-${++_o}`, v = $(null), p = $(""), _ = $(""), b = $(!1), k = $(
+      t.defaultVisibility === "direct" ? "public" : t.defaultVisibility
+    ), U = $("everyone"), x = [
+      { value: "everyone", label: "Everyone" },
+      { value: "followers", label: "Followers" },
+      { value: "following", label: "Accounts I follow" },
+      { value: "mentioned", label: "Mentioned accounts" },
+      { value: "nobody", label: "Nobody (author only)" }
+    ], q = $(!1), K = T(() => Array.from(p.value).length), Q = T(() => Array.from(_.value).length), W = T(() => K.value > Z), S = T(() => Q.value > ee), E = T(() => !l.isEnabled("posts")), A = T(() => {
+      switch (l.reason("posts")) {
+        case "disabled":
+          return "It has been disabled by the instance administrator.";
+        case "not_configured":
+          return "It is not configured on this instance.";
+        default:
+          return "It is currently unavailable.";
+      }
+    }), j = T(() => v.value === !0 && !E.value && p.value.trim() !== "" && !W.value && !S.value && !r.value), we = T(() => u.value instanceof y ? u.value.fields : {}), $e = T(() => i.loginUrl(ke()));
+    oe(async () => {
       try {
-        d.value = await n.currentUser() !== null;
+        v.value = await i.currentUser() !== null;
       } catch {
-        d.value = !1;
+        v.value = !1;
       }
     });
-    async function C() {
-      if (w.value = !1, h(), !J.value)
+    async function Te() {
+      if (q.value = !1, g(), !j.value)
         return;
-      const q = await f({
-        content: y.value,
-        visibility: b.value,
-        contentWarning: _.value ? p.value : null,
-        inReplyToId: e.inReplyToId
+      const se = await h({
+        content: p.value,
+        visibility: k.value,
+        contentWarning: b.value ? _.value : null,
+        inReplyToId: t.inReplyToId,
+        replyPolicy: U.value === "everyone" ? null : U.value
       });
-      q !== null && (y.value = "", p.value = "", _.value = !1, w.value = !0, a("created", q));
+      se !== null && (p.value = "", _.value = "", b.value = !1, q.value = !0, a("created", se));
     }
-    function T() {
+    function ke() {
       return typeof window > "u" ? "/" : window.location.pathname + window.location.search;
     }
-    return (q, M) => (l(), r("section", {
+    return (se, N) => (d(), f("section", {
       class: "aloha-composer",
       "aria-label": "Write a post",
-      "aria-busy": s(c)
+      "aria-busy": s(r)
     }, [
-      d.value === null ? (l(), r("p", xe, " Checking your session… ")) : d.value === !1 ? (l(), r("p", qe, [
-        i("a", { href: x.value }, "Sign in to post", 8, Oe)
-      ])) : (l(), r("form", {
-        key: 2,
+      v.value === null ? (d(), f("p", jt, " Checking your session… ")) : v.value === !1 ? (d(), f("p", zt, [
+        n("a", { href: $e.value }, "Sign in to post", 8, Xt)
+      ])) : E.value ? (d(), f("p", Jt, " Posting is not available on this instance. " + m(A.value), 1)) : (d(), f("form", {
+        key: 3,
         class: "aloha-composer__form",
-        onSubmit: bt(C, ["prevent"])
+        onSubmit: Ee(Te, ["prevent"])
       }, [
-        i("label", {
-          for: `${v}-content`,
+        n("label", {
+          for: `${c}-content`,
           class: "aloha-composer__label"
-        }, "What's new?", 8, Be),
-        K(i("textarea", {
-          id: `${v}-content`,
-          "onUpdate:modelValue": M[0] || (M[0] = (R) => y.value = R),
+        }, "What's new?", 8, Kt),
+        z(n("textarea", {
+          id: `${c}-content`,
+          "onUpdate:modelValue": N[0] || (N[0] = (P) => p.value = P),
           class: "aloha-composer__content",
           rows: "4",
-          "aria-invalid": E.value,
-          "aria-describedby": `${v}-count`
-        }, null, 8, De), [
-          [rt, y.value]
+          "aria-invalid": W.value,
+          "aria-describedby": `${c}-count`
+        }, null, 8, Qt), [
+          [ue, p.value]
         ]),
-        i("p", {
-          id: `${v}-count`,
-          class: gt(["aloha-composer__count", { "aloha-composer__count--over": E.value }])
-        }, m(U.value) + " / " + m(s(Q)), 11, He),
-        i("label", Ge, [
-          K(i("input", {
-            "onUpdate:modelValue": M[1] || (M[1] = (R) => _.value = R),
+        n("p", {
+          id: `${c}-count`,
+          class: Pe(["aloha-composer__count", { "aloha-composer__count--over": W.value }])
+        }, m(K.value) + " / " + m(s(Z)), 11, Yt),
+        n("label", Zt, [
+          z(n("input", {
+            "onUpdate:modelValue": N[1] || (N[1] = (P) => b.value = P),
             type: "checkbox"
           }, null, 512), [
-            [wt, _.value]
+            [Ue, b.value]
           ]),
-          M[4] || (M[4] = S(" Content warning ", -1))
+          N[5] || (N[5] = R(" Content warning ", -1))
         ]),
-        _.value ? (l(), r("div", je, [
-          i("label", {
-            for: `${v}-warning`
-          }, "Content warning", 8, We),
-          K(i("input", {
-            id: `${v}-warning`,
-            "onUpdate:modelValue": M[2] || (M[2] = (R) => p.value = R),
+        b.value ? (d(), f("div", eo, [
+          n("label", {
+            for: `${c}-warning`
+          }, "Content warning", 8, to),
+          z(n("input", {
+            id: `${c}-warning`,
+            "onUpdate:modelValue": N[2] || (N[2] = (P) => _.value = P),
             type: "text",
-            "aria-invalid": X.value
-          }, null, 8, ze), [
-            [rt, p.value]
+            "aria-invalid": S.value
+          }, null, 8, oo), [
+            [ue, _.value]
           ]),
-          i("p", Xe, m(V.value) + " / " + m(s(Y)), 1)
-        ])) : N("", !0),
-        i("div", Je, [
-          i("label", {
-            for: `${v}-visibility`
-          }, "Visibility", 8, Ke),
-          K(i("select", {
-            id: `${v}-visibility`,
-            "onUpdate:modelValue": M[3] || (M[3] = (R) => b.value = R)
-          }, [...M[5] || (M[5] = [
-            i("option", { value: "public" }, "Public", -1),
-            i("option", { value: "unlisted" }, "Unlisted", -1),
-            i("option", { value: "followers" }, "Followers only", -1)
-          ])], 8, Qe), [
-            [$t, b.value]
+          n("p", ao, m(Q.value) + " / " + m(s(ee)), 1)
+        ])) : F("", !0),
+        n("div", so, [
+          n("label", {
+            for: `${c}-visibility`
+          }, "Visibility", 8, io),
+          z(n("select", {
+            id: `${c}-visibility`,
+            "onUpdate:modelValue": N[3] || (N[3] = (P) => k.value = P)
+          }, [...N[6] || (N[6] = [
+            n("option", { value: "public" }, "Public", -1),
+            n("option", { value: "unlisted" }, "Unlisted", -1),
+            n("option", { value: "followers" }, "Followers only", -1)
+          ])], 8, no), [
+            [de, k.value]
           ])
         ]),
-        s(u) ? (l(), r("p", Ye, [
-          S(m(s(u).message) + " ", 1),
-          (l(!0), r(F, null, G(et.value, (R, it) => (l(), r("span", {
-            key: it,
+        n("div", lo, [
+          n("label", {
+            for: `${c}-reply-policy`
+          }, "Who can reply", 8, ro),
+          z(n("select", {
+            id: `${c}-reply-policy`,
+            "onUpdate:modelValue": N[4] || (N[4] = (P) => U.value = P)
+          }, [
+            (d(), f(L, null, B(x, (P) => n("option", {
+              key: P.value,
+              value: P.value
+            }, m(P.label), 9, uo)), 64))
+          ], 8, co), [
+            [de, U.value]
+          ])
+        ]),
+        s(u) ? (d(), f("p", fo, [
+          R(m(s(u).message) + " ", 1),
+          (d(!0), f(L, null, B(we.value, (P, re) => (d(), f("span", {
+            key: re,
             class: "aloha-composer__field-error"
-          }, m(it) + ": " + m(R), 1))), 128))
-        ])) : N("", !0),
-        w.value ? (l(), r("p", Ze, " Posted. ")) : N("", !0),
-        i("button", {
+          }, m(re) + ": " + m(P), 1))), 128))
+        ])) : F("", !0),
+        q.value ? (d(), f("p", po, " Posted. ")) : F("", !0),
+        n("button", {
           class: "aloha-composer__submit",
           type: "submit",
-          disabled: !J.value
-        }, m(s(c) ? "Posting…" : "Post"), 9, to)
+          disabled: !j.value
+        }, m(s(r) ? "Posting…" : "Post"), 9, ho)
       ], 32))
-    ], 8, Ve));
+    ], 8, Wt));
   }
-}), No = /* @__PURE__ */ H(oo, [["__scopeId", "data-v-e635fdb6"]]), ao = ["aria-busy"], so = {
+}), Bo = /* @__PURE__ */ H(vo, [["__scopeId", "data-v-bade1e38"]]), mo = ["aria-busy"], yo = {
   key: 0,
   class: "aloha-post-detail__status",
   role: "status",
   "aria-live": "polite"
-}, no = {
+}, bo = {
   key: 1,
   class: "aloha-post-detail__error",
   role: "alert"
-}, io = ["disabled"], lo = {
+}, go = ["disabled"], wo = {
   key: 2,
   class: "aloha-post-detail__status",
   role: "status",
   "aria-live": "polite"
-}, ro = {
+}, $o = {
   key: 0,
   class: "aloha-post-detail__error",
   role: "alert"
-}, co = ["disabled"], uo = /* @__PURE__ */ D({
+}, To = ["disabled"], ko = /* @__PURE__ */ G({
   __name: "PostDetail",
   props: {
     postId: {}
   },
   setup(o) {
-    const t = o, e = xt(k(() => t.postId)), { post: a, loading: n, error: c, reload: u } = e;
-    return (f, h) => (l(), r("section", {
+    const e = o, t = je(T(() => e.postId)), { post: a, loading: i, error: l, reload: r } = t;
+    return (u, h) => (d(), f("section", {
       class: "aloha-post-detail",
       "aria-label": "Post detail",
-      "aria-busy": s(n)
+      "aria-busy": s(i)
     }, [
-      s(n) && s(a) === null ? (l(), r("p", so, " Loading post… ")) : s(c) && s(a) === null ? (l(), r("div", no, [
-        i("p", null, m(s(c).message), 1),
-        i("button", {
+      s(i) && s(a) === null ? (d(), f("p", yo, " Loading post… ")) : s(l) && s(a) === null ? (d(), f("div", bo, [
+        n("p", null, m(s(l).message), 1),
+        n("button", {
           type: "button",
-          disabled: s(n),
+          disabled: s(i),
           onClick: h[0] || (h[0] = //@ts-ignore
-          (...v) => s(u) && s(u)(...v))
-        }, "Try again", 8, io)
-      ])) : s(a) === null ? (l(), r("p", lo, " Post not found. ")) : (l(), r(F, { key: 3 }, [
-        dt(_t, { post: s(a) }, null, 8, ["post"]),
-        s(c) ? (l(), r("p", ro, [
-          S(m(s(c).message) + " ", 1),
-          i("button", {
+          (...g) => s(r) && s(r)(...g))
+        }, "Try again", 8, go)
+      ])) : s(a) === null ? (d(), f("p", wo, " Post not found. ")) : (d(), f(L, { key: 3 }, [
+        he(ge, { post: s(a) }, null, 8, ["post"]),
+        s(l) ? (d(), f("p", $o, [
+          R(m(s(l).message) + " ", 1),
+          n("button", {
             type: "button",
-            disabled: s(n),
+            disabled: s(i),
             onClick: h[1] || (h[1] = //@ts-ignore
-            (...v) => s(u) && s(u)(...v))
-          }, "Try again", 8, co)
-        ])) : N("", !0)
+            (...g) => s(r) && s(r)(...g))
+          }, "Try again", 8, To)
+        ])) : F("", !0)
       ], 64))
-    ], 8, ao));
+    ], 8, mo));
   }
-}), Po = /* @__PURE__ */ H(uo, [["__scopeId", "data-v-4a8b69ef"]]), fo = ["aria-label", "aria-busy"], ho = {
+}), Do = /* @__PURE__ */ H(ko, [["__scopeId", "data-v-4a8b69ef"]]), Ao = ["aria-label", "aria-busy"], Co = {
   key: 0,
   class: "aloha-timeline__status",
   role: "status",
   "aria-live": "polite"
-}, po = {
+}, Io = {
   key: 1,
   class: "aloha-timeline__error",
   role: "alert"
-}, _o = ["disabled"], mo = {
+}, Eo = ["disabled"], Po = {
   key: 2,
   class: "aloha-timeline__status",
   role: "status",
   "aria-live": "polite"
-}, vo = {
+}, Uo = {
   class: "aloha-timeline__list",
   "aria-label": "Posts"
-}, yo = {
+}, No = {
   key: 0,
   class: "aloha-timeline__error",
   role: "alert"
-}, bo = ["disabled"], go = ["disabled"], wo = /* @__PURE__ */ D({
+}, Fo = ["disabled"], Mo = ["disabled"], qo = /* @__PURE__ */ G({
   __name: "PublicTimeline",
   props: {
     limit: { default: 20 },
     tag: {}
   },
   setup(o) {
-    const t = o, e = k(() => {
+    const e = o, t = T(() => {
       var p;
-      return ((p = t.tag) == null ? void 0 : p.trim().replace(/^#/, "")) ?? "";
-    }), a = k(() => e.value === "" ? "Public timeline" : `Hashtag #${e.value} timeline`), n = k(() => e.value === "" ? "Loading public timeline…" : `Loading hashtag #${e.value}…`), c = k(() => e.value === "" ? "No posts yet." : `No posts for #${e.value} yet.`), { posts: u, loading: f, error: h, hasMore: v, loadMore: d, reload: y } = Ot(t.limit, t.tag);
-    return (p, _) => (l(), r("section", {
+      return ((p = e.tag) == null ? void 0 : p.trim().replace(/^#/, "")) ?? "";
+    }), a = T(() => t.value === "" ? "Public timeline" : `Hashtag #${t.value} timeline`), i = T(() => t.value === "" ? "Loading public timeline…" : `Loading hashtag #${t.value}…`), l = T(() => t.value === "" ? "No posts yet." : `No posts for #${t.value} yet.`), { posts: r, loading: u, error: h, hasMore: g, loadMore: c, reload: v } = Xe(e.limit, e.tag);
+    return (p, _) => (d(), f("section", {
       class: "aloha-timeline",
       "aria-label": a.value,
-      "aria-busy": s(f)
+      "aria-busy": s(u)
     }, [
-      s(f) && s(u).length === 0 ? (l(), r("p", ho, m(n.value), 1)) : s(h) && s(u).length === 0 ? (l(), r("div", po, [
-        i("p", null, m(s(h).message), 1),
-        i("button", {
+      s(u) && s(r).length === 0 ? (d(), f("p", Co, m(i.value), 1)) : s(h) && s(r).length === 0 ? (d(), f("div", Io, [
+        n("p", null, m(s(h).message), 1),
+        n("button", {
           type: "button",
-          disabled: s(f),
+          disabled: s(u),
           onClick: _[0] || (_[0] = //@ts-ignore
-          (...b) => s(y) && s(y)(...b))
-        }, "Try again", 8, _o)
-      ])) : s(u).length === 0 ? (l(), r("p", mo, m(c.value), 1)) : (l(), r(F, { key: 3 }, [
-        i("ul", vo, [
-          (l(!0), r(F, null, G(s(u), (b) => (l(), r("li", {
+          (...b) => s(v) && s(v)(...b))
+        }, "Try again", 8, Eo)
+      ])) : s(r).length === 0 ? (d(), f("p", Po, m(l.value), 1)) : (d(), f(L, { key: 3 }, [
+        n("ul", Uo, [
+          (d(!0), f(L, null, B(s(r), (b) => (d(), f("li", {
             key: b.id
           }, [
-            dt(_t, { post: b }, null, 8, ["post"])
+            he(ge, { post: b }, null, 8, ["post"])
           ]))), 128))
         ]),
-        s(h) ? (l(), r("p", yo, [
-          S(m(s(h).message) + " ", 1),
-          i("button", {
+        s(h) ? (d(), f("p", No, [
+          R(m(s(h).message) + " ", 1),
+          n("button", {
             type: "button",
-            disabled: s(f),
+            disabled: s(u),
             onClick: _[1] || (_[1] = //@ts-ignore
-            (...b) => s(d) && s(d)(...b))
-          }, "Try again", 8, bo)
-        ])) : N("", !0),
-        s(v) && !s(h) ? (l(), r("button", {
+            (...b) => s(c) && s(c)(...b))
+          }, "Try again", 8, Fo)
+        ])) : F("", !0),
+        s(g) && !s(h) ? (d(), f("button", {
           key: 1,
           class: "aloha-timeline__more",
           type: "button",
-          disabled: s(f),
+          disabled: s(u),
           onClick: _[2] || (_[2] = //@ts-ignore
-          (...b) => s(d) && s(d)(...b))
-        }, m(s(f) ? "Loading…" : "Load more"), 9, go)) : N("", !0)
+          (...b) => s(c) && s(c)(...b))
+        }, m(s(u) ? "Loading…" : "Load more"), 9, Mo)) : F("", !0)
       ], 64))
-    ], 8, fo));
+    ], 8, Ao));
   }
-}), Uo = /* @__PURE__ */ H(wo, [["__scopeId", "data-v-9e35c466"]]);
-class Eo {
-  constructor(t = {}) {
-    P(this, "apiBase");
-    P(this, "contractVersion");
-    P(this, "calls", []);
-    P(this, "loginUrls", []);
-    P(this, "navigations", []);
-    P(this, "logoutCalls", 0);
-    P(this, "user");
-    P(this, "capabilitiesValue");
-    P(this, "responses");
-    this.apiBase = t.apiBase ?? "/api/v1", this.contractVersion = t.contractVersion ?? O, this.user = t.user ?? null, this.capabilitiesValue = t.capabilities ?? { media: !1, atproto: !1 }, this.responses = { ...t.responses ?? {} };
+}), Go = /* @__PURE__ */ H(qo, [["__scopeId", "data-v-9e35c466"]]);
+class Ho {
+  constructor(e = {}) {
+    M(this, "apiBase");
+    M(this, "contractVersion");
+    M(this, "calls", []);
+    M(this, "loginUrls", []);
+    M(this, "navigations", []);
+    M(this, "logoutCalls", 0);
+    M(this, "user");
+    M(this, "capabilitiesValue");
+    M(this, "responses");
+    this.apiBase = e.apiBase ?? "/api/v1", this.contractVersion = e.contractVersion ?? O, this.user = e.user ?? null, this.capabilitiesValue = e.capabilities ?? { media: !1, atproto: !1 }, this.responses = { ...e.responses ?? {} };
   }
   async currentUser() {
     return this.user;
   }
-  async request(t) {
-    const e = {
-      method: t.method,
-      path: t.path
+  async request(e) {
+    const t = {
+      method: e.method,
+      path: e.path
     };
-    t.query !== void 0 && (e.query = { ...t.query }), t.body !== void 0 && (e.body = t.body), this.calls.push(e);
-    const a = this.responses[$o(t)] ?? this.responses[`${t.method} ${t.path}`];
+    e.query !== void 0 && (t.query = { ...e.query }), e.body !== void 0 && (t.body = e.body), this.calls.push(t);
+    const a = this.responses[Lo(e)] ?? this.responses[`${e.method} ${e.path}`];
     if (a === void 0)
-      throw new Error(`FakeHostBridge has no response for ${t.method} ${t.path}.`);
-    const n = typeof a == "function" ? await a(t) : a;
+      throw new Error(`FakeHostBridge has no response for ${e.method} ${e.path}.`);
+    const i = typeof a == "function" ? await a(e) : a;
     return {
-      status: n.status ?? 200,
-      headers: n.headers ?? {},
-      body: n.body ?? ""
+      status: i.status ?? 200,
+      headers: i.headers ?? {},
+      body: i.body ?? ""
     };
   }
-  loginUrl(t) {
-    return this.loginUrls.push(t), `/login?return_to=${encodeURIComponent(t)}`;
+  loginUrl(e) {
+    return this.loginUrls.push(e), `/login?return_to=${encodeURIComponent(e)}`;
   }
   async logout() {
     ++this.logoutCalls;
   }
-  navigate(t) {
-    this.navigations.push(t);
+  navigate(e) {
+    this.navigations.push(e);
   }
   capabilities() {
     return { ...this.capabilitiesValue };
   }
-  setResponse(t, e) {
-    this.responses[t] = e;
+  setResponse(e, t) {
+    this.responses[e] = t;
   }
 }
-function $o(o) {
-  const t = o.query === void 0 ? "" : new URLSearchParams(
-    Object.entries(o.query).sort(([e], [a]) => e.localeCompare(a))
+function Lo(o) {
+  const e = o.query === void 0 ? "" : new URLSearchParams(
+    Object.entries(o.query).sort(([t], [a]) => t.localeCompare(a))
   ).toString();
-  return `${o.method} ${o.path}${t === "" ? "" : `?${t}`}`;
+  return `${o.method} ${o.path}${e === "" ? "" : `?${e}`}`;
 }
 export {
-  Io as ActorHeader,
-  Tt as CORE_API_VERSION,
-  Et as CoreApi,
-  Pt as DEFAULT_NOTIFICATION_LIMIT,
-  At as DEFAULT_TIMELINE_LIMIT,
-  Eo as FakeHostBridge,
+  xo as ActorHeader,
+  Ne as CORE_API_VERSION,
+  be as CoreApi,
+  Re as DEFAULT_NOTIFICATION_LIMIT,
+  Le as DEFAULT_TIMELINE_LIMIT,
+  Ho as FakeHostBridge,
   O as HOST_BRIDGE_CONTRACT_VERSION,
-  Y as MAX_CONTENT_WARNING_LENGTH,
-  Ut as MAX_NOTIFICATION_LIMIT,
-  Q as MAX_POST_LENGTH,
-  Nt as MAX_TIMELINE_LIMIT,
-  Ao as NotificationList,
-  _t as PostCard,
-  No as PostComposer,
-  Po as PostDetail,
-  Uo as PublicTimeline,
-  ot as UI_VERSION,
-  g as UiApiError,
-  W as UiTransportError,
-  It as assertHostBridgeCompatible,
-  L as coreRoutes,
-  Co as createAlohaUi,
-  $o as fakeRequestKey,
-  ft as hostBridgeKey,
-  nt as isUiFailure,
-  pt as normalizeNotificationLimit,
-  ht as normalizeTimelineLimit,
-  Rt as useActorProfile,
-  Ft as useComposer,
-  z as useCoreApi,
-  st as useHostBridge,
-  St as useNotifications,
-  xt as usePostDetail,
-  Ot as usePublicTimeline
+  ee as MAX_CONTENT_WARNING_LENGTH,
+  Se as MAX_NOTIFICATION_LIMIT,
+  Z as MAX_POST_LENGTH,
+  ve as MAX_TIMELINE_LIMIT,
+  Oo as NotificationList,
+  ge as PostCard,
+  Bo as PostComposer,
+  Do as PostDetail,
+  Go as PublicTimeline,
+  ie as UI_VERSION,
+  y as UiApiError,
+  X as UiTransportError,
+  qe as assertHostBridgeCompatible,
+  I as coreRoutes,
+  Vo as createAlohaUi,
+  Lo as fakeRequestKey,
+  _e as hostBridgeKey,
+  le as isUiFailure,
+  ye as normalizeNotificationLimit,
+  me as normalizeTimelineLimit,
+  Oe as useActorProfile,
+  De as useCapabilities,
+  Ge as useComposer,
+  J as useCoreApi,
+  ae as useHostBridge,
+  He as useNotifications,
+  je as usePostDetail,
+  Xe as usePublicTimeline
 };

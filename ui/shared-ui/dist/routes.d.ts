@@ -18,4 +18,9 @@ export declare const coreRoutes: {
     readonly notificationDismiss: (id: string) => string;
     readonly notificationsClear: "/api/v1/notifications/clear";
     readonly notificationsUnreadCount: "/api/v1/notifications/unread_count";
+    readonly capabilities: "/api/v1/capabilities";
+    readonly atprotoFeeds: "/api/v1/atproto/feeds";
+    readonly atprotoFeedSuggested: "/api/v1/atproto/feeds/suggested";
+    readonly atprotoFeedTimeline: "/api/v1/atproto/feeds/timeline";
+    readonly atprotoFeedGenerator: "/api/v1/atproto/feed-generators";
 };
