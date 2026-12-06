@@ -77,7 +77,9 @@ composer test
 A normal `composer install` with a dist archive is enough: the frontend uses
 the committed `ui/shared-ui/` package and does not read Core's `ui/` directory.
 The host's deployed version is only correct when `composer.lock` names the core
-commit it expects.
+commit it expects. When a core change touches `ui/`, also re-vendor the shared
+package with `ui/scripts/sync-shared-ui.sh` and rebuild `public/ui` — see
+[Frontend hosting](frontend.md#syncing-the-shared-package).
 
 ## Design notes
 
