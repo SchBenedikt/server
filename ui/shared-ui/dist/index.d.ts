@@ -6,12 +6,13 @@ export { hostBridgeKey, createAlohaUi, useHostBridge, type AlohaUiOptions } from
 export { assertHostBridgeCompatible } from './compatibility.js';
 export { CORE_API_VERSION, HOST_BRIDGE_CONTRACT_VERSION, UI_VERSION } from './version.js';
 export type { HostBridge } from './host-bridge.js';
-export type { Account, Attachment, CreatePostInput, Notification, NotificationPage, NotificationType, Poll, PollOption, Post, PostVisibility, Relationship, UiCapabilities, UiMethod, UiRequest, UiResponse, UiUser, } from './types.js';
+export type { Account, Attachment, AtprotoFeedGenerator, AtprotoFeedItem, AtprotoFeedItemAuthor, AtprotoFeedLabel, AtprotoFeedPage, AtprotoFeedSubscription, CreatePostInput, Notification, NotificationPage, NotificationType, Poll, PollOption, Post, PostVisibility, Relationship, UiCapabilities, UiCapabilitiesReport, UiCapabilityManifest, UiCapabilityReason, UiCapabilityViewer, UiFeatureCapability, UiMethod, UiRequest, UiResponse, UiUser, } from './types.js';
 export { coreRoutes } from './routes.js';
 export { CoreApi, DEFAULT_NOTIFICATION_LIMIT, DEFAULT_TIMELINE_LIMIT, MAX_CONTENT_WARNING_LENGTH, MAX_NOTIFICATION_LIMIT, MAX_POST_LENGTH, MAX_TIMELINE_LIMIT, normalizeNotificationLimit, normalizeTimelineLimit, type PublicTimelineOptions, } from './core-api.js';
 export { UiApiError, UiTransportError, isUiFailure, type UiErrorFields, type UiFailure } from './api-error.js';
 export { useCoreApi } from './composables/use-core-api.js';
 export { useActorProfile, type ActorProfileState } from './composables/use-actor-profile.js';
+export { useCapabilities, type CapabilitiesState } from './composables/use-capabilities.js';
 export { useComposer, type ComposerState } from './composables/use-composer.js';
 export { useNotifications, type NotificationsState } from './composables/use-notifications.js';
 export { usePostDetail, type PostDetailState } from './composables/use-post-detail.js';

@@ -1,5 +1,5 @@
 import type { HostBridge } from './host-bridge.js';
-import type { Account, CreatePostInput, NotificationPage, Post, Relationship } from './types.js';
+import type { Account, AtprotoFeedGenerator, AtprotoFeedPage, AtprotoFeedSubscription, CreatePostInput, NotificationPage, Post, Relationship, UiCapabilitiesReport } from './types.js';
 export declare const DEFAULT_TIMELINE_LIMIT = 20;
 export declare const MAX_TIMELINE_LIMIT = 40;
 export declare const DEFAULT_NOTIFICATION_LIMIT = 20;
@@ -39,7 +39,40 @@ export declare class CoreApi {
     dismissNotification(id: string): Promise<void>;
     clearNotifications(): Promise<number>;
     notificationUnreadCount(): Promise<number>;
+    /**
+     * The instance feature manifest plus the viewer section. The endpoint is
+     * public; an older core without it answers 404 and the caller treats the
+     * manifest as unknown rather than as "everything off".
+     */
+    capabilities(): Promise<UiCapabilitiesReport>;
     createPost(input: CreatePostInput): Promise<Post>;
+    /**
+     * Saved feed subscriptions for the linked AT identity. Passing
+     * `accountDid` scopes the list to that identity; omitting it returns
+     * every linked identity's feeds so a host can group them.
+     */
+    atprotoFeeds(accountDid?: string): Promise<AtprotoFeedSubscription[]>;
+    /**
+     * Saves a generator. The core resolves it on the AppView first, so an
+     * unknown or non-generator URI fails before anything is stored.
+     */
+    subscribeAtprotoFeed(feed: string, options?: {
+        pinned?: boolean;
+        accountDid?: string;
+    }): Promise<AtprotoFeedSubscription>;
+    unsubscribeAtprotoFeed(feed: string, accountDid?: string): Promise<void>;
+    atprotoSuggestedFeeds(accountDid?: string): Promise<AtprotoFeedGenerator[]>;
+    /**
+     * One bounded page of a generator. `cursor` is the AppView's own token;
+     * the UI passes it back unchanged on the next page.
+     */
+    atprotoFeedTimeline(feed: string, options?: {
+        limit?: number;
+        cursor?: string;
+        accountDid?: string;
+    }): Promise<AtprotoFeedPage>;
+    /** Resolves a generator without subscribing — the preview card. */
+    atprotoFeedGenerator(feed: string, accountDid?: string): Promise<AtprotoFeedGenerator>;
     private timeline;
     private request;
 }

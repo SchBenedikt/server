@@ -57,6 +57,8 @@ export interface CreatePostInput {
     visibility?: PostVisibility;
     contentWarning?: string | null;
     inReplyToId?: string | null;
+    /** Who may reply: a core reply rule such as 'followers' or 'nobody'. */
+    replyPolicy?: string | null;
 }
 export interface Attachment {
     id: string;
@@ -94,8 +96,98 @@ export interface Post {
     content: string;
     content_warning: string | null;
     visibility: string | null;
+    /** The author's reply rule; absent on cores that predate reply policies. */
+    reply_policy?: string | null;
     published_at: string;
     deleted_at: string | null;
     attachments?: Attachment[];
     poll?: Poll | null;
+}
+/**
+ * An app.bsky.feed.generator view as `GET /atproto/feed-generators` and the
+ * suggested-feeds list return it. `created_at` stays a provider string; the
+ * UI does not parse it.
+ */
+export interface AtprotoFeedGenerator {
+    uri: string;
+    cid: string;
+    did: string;
+    handle: string | null;
+    display_name: string | null;
+    description: string | null;
+    avatar: string | null;
+    created_at: string | null;
+    like_count: number;
+}
+/**
+ * A saved feed subscription, as `GET/POST /atproto/feeds` returns it. The
+ * `type` discriminator is 'feed' today; other feed kinds may join later.
+ */
+export interface AtprotoFeedSubscription {
+    uri: string;
+    cid: string;
+    type: string;
+    name: string | null;
+    description: string | null;
+    avatar: string | null;
+    creator: string | null;
+    creator_did: string | null;
+    account_did: string;
+    pinned: boolean;
+    created_at: string;
+}
+export interface AtprotoFeedLabel {
+    value: string;
+    src: string;
+}
+export interface AtprotoFeedItemAuthor {
+    did: string;
+    handle: string;
+    display_name: string | null;
+}
+/**
+ * One post inside `GET /atproto/feeds/timeline`. The core page keeps the
+ * ATProto embed opaque, so `embed` stays unknown to the UI.
+ */
+export interface AtprotoFeedItem {
+    uri: string;
+    cid: string;
+    author: AtprotoFeedItemAuthor;
+    text: string;
+    created_at: string;
+    indexed_at: string | null;
+    reply_count: number;
+    repost_count: number;
+    like_count: number;
+    embed: unknown;
+    labels: AtprotoFeedLabel[];
+}
+export interface AtprotoFeedPage {
+    feed: AtprotoFeedItem[];
+    cursor: string | null;
+}
+/**
+ * Reason codes the core capability manifest reports for a disabled feature.
+ * `disabled` is a configuration flag the host turned off; `not_configured`
+ * means a required port or service was never wired; `unavailable` covers a
+ * feature that is wired but currently cannot serve.
+ */
+export type UiCapabilityReason = 'disabled' | 'not_configured' | 'unavailable';
+export interface UiFeatureCapability {
+    enabled: boolean;
+    reason: UiCapabilityReason | null;
+}
+/** `GET /api/v1/capabilities` → `capabilities`. */
+export interface UiCapabilityManifest {
+    version: number;
+    features: Record<string, UiFeatureCapability>;
+}
+/** `GET /api/v1/capabilities` → `viewer`; the host's view of this request. */
+export interface UiCapabilityViewer {
+    authenticated: boolean;
+    scopes: string[];
+}
+export interface UiCapabilitiesReport {
+    capabilities: UiCapabilityManifest;
+    viewer: UiCapabilityViewer;
 }
