@@ -50,6 +50,7 @@ import type {
 	MemoriesData,
 	StoriesData,
 	Story,
+	MediaStory,
 	Collection,
 	StarterPack,
 	StarterPackMember,
@@ -407,6 +408,10 @@ export interface Api {
 	createStory(content: string, background?: string): Promise<Story>;
 	deleteStory(id: string): Promise<void>;
 	markStoriesSeen(ids: string[]): Promise<number>;
+	mediaStories(): Promise<MediaStory[]>;
+	createMediaStory(attachmentId: string, caption?: string): Promise<MediaStory>;
+	deleteMediaStory(id: string): Promise<void>;
+	recordStoryView(id: string): Promise<void>;
 	collections(account?: string): Promise<Collection[]>;
 	collection(id: string): Promise<Collection>;
 	createCollection(title: string, description?: string, isPublic?: boolean): Promise<Collection>;
@@ -1243,6 +1248,39 @@ function normalizeCollection(value: unknown): Collection | null {
 		post_ids: Array.isArray(value.post_ids)
 			? value.post_ids.filter((id): id is string => typeof id === 'string')
 			: undefined,
+	};
+}
+
+function normalizeMediaStory(value: unknown): MediaStory | null {
+	if (!isRecord(value) || typeof value.id !== 'string' || typeof value.owner_id !== 'string') {
+		return null;
+	}
+
+	const raw = isRecord(value.media) ? value.media : null;
+	const media = raw === null ? null : {
+		attachment_id: typeof raw.attachment_id === 'string' ? raw.attachment_id : undefined,
+		url: typeof raw.url === 'string' ? raw.url : '',
+		mime_type: typeof raw.mime_type === 'string' ? raw.mime_type : undefined,
+		width: typeof raw.width === 'number' ? raw.width : null,
+		height: typeof raw.height === 'number' ? raw.height : null,
+		alt_text: typeof raw.alt_text === 'string' ? raw.alt_text : null,
+		kind: typeof raw.kind === 'string' ? raw.kind : undefined,
+		remote: raw.remote === true,
+	};
+
+	if (media !== null && media.url === '') {
+		return null;
+	}
+
+	return {
+		id: value.id,
+		owner_id: value.owner_id,
+		local: value.local === true,
+		object_id: typeof value.object_id === 'string' ? value.object_id : '',
+		caption: typeof value.caption === 'string' ? value.caption : '',
+		published_at: typeof value.published_at === 'string' ? value.published_at : '',
+		expires_at: typeof value.expires_at === 'string' ? value.expires_at : '',
+		media,
 	};
 }
 
@@ -3099,6 +3137,37 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 			);
 
 			return typeof data?.seen === 'number' ? data.seen : 0;
+		},
+
+		async mediaStories(): Promise<MediaStory[]> {
+			const data = await request<{ stories?: unknown }>('GET', '/api/v1/stories', { limit: 50 });
+
+			return Array.isArray(data?.stories)
+				? data.stories.filter(isRecord).map(normalizeMediaStory).filter((item): item is MediaStory => item !== null)
+				: [];
+		},
+
+		async createMediaStory(attachmentId: string, caption = ''): Promise<MediaStory> {
+			const data = await request<{ story?: unknown }>(
+				'POST',
+				'/api/v1/stories',
+				undefined,
+				{ attachment_id: attachmentId, caption },
+			);
+			const story = normalizeMediaStory(data?.story);
+			if (story === null) {
+				throw new ApiError(502, 'invalid_response', 'The response does not contain a story.');
+			}
+
+			return story;
+		},
+
+		async deleteMediaStory(id: string): Promise<void> {
+			await request<unknown>('DELETE', `/api/v1/stories/${encodeURIComponent(id)}`);
+		},
+
+		async recordStoryView(id: string): Promise<void> {
+			await request<unknown>('POST', `/api/v1/stories/${encodeURIComponent(id)}/views`);
 		},
 
 		async collections(account?: string): Promise<Collection[]> {

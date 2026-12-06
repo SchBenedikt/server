@@ -5993,6 +5993,17 @@ dialog.a-modal::backdrop {
 	resize: vertical;
 }
 
+.a-story-compose__file input[type='file'] {
+	font: inherit;
+	font-size: 13px;
+	color: var(--a-muted);
+}
+
+.a-story-compose__file small {
+	color: var(--a-text);
+	word-break: break-all;
+}
+
 .a-story-compose__tones {
 	display: flex;
 	gap: 8px;
@@ -6059,6 +6070,49 @@ dialog.a-modal::backdrop {
 .a-story-viewer__card.a-story-tone--berry { background: linear-gradient(135deg, #8e3f50, #a84757); }
 .a-story-viewer__card.a-story-tone--night { background: linear-gradient(135deg, #07161c, #17343d); }
 .a-story-viewer__card.a-story-tone--sand { background: linear-gradient(135deg, #a8814f, #5c4630); }
+
+.a-story-viewer__card--media {
+	width: min(480px, 100%);
+	min-height: 0;
+	padding: 0;
+	overflow: hidden;
+	background: #000;
+	grid-template-rows: auto auto 1fr auto;
+}
+
+.a-story-viewer__card--media .a-story-viewer__head,
+.a-story-viewer__card--media .a-story-viewer__actions {
+	padding: 14px 16px;
+}
+
+.a-story-viewer__card--media .a-story-viewer__head {
+	background: linear-gradient(180deg, rgba(0, 0, 0, .72), transparent);
+}
+
+.a-story-viewer__card--media .a-story-viewer__actions {
+	background: linear-gradient(0deg, rgba(0, 0, 0, .72), transparent);
+}
+
+.a-story-viewer__media {
+	display: block;
+	width: 100%;
+	max-height: 68vh;
+	object-fit: contain;
+	background: #000;
+}
+
+.a-story-viewer__text--media {
+	position: absolute;
+	left: 16px;
+	right: 16px;
+	bottom: 64px;
+	align-self: auto;
+	padding: 10px 14px;
+	border-radius: 14px;
+	background: rgba(0, 0, 0, .62);
+	font-size: 17px;
+	text-align: center;
+}
 
 .a-story-viewer__head {
 	display: flex;

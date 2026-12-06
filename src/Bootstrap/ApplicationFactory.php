@@ -30,6 +30,7 @@ use AlohaSocial\Core\Domain\Federation\PdoActivityLog;
 use AlohaSocial\Core\Domain\Moderation\PdoModerationActionRepository;
 use AlohaSocial\Core\Domain\Moderation\StoredModerationPolicy;
 use AlohaSocial\Core\Domain\Post\PdoPostRevisionRepository;
+use AlohaSocial\Core\Domain\Story\PdoStoryRepository;
 use AlohaSocial\Core\Http\Router;
 use AlohaSocial\Core\Jobs\PdoJobQueue;
 use AlohaSocial\Core\Platform\Clock\SystemClock;
@@ -95,6 +96,7 @@ use AlohaSocial\Server\Community\AudiencePreferencePolicy;
 use AlohaSocial\Server\Community\Collections;
 use AlohaSocial\Server\Community\Drafts;
 use AlohaSocial\Server\Community\Exports;
+use AlohaSocial\Server\Community\FederatedStoryRepository;
 use AlohaSocial\Server\Community\ImportJobs;
 use AlohaSocial\Server\Community\Imports;
 use AlohaSocial\Server\Community\FeaturedTags;
@@ -347,6 +349,10 @@ final class ApplicationFactory
                 $this->config->instanceName,
             ),
             moderationActions: $moderationActions,
+            // Media stories share social_story with the host text stories;
+            // the decorator keeps the `host-story:` rows out of the core
+            // feed while every write path stays on the PDO repository.
+            storyRepository: new FederatedStoryRepository(new PdoStoryRepository($database)),
         );
 
         // Core's `forHost()` wires its own RecommendationService with a

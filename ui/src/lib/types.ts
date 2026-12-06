@@ -652,6 +652,28 @@ export interface StoriesData {
 	groups: StoryGroup[];
 }
 
+export interface StoryMedia {
+	attachment_id?: string;
+	url: string;
+	mime_type?: string;
+	width?: number | null;
+	height?: number | null;
+	alt_text?: string | null;
+	kind?: string;
+	remote?: boolean;
+}
+
+export interface MediaStory {
+	id: string;
+	owner_id: string;
+	local: boolean;
+	object_id: string;
+	caption: string;
+	published_at: string;
+	expires_at: string;
+	media: StoryMedia | null;
+}
+
 export interface Collection {
 	id: string;
 	account_id: string;

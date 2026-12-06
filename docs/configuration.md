@@ -164,6 +164,7 @@ section flag a `/0` trusted range, an undeclared proxy that still forwards
 | Variable | Config file key | Default | Meaning |
 | --- | --- | --- | --- |
 | `ALOHASOCIAL_REMOTE_MEDIA` | `remote_media` | `true` | Allows the core to fetch remote media. |
+| `ALOHASOCIAL_STORIES` | `stories_enabled` | `true` | Enables the federated media-story service (`/api/v1/stories`). When `false` the routes answer `stories_disabled` (HTTP 503) and the UI hides the story composer. Text stories on the host surface are unaffected. |
 | `ALOHASOCIAL_MASTODON_API` | `mastodon_api` | `true` | Enables the Mastodon-compatible prefix. |
 | `ALOHASOCIAL_DISCOVERY_INSTANCE` | `discovery_instance` | `mastodon.social` | Public Mastodon-compatible instance used for federated keyword and hashtag search. Empty disables it; Bluesky search keeps working. |
 | `ALOHASOCIAL_MASTODON_PREFIX` | `mastodon_prefix` | `/api/mastodon/v1` | Compatibility route prefix. |
