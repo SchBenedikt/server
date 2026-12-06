@@ -10,7 +10,7 @@ import { getApi, loadErrorMessage } from '../lib/api';
 import { t } from '../lib/i18n';
 import { handleLabel, relativeTime } from '../lib/format';
 import { appState, showToast } from '../lib/state';
-import type { MediaStory, Story, StoryGroup, StoryReaction, StoryReply } from '../lib/types';
+import type { MediaStory, Story, StoryGroup, StoryReaction, StoryReply, StoryViewer } from '../lib/types';
 import { hostDisplayName, primeAuthorNames } from '../lib/account';
 
 const STORY_DURATION = 8000;
@@ -67,6 +67,8 @@ const seenMedia = ref<Set<string>>(new Set());
 const socialAvailable = ref(false);
 const storyReactions = ref<StoryReaction[]>([]);
 const storyReplies = ref<StoryReply[]>([]);
+const storyViewers = ref<StoryViewer[]>([]);
+const viewersOpen = ref(false);
 const replyOpen = ref(false);
 const replyDraft = ref('');
 const sendingReply = ref(false);
@@ -329,6 +331,8 @@ async function loadSocial(story: ViewerStory): Promise<void> {
 	socialAvailable.value = false;
 	storyReactions.value = [];
 	storyReplies.value = [];
+	storyViewers.value = [];
+	viewersOpen.value = false;
 	replyOpen.value = false;
 	replyDraft.value = '';
 
@@ -336,10 +340,14 @@ async function loadSocial(story: ViewerStory): Promise<void> {
 		return;
 	}
 
+	const own = story.account_id === selfId.value;
 	try {
-		const [reactions, replies] = await Promise.all([
+		const [reactions, replies, viewers] = await Promise.all([
 			getApi().storyReactions(story.id),
 			getApi().storyReplies(story.id),
+			// The viewers list is owner-only; asking for it on someone
+			// else's story just answers 404 and stays empty.
+			own ? getApi().storyViewers(story.id) : Promise.resolve([] as StoryViewer[]),
 		]);
 		// The viewer may have advanced while the request was in flight.
 		if (activeStory.value?.id !== story.id) {
@@ -348,8 +356,12 @@ async function loadSocial(story: ViewerStory): Promise<void> {
 
 		storyReactions.value = reactions;
 		storyReplies.value = replies;
+		storyViewers.value = viewers;
 		socialAvailable.value = true;
-		void primeAuthorNames(replies.map((reply) => reply.author_id));
+		void primeAuthorNames([
+			...replies.map((reply) => reply.author_id),
+			...viewers.map((viewer) => viewer.viewer_id),
+		]);
 	} catch {
 		// Hosts without the reaction/reply surface (or stories the reader may
 		// not see) simply hide the social row.
@@ -741,6 +753,11 @@ onUnmounted(() => {
 						<span v-if="storyReplies.length > 0" class="a-story-reply-count">{{ storyReplies.length }}</span>
 					</button>
 
+					<button v-if="activeStory.account_id === selfId" type="button" class="a-story-reply-toggle" :aria-expanded="viewersOpen" @click="viewersOpen = !viewersOpen">
+						<AppIcon name="eye" :size="16" />
+						{{ t('story.viewers', { count: storyViewers.length }) }}
+					</button>
+
 					<div v-if="replyOpen" class="a-story-viewer__replies">
 						<p v-if="storyReplies.length === 0" class="a-story-viewer__replies-empty">{{ t('story.noReplies') }}</p>
 						<ul v-else class="a-story-viewer__reply-list">
@@ -761,6 +778,16 @@ onUnmounted(() => {
 								{{ t('story.replySend') }}
 							</button>
 						</form>
+					</div>
+
+					<div v-if="viewersOpen" class="a-story-viewer__replies">
+						<p v-if="storyViewers.length === 0" class="a-story-viewer__replies-empty">{{ t('story.noViewers') }}</p>
+						<ul v-else class="a-story-viewer__reply-list">
+							<li v-for="viewer in storyViewers" :key="viewer.viewer_id">
+								<strong>{{ replyAuthorName(viewer.viewer_id) }}</strong>
+								<small>{{ relativeTime(viewer.viewed_at) }}</small>
+							</li>
+						</ul>
 					</div>
 				</div>
 

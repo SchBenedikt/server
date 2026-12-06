@@ -689,6 +689,11 @@ export interface StoryReply {
 	created_at: string;
 }
 
+export interface StoryViewer {
+	viewer_id: string;
+	viewed_at: string;
+}
+
 export interface Collection {
 	id: string;
 	account_id: string;
