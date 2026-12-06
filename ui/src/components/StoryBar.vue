@@ -10,7 +10,7 @@ import { getApi, loadErrorMessage } from '../lib/api';
 import { t } from '../lib/i18n';
 import { handleLabel, relativeTime } from '../lib/format';
 import { appState, showToast } from '../lib/state';
-import type { Story, StoryGroup } from '../lib/types';
+import type { MediaStory, Story, StoryGroup } from '../lib/types';
 
 const STORY_DURATION = 8000;
 const TICK = 80;
@@ -24,7 +24,32 @@ const backgrounds = [
 	{ id: 'sand', labelKey: 'story.tone.sand' },
 ];
 
-const groups = ref<StoryGroup[]>([]);
+interface ViewerStory {
+	id: string;
+	kind: 'text' | 'media';
+	account_id: string;
+	author_handle?: string;
+	author_name?: string;
+	seen?: boolean;
+	content: string;
+	background: string;
+	media_url?: string;
+	media_kind?: string;
+	media_remote?: boolean;
+	media_alt?: string;
+	created_at: string;
+	expires_at: string;
+}
+
+interface ViewerGroup {
+	account_id: string;
+	handle?: string;
+	name?: string;
+	unseen: boolean;
+	stories: ViewerStory[];
+}
+
+const groups = ref<ViewerGroup[]>([]);
 const loading = ref(true);
 const loadFailed = ref(false);
 const activeGroup = ref<number | null>(null);
@@ -32,9 +57,11 @@ const activeIndex = ref(0);
 const composing = ref(false);
 const draft = ref('');
 const tone = ref('ocean');
+const mediaFile = ref<File | null>(null);
 const saving = ref(false);
 const deleting = ref('');
 const progress = ref(0);
+const seenMedia = ref<Set<string>>(new Set());
 let timer = 0;
 
 const signedIn = computed(() => appState.session.user !== null);
@@ -42,7 +69,7 @@ const selfHandle = computed(() => appState.session.user?.handle ?? '');
 const selfId = computed(() => appState.session.user?.id ?? '');
 const visibleGroups = computed(() => groups.value.filter((group) => group.stories.length > 0));
 const ownGroupIndex = computed(() => visibleGroups.value.findIndex((group) => group.account_id === selfId.value));
-const activeStory = computed<Story | null>(() => {
+const activeStory = computed<ViewerStory | null>(() => {
 	const groupIndex = activeGroup.value;
 	if (groupIndex === null) {
 		return null;
@@ -62,11 +89,185 @@ const activeGroupStories = computed(() => {
 const activeAuthor = computed(() => activeStory.value?.account_id ?? '');
 const canDeleteActive = computed(() => signedIn.value && activeAuthor.value === selfId.value);
 
+function seenStorageKey(): string {
+	return `aloha.storyseen.v1.${selfHandle.value || 'anon'}`;
+}
+
+function loadSeenMedia(): void {
+	try {
+		const raw = sessionStorage.getItem(seenStorageKey());
+		seenMedia.value = new Set(raw === null ? [] : (JSON.parse(raw) as string[]));
+	} catch {
+		seenMedia.value = new Set();
+	}
+}
+
+function persistSeenMedia(): void {
+	try {
+		sessionStorage.setItem(seenStorageKey(), JSON.stringify([...seenMedia.value]));
+	} catch {
+		// Storage may be unavailable; the in-memory set still dedupes views.
+	}
+}
+
+function remoteAuthorLabel(ownerId: string): string {
+	try {
+		const url = new URL(ownerId);
+		const segments = url.pathname.split('/').filter((part) => part !== '');
+		const name = segments.length > 0 ? segments[segments.length - 1].replace(/^@/, '') : url.hostname;
+		return `${name}@${url.hostname}`;
+	} catch {
+		return ownerId;
+	}
+}
+
+function textToViewer(story: Story): ViewerStory {
+	return {
+		id: story.id,
+		kind: 'text',
+		account_id: story.account_id,
+		author_handle: story.author_handle,
+		author_name: story.author_name,
+		seen: story.seen,
+		content: story.content,
+		background: story.background,
+		created_at: story.created_at,
+		expires_at: story.expires_at,
+	};
+}
+
+function mediaToViewer(story: MediaStory): ViewerStory | null {
+	if (story.media === null) {
+		return null;
+	}
+
+	const authorKey = story.owner_id;
+	const isLocalOwner = !authorKey.includes('://');
+
+	return {
+		id: story.id,
+		kind: 'media',
+		account_id: authorKey,
+		author_handle: isLocalOwner ? authorKey : undefined,
+		seen: seenMedia.value.has(story.id),
+		content: story.caption,
+		background: 'night',
+		media_url: story.media.url,
+		media_kind: story.media.kind ?? (story.media.mime_type?.startsWith('video/') ? 'video' : 'image'),
+		media_remote: story.media.remote === true,
+		media_alt: story.media.alt_text ?? undefined,
+		created_at: story.published_at,
+		expires_at: story.expires_at,
+	};
+}
+
+function authorName(story: ViewerStory): string {
+	if (story.account_id === selfId.value) {
+		return appState.session.user?.displayName || handleLabel(selfHandle.value);
+	}
+
+	if (story.author_name !== undefined && story.author_name.trim() !== '') {
+		return story.author_name;
+	}
+
+	if (story.author_handle !== undefined && story.author_handle !== '') {
+		return handleLabel(story.author_handle);
+	}
+
+	if (story.account_id.includes('://')) {
+		return remoteAuthorLabel(story.account_id);
+	}
+
+	return handleLabel(story.account_id);
+}
+
+function groupAuthorName(group: ViewerGroup): string {
+	if (group.account_id === selfId.value) {
+		return appState.session.user?.displayName || handleLabel(selfHandle.value);
+	}
+
+	if (group.name !== undefined && group.name.trim() !== '') {
+		return group.name;
+	}
+
+	if (group.handle !== undefined && group.handle !== '') {
+		return handleLabel(group.handle);
+	}
+
+	if (group.account_id.includes('://')) {
+		return remoteAuthorLabel(group.account_id);
+	}
+
+	return handleLabel(group.account_id);
+}
+
+function buildGroups(textGroups: StoryGroup[], mediaStories: MediaStory[]): ViewerGroup[] {
+	const map = new Map<string, ViewerGroup>();
+
+	for (const group of textGroups) {
+		const stories = group.stories.map(textToViewer);
+		if (stories.length === 0) {
+			continue;
+		}
+		map.set(group.account_id, {
+			account_id: group.account_id,
+			handle: group.handle,
+			name: group.name,
+			unseen: group.unseen === true || stories.some((story) => story.seen !== true),
+			stories,
+		});
+	}
+
+	for (const media of mediaStories) {
+		const story = mediaToViewer(media);
+		if (story === null) {
+			continue;
+		}
+
+		const existing = map.get(story.account_id);
+		if (existing === undefined) {
+			map.set(story.account_id, {
+				account_id: story.account_id,
+				handle: story.author_handle,
+				unseen: story.seen !== true,
+				stories: [story],
+			});
+			continue;
+		}
+
+		existing.stories.push(story);
+		if (story.seen !== true) {
+			existing.unseen = true;
+		}
+	}
+
+	const result = [...map.values()];
+	for (const group of result) {
+		group.stories.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+	}
+	result.sort((a, b) => Date.parse(b.stories[0]?.created_at ?? '') - Date.parse(a.stories[0]?.created_at ?? ''));
+
+	// The reader's own ring stays first, like every story UI.
+	const ownIndex = result.findIndex((group) => group.account_id === selfId.value);
+	if (ownIndex > 0) {
+		const [own] = result.splice(ownIndex, 1);
+		result.unshift(own);
+	}
+
+	return result;
+}
+
 async function load(): Promise<void> {
 	loading.value = true;
 	loadFailed.value = false;
 	try {
-		groups.value = (await getApi().stories()).groups;
+		const [textData, mediaStories] = await Promise.all([
+			getApi().stories(),
+			// A host without the media-story capability answers 503; text
+			// stories must still render.
+			getApi().mediaStories().catch(() => [] as MediaStory[]),
+		]);
+		groups.value = buildGroups(textData.groups, mediaStories);
 	} catch {
 		groups.value = [];
 		loadFailed.value = true;
@@ -75,24 +276,30 @@ async function load(): Promise<void> {
 	}
 }
 
-async function markSeen(id: string): Promise<void> {
-	if (id === '') {
+async function markSeen(story: ViewerStory): Promise<void> {
+	if (story.id === '') {
 		return;
 	}
 
 	try {
-		await getApi().markStoriesSeen([id]);
+		if (story.kind === 'media') {
+			await getApi().recordStoryView(story.id);
+			seenMedia.value = new Set([...seenMedia.value, story.id]);
+			persistSeenMedia();
+		} else {
+			await getApi().markStoriesSeen([story.id]);
+		}
 	} catch {
 		// A failed marker is cosmetic; the viewer still works.
 		return;
 	}
 
 	groups.value = groups.value.map((group) => {
-		const stories = group.stories.map((story) => (
-			story.id === id ? { ...story, seen: true } : story
+		const stories = group.stories.map((item) => (
+			item.id === story.id ? { ...item, seen: true } : item
 		));
 
-		return { ...group, stories, unseen: stories.some((story) => story.seen !== true) };
+		return { ...group, stories, unseen: stories.some((item) => item.seen !== true) };
 	});
 }
 
@@ -178,20 +385,33 @@ function onKeydown(event: KeyboardEvent): void {
 	}
 }
 
+function onFileChange(event: Event): void {
+	const input = event.target as HTMLInputElement;
+	mediaFile.value = input.files?.[0] ?? null;
+}
+
 async function submit(): Promise<void> {
 	if (saving.value) {
 		return;
 	}
 
 	const content = draft.value.trim();
-	if (content === '') {
+	const file = mediaFile.value;
+	if (file === null && content === '') {
 		return;
 	}
 
 	saving.value = true;
 	try {
-		await getApi().createStory(content, tone.value);
+		if (file !== null) {
+			const attachment = await getApi().uploadMedia(file, '');
+			await getApi().createMediaStory(attachment.id, content);
+		} else {
+			await getApi().createStory(content, tone.value);
+		}
+
 		draft.value = '';
+		mediaFile.value = null;
 		composing.value = false;
 		await load();
 		showToast(t('story.saved'), 'success');
@@ -210,7 +430,11 @@ async function removeActive(): Promise<void> {
 
 	deleting.value = story.id;
 	try {
-		await getApi().deleteStory(story.id);
+		if (story.kind === 'media') {
+			await getApi().deleteMediaStory(story.id);
+		} else {
+			await getApi().deleteStory(story.id);
+		}
 		step(1);
 		await load();
 		showToast(t('story.deleted'), 'success');
@@ -221,14 +445,6 @@ async function removeActive(): Promise<void> {
 	}
 }
 
-function authorName(accountId: string, handle?: string, name?: string): string {
-	if (accountId === selfId.value) {
-		return appState.session.user?.displayName || handleLabel(selfHandle.value);
-	}
-
-	return name !== undefined && name.trim() !== '' ? name : handleLabel(handle ?? accountId);
-}
-
 watch(activeStory, (story) => {
 	if (story === null) {
 		stopTimer();
@@ -236,7 +452,7 @@ watch(activeStory, (story) => {
 	} else {
 		startTimer();
 		document.body.style.overflow = 'hidden';
-		void markSeen(story.id);
+		void markSeen(story);
 	}
 });
 
@@ -247,6 +463,7 @@ watch(activeIndex, () => {
 });
 
 onMounted(() => {
+	loadSeenMedia();
 	void load();
 	window.addEventListener('keydown', onKeydown);
 });
@@ -298,13 +515,13 @@ onUnmounted(() => {
 				type="button"
 				class="a-story"
 				:class="{ 'a-story--own': group.account_id === selfId, 'a-story--seen': group.unseen === false }"
-				:aria-label="t('story.viewBy', { name: authorName(group.account_id, group.handle, group.name) })"
+				:aria-label="t('story.viewBy', { name: groupAuthorName(group) })"
 				@click="open(index)"
 			>
 				<span class="a-story__ring">
-					<Avatar :id="group.handle ?? group.account_id" :name="authorName(group.account_id, group.handle, group.name)" :size="54" />
+					<Avatar :id="group.handle ?? group.account_id" :name="groupAuthorName(group)" :size="54" />
 				</span>
-				<small>{{ group.account_id === selfId ? t('story.you') : authorName(group.account_id, group.handle, group.name) }}</small>
+				<small>{{ group.account_id === selfId ? t('story.you') : groupAuthorName(group) }}</small>
 			</button>
 		</div>
 
@@ -313,12 +530,17 @@ onUnmounted(() => {
 				<span>{{ t('story.textLabel') }}</span>
 				<textarea
 					v-model="draft"
-					maxlength="500"
+					:maxlength="mediaFile === null ? 500 : 2000"
 					rows="3"
-					:placeholder="t('story.placeholder')"
+					:placeholder="mediaFile === null ? t('story.placeholder') : t('story.mediaPlaceholder')"
 				/>
 			</label>
-			<div class="a-story-compose__tones" role="group" :aria-label="t('story.background')">
+			<label class="a-story-compose__file">
+				<span>{{ t('story.mediaLabel') }}</span>
+				<input type="file" accept="image/*,video/*" @change="onFileChange" />
+				<small v-if="mediaFile !== null">{{ mediaFile.name }}</small>
+			</label>
+			<div v-if="mediaFile === null" class="a-story-compose__tones" role="group" :aria-label="t('story.background')">
 				<button
 					v-for="background in backgrounds"
 					:key="background.id"
@@ -332,7 +554,7 @@ onUnmounted(() => {
 			</div>
 			<div class="a-story-compose__actions">
 				<button type="button" class="a-btn a-btn--ghost a-btn--small" @click="composing = false">{{ t('common.cancel') }}</button>
-				<button type="submit" class="a-btn a-btn--primary a-btn--small" :disabled="saving || draft.trim() === ''">
+				<button type="submit" class="a-btn a-btn--primary a-btn--small" :disabled="saving || (mediaFile === null && draft.trim() === '')">
 					{{ saving ? t('story.sharing') : t('story.shareSubmit') }}
 				</button>
 			</div>
@@ -340,11 +562,11 @@ onUnmounted(() => {
 
 		<div v-if="activeStory" class="a-story-viewer" role="dialog" aria-modal="true" :aria-label="t('story.viewerAria')">
 			<div class="a-story-viewer__backdrop" @click="close" />
-			<article class="a-story-viewer__card" :class="`a-story-tone--${activeStory.background}`">
+			<article class="a-story-viewer__card" :class="activeStory.kind === 'media' ? 'a-story-viewer__card--media' : `a-story-tone--${activeStory.background}`">
 				<header class="a-story-viewer__head">
-					<Avatar :id="activeStory.author_handle ?? activeStory.account_id" :name="authorName(activeStory.account_id, activeStory.author_handle, activeStory.author_name)" :size="36" />
+					<Avatar :id="activeStory.author_handle ?? activeStory.account_id" :name="authorName(activeStory)" :size="36" />
 					<div>
-						<strong>{{ authorName(activeStory.account_id, activeStory.author_handle, activeStory.author_name) }}</strong>
+						<strong>{{ authorName(activeStory) }}</strong>
 						<small>{{ relativeTime(activeStory.created_at) }} · {{ t('story.expires', { time: relativeTime(activeStory.expires_at) }) }}</small>
 					</div>
 					<button type="button" class="a-icon-btn" :aria-label="t('story.close')" @click="close">
@@ -367,7 +589,20 @@ onUnmounted(() => {
 					</span>
 				</div>
 
-				<p class="a-story-viewer__text">{{ activeStory.content }}</p>
+				<img
+					v-if="activeStory.kind === 'media' && activeStory.media_kind === 'image' && activeStory.media_url"
+					class="a-story-viewer__media"
+					:src="activeStory.media_url"
+					:alt="activeStory.media_alt ?? activeStory.content"
+				/>
+				<video
+					v-else-if="activeStory.kind === 'media' && activeStory.media_url"
+					class="a-story-viewer__media"
+					:src="activeStory.media_url"
+					controls
+					playsinline
+				/>
+				<p v-if="activeStory.content !== ''" class="a-story-viewer__text" :class="{ 'a-story-viewer__text--media': activeStory.kind === 'media' }">{{ activeStory.content }}</p>
 
 				<footer class="a-story-viewer__actions">
 					<button type="button" class="a-btn a-btn--ghost a-btn--small" @click="step(-1)">{{ t('common.back') }}</button>

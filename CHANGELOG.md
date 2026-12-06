@@ -13,6 +13,15 @@ entry below. `tests/VersionTest.php` fails when those three drift apart.
 
 ### Added
 
+- **Federated media stories:** the story bar now also serves the core's
+  ActivityPub stories — a local user uploads a photo or video, optionally
+  adds a caption and shares it to followers, who see it in the same viewer
+  as text stories. Text stories stay host-local: both surfaces share
+  `social_story`, so a `FederatedStoryRepository` decorator filters the
+  `host-story:` rows out of the core feed while every write path still
+  uses the PDO repository. The whole surface can be switched off with
+  `stories_enabled` / `ALOHASOCIAL_STORIES` (the core then answers
+  `stories_disabled` and the UI hides the composer affordance).
 - **Remote media block list:** administrators can list domains whose media
   bytes the instance refuses to download (`moderation_media_block`, managed
   under Administration → Moderation and audited as `media_block.add` /

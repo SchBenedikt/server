@@ -682,7 +682,19 @@ and drops `collection`/`collection_item`.
 core caption, the colour background is a generated background URL, and the
 view marker is the core story view. The core story entity and repository are
 used for writes; the adapter supplies the text/background behaviour that the
-core media-story service does not model. Stories remain 24-hour local stories
-visible to the author and local followers; they are not federated. Migration
+core media-story service does not model. Text stories remain 24-hour local
+stories visible to the author and local followers; they are not federated.
+
+**Media stories** use the same `social_story` table through the core's
+federated story service: an uploaded attachment plus an optional caption,
+shared with followers through ActivityPub `Add`/`Delete`. Because both
+surfaces share the table, the host wraps the core's `PdoStoryRepository`
+in `FederatedStoryRepository`, which filters `host-story:` object ids out
+of `activeForOwners()` so text stories can never leak into the federated
+feed (and media stories never leak into the host text feed, which only
+reads its own prefix). The UI merges both kinds into one story bar, keeps
+per-author seen state for media stories in `sessionStorage`, and falls
+back gracefully when the host reports the stories capability as disabled
+(`stories_enabled` / `ALOHASOCIAL_STORIES`, default `true`). Migration
 `202611280008` copies every story and view marker into the core tables and
 drops `story`/`story_seen`.
