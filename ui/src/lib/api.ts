@@ -51,6 +51,8 @@ import type {
 	StoriesData,
 	Story,
 	MediaStory,
+	StoryReaction,
+	StoryReply,
 	Collection,
 	StarterPack,
 	StarterPackMember,
@@ -412,6 +414,11 @@ export interface Api {
 	createMediaStory(attachmentId: string, caption?: string): Promise<MediaStory>;
 	deleteMediaStory(id: string): Promise<void>;
 	recordStoryView(id: string): Promise<void>;
+	storyReactions(id: string): Promise<StoryReaction[]>;
+	reactToStory(id: string, emoji: string): Promise<StoryReaction>;
+	unreactFromStory(id: string, emoji: string): Promise<void>;
+	storyReplies(id: string): Promise<StoryReply[]>;
+	replyToStory(id: string, content: string): Promise<StoryReply>;
 	collections(account?: string): Promise<Collection[]>;
 	collection(id: string): Promise<Collection>;
 	createCollection(title: string, description?: string, isPublic?: boolean): Promise<Collection>;
@@ -1281,6 +1288,36 @@ function normalizeMediaStory(value: unknown): MediaStory | null {
 		published_at: typeof value.published_at === 'string' ? value.published_at : '',
 		expires_at: typeof value.expires_at === 'string' ? value.expires_at : '',
 		media,
+	};
+}
+
+function normalizeStoryReaction(value: unknown): StoryReaction | null {
+	if (!isRecord(value) || typeof value.story_id !== 'string' || typeof value.user_id !== 'string'
+		|| typeof value.emoji !== 'string' || typeof value.created_at !== 'string') {
+		return null;
+	}
+
+	return {
+		story_id: value.story_id,
+		user_id: value.user_id,
+		emoji: value.emoji,
+		created_at: value.created_at,
+	};
+}
+
+function normalizeStoryReply(value: unknown): StoryReply | null {
+	if (!isRecord(value) || typeof value.id !== 'string' || typeof value.story_id !== 'string'
+		|| typeof value.author_id !== 'string' || typeof value.content !== 'string'
+		|| typeof value.created_at !== 'string') {
+		return null;
+	}
+
+	return {
+		id: value.id,
+		story_id: value.story_id,
+		author_id: value.author_id,
+		content: value.content,
+		created_at: value.created_at,
 	};
 }
 
@@ -3168,6 +3205,56 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 
 		async recordStoryView(id: string): Promise<void> {
 			await request<unknown>('POST', `/api/v1/stories/${encodeURIComponent(id)}/views`);
+		},
+
+		async storyReactions(id: string): Promise<StoryReaction[]> {
+			const data = await request<{ reactions?: unknown }>('GET', `/api/v1/stories/${encodeURIComponent(id)}/reactions`);
+
+			return Array.isArray(data?.reactions)
+				? data.reactions.map(normalizeStoryReaction).filter((item): item is StoryReaction => item !== null)
+				: [];
+		},
+
+		async reactToStory(id: string, emoji: string): Promise<StoryReaction> {
+			const data = await request<{ reaction?: unknown }>(
+				'POST',
+				`/api/v1/stories/${encodeURIComponent(id)}/reactions`,
+				undefined,
+				{ emoji },
+			);
+			const reaction = normalizeStoryReaction(data?.reaction);
+			if (reaction === null) {
+				throw new ApiError(502, 'invalid_response', 'The response does not contain a reaction.');
+			}
+
+			return reaction;
+		},
+
+		async unreactFromStory(id: string, emoji: string): Promise<void> {
+			await request<unknown>('DELETE', `/api/v1/stories/${encodeURIComponent(id)}/reactions/${encodeURIComponent(emoji)}`);
+		},
+
+		async storyReplies(id: string): Promise<StoryReply[]> {
+			const data = await request<{ replies?: unknown }>('GET', `/api/v1/stories/${encodeURIComponent(id)}/replies`);
+
+			return Array.isArray(data?.replies)
+				? data.replies.map(normalizeStoryReply).filter((item): item is StoryReply => item !== null)
+				: [];
+		},
+
+		async replyToStory(id: string, content: string): Promise<StoryReply> {
+			const data = await request<{ reply?: unknown }>(
+				'POST',
+				`/api/v1/stories/${encodeURIComponent(id)}/replies`,
+				undefined,
+				{ content },
+			);
+			const reply = normalizeStoryReply(data?.reply);
+			if (reply === null) {
+				throw new ApiError(502, 'invalid_response', 'The response does not contain a reply.');
+			}
+
+			return reply;
 		},
 
 		async collections(account?: string): Promise<Collection[]> {

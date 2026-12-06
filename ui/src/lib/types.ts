@@ -674,6 +674,21 @@ export interface MediaStory {
 	media: StoryMedia | null;
 }
 
+export interface StoryReaction {
+	story_id: string;
+	user_id: string;
+	emoji: string;
+	created_at: string;
+}
+
+export interface StoryReply {
+	id: string;
+	story_id: string;
+	author_id: string;
+	content: string;
+	created_at: string;
+}
+
 export interface Collection {
 	id: string;
 	account_id: string;
