@@ -2844,11 +2844,22 @@ dialog.a-modal .a-modal__panel,
 	.a-profile {
 		margin: 0 -16px;
 	}
+
+	.a-skeleton-card {
+		width: calc(100% + 32px);
+		margin: 0 -16px;
+		padding: 15px 16px;
+	}
 }
 
 @media (max-width: 560px) {
 	.a-profile {
 		margin: 0 -14px;
+	}
+
+	.a-skeleton-card {
+		padding-right: 14px;
+		padding-left: 14px;
 	}
 }
 
