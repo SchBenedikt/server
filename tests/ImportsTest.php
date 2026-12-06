@@ -914,7 +914,7 @@ final class ImportsTest extends TestCase
                     'details' => 'For the shelves',
                     'category' => 'everyday',
                     'place' => 'Berlin',
-                    'needed_by' => '2026-12-05',
+                    'needed_by' => (new \DateTimeImmutable('+30 days'))->format('Y-m-d'),
                     'status' => 'done',
                 ],
             ],
