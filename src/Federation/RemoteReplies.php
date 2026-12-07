@@ -13,7 +13,6 @@ use AlohaSocial\Core\Domain\Federation\PdoRemotePostRepository;
 use AlohaSocial\Core\Domain\Post\Post;
 use AlohaSocial\Core\Domain\Post\Visibility;
 use AlohaSocial\Core\Platform\Db\Connection;
-use AlohaSocial\Core\Platform\Db\DatabaseException;
 use AlohaSocial\Core\Protocol\ActivityPub\ActivityFactory;
 use AlohaSocial\Core\Service\CreatePost;
 use AlohaSocial\Core\Service\PostService;
@@ -22,7 +21,6 @@ use AlohaSocial\Core\Service\ReactionService;
 use AlohaSocial\Core\Service\ValidationException;
 use Throwable;
 
-use function is_string;
 use function preg_match;
 use function trim;
 
@@ -148,13 +146,17 @@ final class RemoteReplies
             throw new RemoteReplyException(404, 'remote_post_not_found', 'This post is no longer available.');
         }
 
-        $inbox = $this->storedInbox($userId, $actorId);
-        if ($inbox === null) {
-            try {
-                $inbox = $this->directory->resolveActorInbox($actorId);
-            } catch (RemoteDirectoryException $exception) {
-                throw new RemoteReplyException(502, 'remote_reply_unreachable', $exception->getMessage());
-            }
+        // Preflight only: the resolved inbox is not used here — the core
+        // write resolves the parent author's inbox live when it queues
+        // delivery. A stored follow edge must never stand in for that live
+        // resolution: a stale row would let the reply exist locally while
+        // the peer never learns about it, and a database failure must
+        // refuse the reply instead of silently falling through to the
+        // live lookup.
+        try {
+            $this->directory->resolveActorInbox($actorId);
+        } catch (RemoteDirectoryException $exception) {
+            throw new RemoteReplyException(502, 'remote_reply_unreachable', $exception->getMessage());
         }
 
         // The core write resolves the same stored parent, applies the shared
@@ -171,22 +173,6 @@ final class RemoteReplies
             quotedPostId: $quotedPostId,
             language: $language,
         ));
-    }
-
-    private function storedInbox(string $userId, string $actorId): ?string
-    {
-        try {
-            $inbox = $this->db->fetchValue(
-                'SELECT inbox_url FROM social_following'
-                . ' WHERE local_user_id = :user AND actor_id = :actor AND state = :state'
-                . ' LIMIT 1',
-                ['user' => $userId, 'actor' => $actorId, 'state' => 'accepted'],
-            );
-        } catch (DatabaseException) {
-            return null;
-        }
-
-        return is_string($inbox) && trim($inbox) !== '' ? trim($inbox) : null;
     }
 
     /**
