@@ -12,12 +12,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/SchBenedikt/core",
-                "reference": "3c6ee1df5372ea5e4e620675b6f897a8688ac9bd"
+                "reference": "5846ea98e172ae72cff6aeb4718cb7d67f492e47"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/SchBenedikt/core/zipball/3c6ee1df5372ea5e4e620675b6f897a8688ac9bd",
-                "reference": "3c6ee1df5372ea5e4e620675b6f897a8688ac9bd",
+                "url": "https://api.github.com/repos/SchBenedikt/core/zipball/5846ea98e172ae72cff6aeb4718cb7d67f492e47",
+                "reference": "5846ea98e172ae72cff6aeb4718cb7d67f492e47",
                 "shasum": ""
             },
             "require": {
