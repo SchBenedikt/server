@@ -125,6 +125,8 @@ final class AdminService
 
     private readonly MediaBlocks $mediaBlocks;
 
+    private readonly AdminJobsService $jobsService;
+
     public function __construct(
         private readonly Connection $db,
         private readonly Clock $clock,
@@ -144,6 +146,12 @@ final class AdminService
         $this->mastodonOAuth = new MastodonOAuthRepository($db);
         $this->domainAllows = new DomainAllows($db);
         $this->mediaBlocks = new MediaBlocks($db);
+        $this->jobsService = new AdminJobsService(
+            $db,
+            $clock,
+            $app,
+            fn (string $actor, string $action, ?string $targetType, ?string $targetId, array $details) => $this->record($actor, $action, $targetType, $targetId, $details),
+        );
     }
 
     /**
@@ -292,7 +300,7 @@ final class AdminService
         $worker = $database
             ? $this->workerStatus()
             : ['online' => false, 'last_beat' => null, 'updated_at' => null, 'age_seconds' => null];
-        $queue = $database ? $this->queueCounts() : ['pending' => 0, 'running' => 0, 'dead' => 0, 'oldest_pending' => null];
+        $queue = $database ? $this->jobsService->queueCounts() : ['pending' => 0, 'running' => 0, 'dead' => 0, 'oldest_pending' => null];
         $feed = $database
             ? $this->feedFreshness($queue)
             : ['status' => 'unknown', 'detail' => 'Database unavailable'];
@@ -373,7 +381,7 @@ final class AdminService
                 'total' => $this->intValue('SELECT COUNT(*) FROM social_notification'),
                 'unread' => $this->intValue('SELECT COUNT(*) FROM social_notification WHERE read_at IS NULL'),
             ],
-            'queue' => $this->queueCounts(),
+            'queue' => $this->jobsService->queueCounts(),
             'reports' => [
                 'open' => $this->intValue("SELECT COUNT(*) FROM moderation_report WHERE state = 'open'"),
                 'total' => $this->intValue('SELECT COUNT(*) FROM moderation_report'),
@@ -1050,59 +1058,14 @@ final class AdminService
     }
 
     /**
+     * Queue administration lives in {@see AdminJobsService}; these methods
+     * are the facade the HTTP layer already calls.
+     *
      * @return array<string, mixed>
      */
     public function jobs(string $state = 'all', int $limit = 100): array
     {
-        $limit = max(1, min(200, $limit));
-        $where = '';
-        if ($state === 'pending') {
-            $where = ' WHERE dead_at IS NULL AND reserved_at IS NULL';
-        } elseif ($state === 'running') {
-            $where = ' WHERE dead_at IS NULL AND reserved_at IS NOT NULL';
-        } elseif ($state === 'dead') {
-            $where = ' WHERE dead_at IS NOT NULL';
-        } else {
-            $state = 'all';
-        }
-
-        $rows = $this->db->fetchAll(
-            'SELECT * FROM social_job' . $where . ' ORDER BY available_at ASC, id ASC LIMIT ' . $limit,
-        );
-
-        return [
-            'jobs' => array_map(fn (array $row): array => $this->jobRow($row), $rows),
-            'counts' => $this->queueCounts(),
-            'state' => $state,
-            'error_classes' => $this->errorClasses($rows),
-        ];
-    }
-
-    /**
-     * Failure classification for the listed dead jobs: the exception class
-     * prefix of each sanitized last_error, counted so an operator can see
-     * at a glance whether deaths cluster on one cause (for example a remote
-     * rejection) instead of reading every row.
-     *
-     * @param list<array<string, mixed>> $rows
-     *
-     * @return array<string, int>
-     */
-    private function errorClasses(array $rows): array
-    {
-        $classes = [];
-        foreach ($rows as $row) {
-            if ($row['dead_at'] === null || !is_string($row['last_error'] ?? null) || $row['last_error'] === '') {
-                continue;
-            }
-
-            $class = strstr((string) $row['last_error'], ':', true);
-            $class = is_string($class) && $class !== '' ? $class : 'unknown';
-            $classes[$class] = ($classes[$class] ?? 0) + 1;
-        }
-        arsort($classes);
-
-        return array_slice($classes, 0, 10, true);
+        return $this->jobsService->jobs($state, $limit);
     }
 
     /**
@@ -1110,66 +1073,27 @@ final class AdminService
      */
     public function retryJob(string $adminId, string $id): array
     {
-        $row = $this->db->fetchOne('SELECT * FROM social_job WHERE id = :id', ['id' => $id]);
-        if ($row === null) {
-            throw AdminException::notFound('This job does not exist.');
-        }
-        if ($row['dead_at'] === null) {
-            throw AdminException::conflict('Only dead jobs can be retried; pending and running jobs need no intervention.');
-        }
-
-        $now = Time::format($this->clock->now());
-        $this->db->execute(
-            'UPDATE social_job SET attempts = 0, dead_at = NULL, reserved_at = NULL, available_at = :now WHERE id = :id',
-            ['now' => $now, 'id' => $id],
-        );
-        $this->record($adminId, 'job.retry', 'job', $id, ['type' => (string) $row['type']]);
-
-        return $this->job($id);
+        return $this->jobsService->retryJob($adminId, $id);
     }
 
     public function deleteJob(string $adminId, string $id): void
     {
-        $row = $this->db->fetchOne('SELECT type FROM social_job WHERE id = :id', ['id' => $id]);
-        if ($row === null) {
-            throw AdminException::notFound('This job does not exist.');
-        }
-
-        $this->db->execute('DELETE FROM social_job WHERE id = :id', ['id' => $id]);
-        $this->record($adminId, 'job.delete', 'job', $id, ['type' => (string) $row['type']]);
+        $this->jobsService->deleteJob($adminId, $id);
     }
 
     public function retryDeadJobs(string $adminId): int
     {
-        $now = Time::format($this->clock->now());
-        $count = $this->db->execute(
-            'UPDATE social_job SET attempts = 0, dead_at = NULL, reserved_at = NULL, available_at = :now WHERE dead_at IS NOT NULL',
-            ['now' => $now],
-        );
-        $this->record($adminId, 'job.retry_all', 'job', null, ['count' => $count]);
-
-        return $count;
+        return $this->jobsService->retryDeadJobs($adminId);
     }
 
     public function purgeDeadJobs(string $adminId, int $olderThanDays = 7): int
     {
-        $olderThanDays = max(1, min(365, $olderThanDays));
-        $cutoff = Time::format($this->clock->now()->modify('-' . $olderThanDays . ' days'));
-        $count = $this->db->execute(
-            'DELETE FROM social_job WHERE dead_at IS NOT NULL AND dead_at <= :cutoff',
-            ['cutoff' => $cutoff],
-        );
-        $this->record($adminId, 'job.purge', 'job', null, ['count' => $count, 'older_than_days' => $olderThanDays]);
-
-        return $count;
+        return $this->jobsService->purgeDeadJobs($adminId, $olderThanDays);
     }
 
     public function runQueue(string $adminId): int
     {
-        $handled = $this->app->worker->runOnce(20);
-        $this->record($adminId, 'queue.run', null, null, ['handled' => $handled]);
-
-        return $handled;
+        return $this->jobsService->runQueue($adminId);
     }
 
     /**
@@ -2174,7 +2098,7 @@ final class AdminService
                 'mail_outbox_pending' => $this->intValue("SELECT COUNT(*) FROM mail_outbox WHERE status = 'pending'"),
                 'mail_outbox_failed' => $this->intValue("SELECT COUNT(*) FROM mail_outbox WHERE status = 'failed'"),
             ],
-            'dead_jobs' => array_map(fn (array $row): array => $this->jobRow($row), $dead),
+            'dead_jobs' => array_map(fn (array $row): array => $this->jobsService->jobRow($row), $dead),
         ];
     }
 
@@ -2521,65 +2445,6 @@ final class AdminService
     private function accountTargetExists(string $id): bool
     {
         return $this->accounts->find($id) !== null || str_starts_with($id, 'http');
-    }
-
-    /**
-     * @param array<string, mixed> $row
-     *
-     * @return array<string, mixed>
-     */
-    private function jobRow(array $row): array
-    {
-        $state = 'pending';
-        if ($row['dead_at'] !== null) {
-            $state = 'dead';
-        } elseif ($row['reserved_at'] !== null) {
-            $state = 'running';
-        }
-
-        return [
-            'id' => (string) $row['id'],
-            'type' => (string) $row['type'],
-            'state' => $state,
-            'attempts' => (int) $row['attempts'],
-            'available_at' => (string) $row['available_at'],
-            'reserved_at' => $row['reserved_at'] === null ? null : (string) $row['reserved_at'],
-            'dead_at' => $row['dead_at'] === null ? null : (string) $row['dead_at'],
-            'last_error' => ($row['last_error'] ?? null) === null ? null : (string) $row['last_error'],
-            'retryable' => $row['dead_at'] !== null,
-            'payload' => $this->decodeDetails($row['payload']),
-        ];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function job(string $id): array
-    {
-        $row = $this->db->fetchOne('SELECT * FROM social_job WHERE id = :id', ['id' => $id]);
-        if ($row === null) {
-            throw AdminException::notFound('This job does not exist.');
-        }
-
-        return $this->jobRow($row);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function queueCounts(): array
-    {
-        $oldest = $this->db->fetchValue(
-            'SELECT MIN(available_at) FROM social_job WHERE dead_at IS NULL AND reserved_at IS NULL',
-        );
-
-        return [
-            'pending' => $this->intValue('SELECT COUNT(*) FROM social_job WHERE dead_at IS NULL AND reserved_at IS NULL'),
-            'running' => $this->intValue('SELECT COUNT(*) FROM social_job WHERE dead_at IS NULL AND reserved_at IS NOT NULL'),
-            'dead' => $this->intValue('SELECT COUNT(*) FROM social_job WHERE dead_at IS NOT NULL'),
-            'total' => $this->intValue('SELECT COUNT(*) FROM social_job'),
-            'oldest_pending' => $oldest === null ? null : (string) $oldest,
-        ];
     }
 
     /**
