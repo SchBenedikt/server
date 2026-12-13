@@ -7,6 +7,7 @@ import { computed, ref, watch } from 'vue';
 import AppIcon from './AppIcon.vue';
 import { applyRelationship } from '../lib/account';
 import { getApi, loadErrorMessage } from '../lib/api';
+import { t } from '../lib/i18n';
 import { appState, showToast } from '../lib/state';
 import type { Account } from '../lib/types';
 
@@ -65,14 +66,14 @@ async function toggle(): Promise<void> {
 		emit('changed', relationship.following);
 		showToast(
 			relationship.following
-				? `You now follow @${account.id}.`
+				? t('profile.nowFollowing', { handle: `@${account.id}` })
 				: relationship.requested === true
-					? `Follow request sent to @${account.id}.`
-					: `You no longer follow @${account.id}.`,
+					? t('profile.followSent', { handle: `@${account.id}` })
+					: t('profile.unfollowed', { handle: `@${account.id}` }),
 			'success',
 		);
 	} catch (error) {
-		showToast(loadErrorMessage(error, 'The action failed.'), 'error');
+		showToast(loadErrorMessage(error, t('profile.followActionFailed')), 'error');
 	} finally {
 		busy.value = false;
 	}
@@ -94,13 +95,13 @@ async function toggle(): Promise<void> {
 		@click.stop="toggle"
 	>
 		<AppIcon :name="following ? 'check' : (requested ? 'clock' : 'plus')" :size="compact ? 14 : 16" />
-		<span>{{ following ? 'Following' : (requested ? 'Requested' : 'Follow') }}</span>
+		<span>{{ following ? t('profile.following') : (requested ? t('profile.requested') : t('profile.follow')) }}</span>
 	</button>
 	<a
 		v-else-if="appState.session.user === null && account !== null && !isSelf"
 		class="a-follow a-follow--compact"
 		href="/login"
 	>
-		Follow
+		{{ t('profile.follow') }}
 	</a>
 </template>

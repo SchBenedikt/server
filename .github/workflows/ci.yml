@@ -113,7 +113,14 @@ jobs:
         run: npm test --prefix ui
 
       - name: Committed UI bundle is current
-        run: git diff --exit-code -- public/ui
+        # --porcelain (not git diff) so newly generated lazy chunks are
+        # caught too — untracked files are invisible to git diff.
+        run: |
+          if [ -n "$(git status --porcelain -- public/ui)" ]; then
+            echo "public/ui bundle is stale or incomplete; rebuild (cd ui && npm run build) and commit the result:"
+            git status --porcelain -- public/ui
+            exit 1
+          fi
 
   e2e:
     # Browser release gate: boots a disposable instance via

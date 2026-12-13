@@ -3,7 +3,7 @@
  * SPDX-FileCopyrightText: 2026 Aloha Social contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useHostBridge } from '@alohasocial/ui';
 import type { AlohaHostBridge } from './bridge';
 import { adminSession, clearBridgeSession, moderatorSession, SESSION_EXPIRED_EVENT } from './bridge';
@@ -16,7 +16,9 @@ import RightRail from './components/RightRail.vue';
 import SidebarNav from './components/SidebarNav.vue';
 import ToastHost from './components/ToastHost.vue';
 import AboutView from './views/AboutView.vue';
-import AdminView from './views/AdminView.vue';
+// Admin and settings are rare destinations: keep them (and the admin
+// sections they pull in) out of the initial bundle every visitor downloads.
+const AdminView = defineAsyncComponent(() => import('./views/AdminView.vue'));
 import BlocksView from './views/BlocksView.vue';
 import BookmarksView from './views/BookmarksView.vue';
 import ConversationView from './views/ConversationView.vue';
@@ -44,7 +46,7 @@ import ProfileView from './views/ProfileView.vue';
 import ScheduledView from './views/ScheduledView.vue';
 import ReportsView from './views/ReportsView.vue';
 import SearchView from './views/SearchView.vue';
-import SettingsView from './views/SettingsView.vue';
+const SettingsView = defineAsyncComponent(() => import('./views/SettingsView.vue'));
 import TagView from './views/TagView.vue';
 import { setAccount } from './lib/account';
 import { configureApi, createApi, getApi } from './lib/api';

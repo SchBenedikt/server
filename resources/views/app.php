@@ -16,12 +16,15 @@ declare(strict_types=1);
  */
 
 // The bundle filenames never change, so browsers and CDNs would keep serving
-// the previous build. Tie the URLs to the file mtimes instead.
+// the previous build. Tie the URLs to a content hash instead of the mtime:
+// mtimes have one-second resolution and deploys that preserve timestamps
+// (tar/rsync) could point new HTML at a version string identical to the
+// cached old bundle.
 $assetVersion = static function (string $file): string {
     $path = __DIR__ . '/../../public/ui/' . $file;
-    $mtime = @filemtime($path);
+    $hash = @hash_file('sha256', $path);
 
-    return $mtime === false ? '' : '?v=' . $mtime;
+    return $hash === false ? '' : '?v=' . substr($hash, 0, 16);
 };
 ?>
 <link rel="icon" href="/ui/brand/favicon.svg" type="image/svg+xml">

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { describe, expect, it, vi } from 'vitest';
-import { labelFor, locale, resolveLocale, setLocale, t } from './i18n';
+import { catalogs, labelFor, locale, resolveLocale, setLocale, t } from './i18n';
 
 function stubBrowserLanguage(tag: string): void {
 	vi.stubGlobal('navigator', { language: tag, languages: [tag] });
@@ -52,6 +52,19 @@ describe('t', () => {
 		expect(locale.value).toBe('de');
 		setLocale(null);
 		expect(['en', 'de']).toContain(locale.value);
+	});
+});
+
+describe('catalogs', () => {
+	it('ship identical key sets in every locale (no silent English fallback)', () => {
+		const locales = Object.keys(catalogs);
+		expect(locales.length).toBeGreaterThanOrEqual(2);
+		const [first, ...rest] = locales.map((name) => new Set(Object.keys(catalogs[name] ?? {})));
+		for (const other of rest) {
+			const firstKeys = [...(first as Set<string>)].sort();
+			const otherKeys = [...other].sort();
+			expect(otherKeys).toEqual(firstKeys);
+		}
 	});
 });
 
