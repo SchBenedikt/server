@@ -3,7 +3,7 @@
  * SPDX-FileCopyrightText: 2026 Aloha Social contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { computed } from 'vue';
+import { computed, defineAsyncComponent } from 'vue';
 import AppIcon from '../components/AppIcon.vue';
 import PageHeader from '../components/PageHeader.vue';
 import { ADMIN_SECTIONS, adminSectionHint, adminSectionLabel } from '../lib/admin';
@@ -11,18 +11,20 @@ import type { AdminSection } from '../lib/admin';
 import { route } from '../lib/router';
 import { t } from '../lib/i18n';
 import { appState } from '../lib/state';
-import AdminAnnouncements from './admin/AdminAnnouncements.vue';
-import AdminAudit from './admin/AdminAudit.vue';
-import AdminErrors from './admin/AdminErrors.vue';
-import AdminFederation from './admin/AdminFederation.vue';
-import AdminInvitations from './admin/AdminInvitations.vue';
-import AdminModeration from './admin/AdminModeration.vue';
-import AdminOverview from './admin/AdminOverview.vue';
-import AdminPages from './admin/AdminPages.vue';
-import AdminQueue from './admin/AdminQueue.vue';
-import AdminReports from './admin/AdminReports.vue';
-import AdminSettings from './admin/AdminSettings.vue';
-import AdminUsers from './admin/AdminUsers.vue';
+// Each admin section is its own chunk: anonymous and regular members never
+// download the administration surfaces.
+const AdminAnnouncements = defineAsyncComponent(() => import('./admin/AdminAnnouncements.vue'));
+const AdminAudit = defineAsyncComponent(() => import('./admin/AdminAudit.vue'));
+const AdminErrors = defineAsyncComponent(() => import('./admin/AdminErrors.vue'));
+const AdminFederation = defineAsyncComponent(() => import('./admin/AdminFederation.vue'));
+const AdminInvitations = defineAsyncComponent(() => import('./admin/AdminInvitations.vue'));
+const AdminModeration = defineAsyncComponent(() => import('./admin/AdminModeration.vue'));
+const AdminOverview = defineAsyncComponent(() => import('./admin/AdminOverview.vue'));
+const AdminPages = defineAsyncComponent(() => import('./admin/AdminPages.vue'));
+const AdminQueue = defineAsyncComponent(() => import('./admin/AdminQueue.vue'));
+const AdminReports = defineAsyncComponent(() => import('./admin/AdminReports.vue'));
+const AdminSettings = defineAsyncComponent(() => import('./admin/AdminSettings.vue'));
+const AdminUsers = defineAsyncComponent(() => import('./admin/AdminUsers.vue'));
 
 const isAdmin = computed(() => appState.session.admin === true);
 const isModerator = computed(() => appState.session.moderator === true);

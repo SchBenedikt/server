@@ -60,6 +60,8 @@ final class AdminApiController
 
     private const REPORT_APPEAL_WINDOW = 3600;
 
+    private ?string $requestId = null;
+
     public function __construct(
         private readonly Runtime $runtime,
     ) {
@@ -67,6 +69,9 @@ final class AdminApiController
 
     public function handle(Request $request, ?AuthenticatedSession $session): ?Response
     {
+        $requestId = $request->attribute('request_id');
+        $this->requestId = is_string($requestId) ? $requestId : null;
+
         $path = $request->path;
         $isAdmin = str_starts_with($path, self::PREFIX);
         $isReport = $path === '/api/v1/host/reports'
@@ -670,6 +675,9 @@ final class AdminApiController
     private function error(int $status, string $code, string $message, array $fields = []): Response
     {
         $error = ['code' => $code, 'message' => $message];
+        if ($this->requestId !== null) {
+            $error['request_id'] = $this->requestId;
+        }
         if ($fields !== []) {
             $error['fields'] = $fields;
         }

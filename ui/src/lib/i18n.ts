@@ -1401,6 +1401,8 @@ const en: Messages = {
 	'profile.unfollowBsky': 'You no longer follow {handle} on Bluesky.',
 	'profile.unfollowFailed': 'The unfollow failed.',
 	'profile.unfollowed': 'You no longer follow {handle}.',
+	'profile.nowFollowing': 'You now follow {handle}.',
+	'profile.followActionFailed': 'The action failed.',
 	'profile.unfollowRequestFailed': 'The unfollow request failed.',
 	'profile.linkCopied': 'Profile link copied.',
 	'profile.linkPrompt': 'Profile link',
@@ -2014,10 +2016,10 @@ const en: Messages = {
 	'aq.filter.dead': 'Failed',
 	'aq.state.pending': 'Pending',
 	'aq.state.running': 'Running',
-	'aq.state.dead': 'Tot',
+	'aq.state.dead': 'Dead',
 	'aq.retryDead': 'Retry dead jobs',
 	'aq.deleteOld': 'Delete old jobs',
-	'aq.colType': 'Typ',
+	'aq.colType': 'Type',
 	'aq.colStatus': 'Status',
 	'aq.colAttempts': 'Attempts',
 	'aq.colDue': 'Due',
@@ -3634,6 +3636,8 @@ const de: Messages = {
 	'profile.unfollowBsky': 'Du folgst {handle} nicht mehr auf Bluesky.',
 	'profile.unfollowFailed': 'Das Entfolgen ist fehlgeschlagen.',
 	'profile.unfollowed': 'Du folgst {handle} nicht mehr.',
+	'profile.nowFollowing': 'Du folgst {handle} jetzt.',
+	'profile.followActionFailed': 'Die Aktion ist fehlgeschlagen.',
 	'profile.unfollowRequestFailed': 'Die Entfolgeanfrage ist fehlgeschlagen.',
 	'profile.linkCopied': 'Profil-Link kopiert.',
 	'profile.linkPrompt': 'Profil-Link',
@@ -4486,7 +4490,7 @@ const de: Messages = {
 	'route.notFound': 'Nicht gefunden',
 };
 
-const catalogs: Record<string, Messages> = { en, de };
+export const catalogs: Record<string, Messages> = { en, de };
 
 export const locale = ref('en');
 
