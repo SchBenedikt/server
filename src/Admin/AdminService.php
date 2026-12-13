@@ -25,8 +25,6 @@ use AlohaSocial\Server\Accounts\Account;
 use AlohaSocial\Server\Accounts\AccountRepository;
 use AlohaSocial\Server\Accounts\EmailChangeService;
 use AlohaSocial\Server\Accounts\Invitations;
-use AlohaSocial\Server\Auth\AtprotoSessionRepository;
-use AlohaSocial\Server\Auth\MastodonOAuthRepository;
 use AlohaSocial\Server\Auth\PasswordHasher;
 use AlohaSocial\Server\Auth\PasswordPolicy;
 use AlohaSocial\Server\Auth\SessionManager;
@@ -117,10 +115,6 @@ final class AdminService
 
     private array $taskWriteThrottle = [];
 
-    private readonly AtprotoSessionRepository $atprotoSessions;
-
-    private readonly MastodonOAuthRepository $mastodonOAuth;
-
     private readonly DomainAllows $domainAllows;
 
     private readonly MediaBlocks $mediaBlocks;
@@ -128,6 +122,8 @@ final class AdminService
     private readonly AdminJobsService $jobsService;
 
     private readonly AdminReportsService $reportsService;
+
+    private readonly AdminUsersService $usersService;
 
     public function __construct(
         private readonly Connection $db,
@@ -144,8 +140,6 @@ final class AdminService
         private readonly ?Invitations $invitations = null,
         private readonly ?MailOutbox $mailOutbox = null,
     ) {
-        $this->atprotoSessions = new AtprotoSessionRepository($db);
-        $this->mastodonOAuth = new MastodonOAuthRepository($db);
         $this->domainAllows = new DomainAllows($db);
         $this->mediaBlocks = new MediaBlocks($db);
         $this->jobsService = new AdminJobsService(
@@ -159,6 +153,18 @@ final class AdminService
             $clock,
             $accounts,
             $config,
+            fn (string $actor, string $action, ?string $targetType, ?string $targetId, array $details) => $this->record($actor, $action, $targetType, $targetId, $details),
+        );
+        $this->usersService = new AdminUsersService(
+            $db,
+            $clock,
+            $accounts,
+            $hasher,
+            $sessions,
+            $app,
+            $config,
+            $emailChange,
+            $mailOutbox,
             fn (string $actor, string $action, ?string $targetType, ?string $targetId, array $details) => $this->record($actor, $action, $targetType, $targetId, $details),
         );
     }
@@ -419,41 +425,14 @@ final class AdminService
     }
 
     /**
+     * Account administration lives in {@see AdminUsersService}; these
+     * methods are the facade the HTTP layer already calls.
+     *
      * @return array<string, mixed>
      */
     public function users(string $query = '', int $page = 1, int $perPage = 20): array
     {
-        $perPage = max(5, min(100, $perPage));
-        $page = max(1, $page);
-        $offset = ($page - 1) * $perPage;
-        $query = trim($query);
-
-        $where = '';
-        $parameters = [];
-        if ($query !== '') {
-            $where = ' WHERE (handle LIKE :query OR email LIKE :query OR display_name LIKE :query)';
-            $parameters['query'] = '%' . $query . '%';
-        }
-
-        $total = $this->intValue('SELECT COUNT(*) FROM account' . $where, $parameters);
-
-        $rows = $this->db->fetchAll(
-            'SELECT a.id, a.handle, a.email, a.pending_email, a.email_verified_at, a.role, a.display_name, a.created_at, a.disabled_at, a.disabled_reason,'
-            . ' (SELECT COUNT(*) FROM social_post p WHERE p.author_id = a.id AND p.deleted_at IS NULL) AS post_count,'
-            . ' (SELECT COUNT(*) FROM social_follower f WHERE f.local_user_id = a.id) AS follower_count,'
-            . ' (SELECT COUNT(*) FROM social_following g WHERE g.local_user_id = a.id) AS following_count'
-            . ' FROM account a' . $where . ' ORDER BY a.created_at DESC, a.handle ASC'
-            . ' LIMIT ' . $perPage . ' OFFSET ' . $offset,
-            $parameters,
-        );
-
-        return [
-            'users' => array_map(fn (array $row): array => $this->userRow($row), $rows),
-            'total' => $total,
-            'page' => $page,
-            'per_page' => $perPage,
-            'pages' => max(1, (int) ceil($total / $perPage)),
-        ];
+        return $this->usersService->users($query, $page, $perPage);
     }
 
     /**
@@ -467,49 +446,7 @@ final class AdminService
         string $role = Account::ROLE_USER,
         ?string $displayName = null,
     ): array {
-        $handle = strtolower(trim($handle));
-        $email = strtolower(trim($email));
-        $role = strtolower(trim($role));
-        $displayName = $displayName === null ? null : trim($displayName);
-
-        $fields = [];
-        if (preg_match('/^[a-z0-9][a-z0-9_-]{1,29}$/', $handle) !== 1) {
-            $fields['handle'] = '2–30 characters: lowercase letters, digits, "_" or "-".';
-        }
-        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-            $fields['email'] = 'Please enter a valid email address.';
-        }
-        $passwordError = PasswordPolicy::error($password);
-        if ($passwordError !== null) {
-            $fields['password'] = $passwordError;
-        }
-        if (!in_array($role, [Account::ROLE_ADMIN, Account::ROLE_MODERATOR, Account::ROLE_USER], true)) {
-            $fields['role'] = 'Unknown role.';
-        }
-        if ($displayName !== null && mb_strlen($displayName) > 80) {
-            $fields['display_name'] = 'At most 80 characters.';
-        }
-        if ($fields !== []) {
-            throw AdminException::invalid('Please check the account details.', $fields);
-        }
-
-        if ($this->accounts->exists($handle, $email)) {
-            throw AdminException::conflict('Handle or email address is already in use.');
-        }
-
-        $account = $this->accounts->create(
-            $handle,
-            $email,
-            $this->hasher->hash($password),
-            $role,
-            $displayName,
-        );
-
-        $this->record($adminId, 'user.create', 'account', $account->id, [
-            'role' => $account->role,
-        ]);
-
-        return $this->user($account->id);
+        return $this->usersService->createUser($adminId, $handle, $email, $password, $role, $displayName);
     }
 
     /**
@@ -521,50 +458,7 @@ final class AdminService
         ?string $displayName = null,
         ?string $role = null,
     ): array {
-        $target = $this->requireUser($id);
-
-        if ($role !== null) {
-            $role = strtolower(trim($role));
-            if (!in_array($role, [Account::ROLE_ADMIN, Account::ROLE_MODERATOR, Account::ROLE_USER], true)) {
-                throw AdminException::invalid('Unknown role.', ['role' => 'admin, moderator or user.']);
-            }
-
-            if ($target->role === Account::ROLE_ADMIN
-                && $role !== Account::ROLE_ADMIN
-                && $this->activeAdminCount() <= 1
-            ) {
-                throw AdminException::conflict('The last active administrator cannot be demoted.');
-            }
-
-            if ($role !== $target->role) {
-                // Atomic last-admin guard: covers the race where two admins
-                // demote/disable each other concurrently after both passed
-                // the count check above.
-                if ($target->role === Account::ROLE_ADMIN && $role !== Account::ROLE_ADMIN) {
-                    if (!$this->accounts->demoteUnlessLastAdmin($id, $role)) {
-                        throw AdminException::conflict('The last active administrator cannot be demoted.');
-                    }
-                } else {
-                    $this->accounts->updateRole($id, $role);
-                }
-                $this->record($adminId, 'user.role', 'account', $id, [
-                    'from' => $target->role,
-                    'to' => $role,
-                ]);
-            }
-        }
-
-        if ($displayName !== null) {
-            $displayName = trim($displayName);
-            if (mb_strlen($displayName) > 80) {
-                throw AdminException::invalid('The display name is too long.', ['display_name' => 'At most 80 characters.']);
-            }
-
-            $this->accounts->updateDisplayName($id, $displayName === '' ? null : $displayName);
-            $this->record($adminId, 'user.display_name', 'account', $id, []);
-        }
-
-        return $this->user($id);
+        return $this->usersService->updateUser($adminId, $id, $displayName, $role);
     }
 
     /**
@@ -572,41 +466,7 @@ final class AdminService
      */
     public function disableUser(string $adminId, string $id): array
     {
-        $target = $this->requireUser($id);
-        if ($id === $adminId) {
-            throw AdminException::conflict('You cannot deactivate your own account.');
-        }
-        if ($target->isDisabled()) {
-            return $this->user($id);
-        }
-        if ($target->role === Account::ROLE_ADMIN && $this->activeAdminCount() <= 1) {
-            throw AdminException::conflict('The last active administrator cannot be deactivated.');
-        }
-
-        // Atomic last-admin guard (single conditional UPDATE) closes the
-        // demote-vs-disable race between the last two administrators.
-        if ($target->role === Account::ROLE_ADMIN) {
-            if (!$this->accounts->disableUnlessLastAdmin($id)) {
-                throw AdminException::conflict('The last active administrator cannot be deactivated.');
-            }
-        } else {
-            $this->accounts->disable($id);
-        }
-        // A suspended account must not complete an in-flight email move.
-        $this->emailChange?->cancelForAccount($id);
-        // Outstanding registration-verification links die with the
-        // suspension; a later explicit re-enable can issue a fresh one.
-        $this->db->execute('DELETE FROM email_verification WHERE account_id = :id', ['id' => $id]);
-        $cancelled = $this->app->queue->cancelBySubject(JobSubject::account($id));
-        $revoked = $this->sessions->revokeAccount($id);
-        $revoked += $this->atprotoSessions->deleteForAccount($id);
-        $revoked += $this->mastodonOAuth->revokeAccount($id, Time::format($this->clock->now()));
-        $this->record($adminId, 'user.disable', 'account', $id, [
-            'sessions_revoked' => $revoked,
-            'jobs_cancelled' => $cancelled,
-        ]);
-
-        return $this->user($id);
+        return $this->usersService->disableUser($adminId, $id);
     }
 
     /**
@@ -614,71 +474,17 @@ final class AdminService
      */
     public function enableUser(string $adminId, string $id): array
     {
-        $target = $this->requireUser($id);
-        $deletion = $this->app->accountData?->deletionStatus($id);
-        if ($deletion !== null && $deletion->state !== AccountDeletion::ACTIVE) {
-            throw AdminException::conflict('An account with an active or completed deletion cannot be reactivated.');
-        }
-
-        $this->accounts->enable($id);
-        $this->record($adminId, 'user.enable', 'account', $id, [
-            'previous_state' => $target->disabledReason,
-        ]);
-
-        // Approving a pending registration tells the member their account
-        // is live; the mail is deduplicated per disable event so a later
-        // suspension/approval cycle notifies again.
-        if ($target->isAwaitingRegistration() && $this->mailOutbox !== null) {
-            $this->mailOutbox->enqueue(
-                MailOutbox::KIND_ACCOUNT_APPROVED,
-                $id,
-                'approved:' . $id . ':' . (string) $target->disabledAt,
-                $target->email,
-                'Your account on ' . $this->config->instanceName . ' is approved',
-                "Hello " . $target->name() . ",\n\n"
-                . "an administrator approved the account @" . $target->handle . " on " . $this->config->instanceUrl . ".\n"
-                . "You can sign in now.\n",
-            );
-        }
-
-        return $this->user($id);
+        return $this->usersService->enableUser($adminId, $id);
     }
 
     public function resetPassword(string $adminId, string $id, string $password): int
     {
-        $this->requireUser($id);
-        $passwordError = PasswordPolicy::error($password);
-        if ($passwordError !== null) {
-            throw AdminException::invalid($passwordError, [
-                'password' => $passwordError,
-            ]);
-        }
-
-        $this->accounts->updatePasswordHash($id, $this->hasher->hash($password));
-        $revoked = $this->sessions->revokeAccount($id);
-        $revoked += $this->atprotoSessions->deleteForAccount($id);
-        $revoked += $this->mastodonOAuth->revokeAccount($id, Time::format($this->clock->now()));
-        // A credential reset must also kill everything minted under the old
-        // password: outstanding MFA login challenges and any pending
-        // email-address change (whose link is already in a possibly hostile
-        // mailbox). Without this the old owner of a compromised account
-        // keeps a takeover path after the admin "locked" the account.
-        $this->db->execute('DELETE FROM mfa_pending WHERE account_id = :id', ['id' => $id]);
-        $this->emailChange?->cancelForAccount($id);
-        $this->record($adminId, 'user.password', 'account', $id, ['sessions_revoked' => $revoked]);
-
-        return $revoked;
+        return $this->usersService->resetPassword($adminId, $id, $password);
     }
 
     public function revokeSessions(string $adminId, string $id): int
     {
-        $this->requireUser($id);
-        $revoked = $this->sessions->revokeAccount($id);
-        $revoked += $this->atprotoSessions->deleteForAccount($id);
-        $revoked += $this->mastodonOAuth->revokeAccount($id, Time::format($this->clock->now()));
-        $this->record($adminId, 'user.sessions', 'account', $id, ['sessions_revoked' => $revoked]);
-
-        return $revoked;
+        return $this->usersService->revokeSessions($adminId, $id);
     }
 
     /**
@@ -1890,64 +1696,6 @@ final class AdminService
         ], $rows);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function user(string $id): array
-    {
-        $row = $this->db->fetchOne(
-            'SELECT a.id, a.handle, a.email, a.pending_email, a.email_verified_at, a.role, a.display_name, a.created_at, a.disabled_at, a.disabled_reason,'
-            . ' (SELECT COUNT(*) FROM social_post p WHERE p.author_id = a.id AND p.deleted_at IS NULL) AS post_count,'
-            . ' (SELECT COUNT(*) FROM social_follower f WHERE f.local_user_id = a.id) AS follower_count,'
-            . ' (SELECT COUNT(*) FROM social_following g WHERE g.local_user_id = a.id) AS following_count'
-            . ' FROM account a WHERE a.id = :id',
-            ['id' => $id],
-        );
-        if ($row === null) {
-            throw AdminException::notFound('This account does not exist.');
-        }
-
-        return $this->userRow($row);
-    }
-
-    /**
-     * @param array<string, mixed> $row
-     *
-     * @return array<string, mixed>
-     */
-    private function userRow(array $row): array
-    {
-        return [
-            'id' => (string) $row['id'],
-            'handle' => (string) $row['handle'],
-            'email' => (string) $row['email'],
-            'pending_email' => $row['pending_email'] === null ? null : (string) $row['pending_email'],
-            'email_verified_at' => $row['email_verified_at'] === null ? null : (string) $row['email_verified_at'],
-            'role' => (string) $row['role'],
-            'display_name' => $row['display_name'] === null ? null : (string) $row['display_name'],
-            'created_at' => (string) $row['created_at'],
-            'disabled_at' => $row['disabled_at'] === null ? null : (string) $row['disabled_at'],
-            'disabled_reason' => ($row['disabled_reason'] ?? null) === null ? null : (string) $row['disabled_reason'],
-            'posts' => (int) ($row['post_count'] ?? 0),
-            'followers' => (int) ($row['follower_count'] ?? 0),
-            'following' => (int) ($row['following_count'] ?? 0),
-        ];
-    }
-
-    private function requireUser(string $id): Account
-    {
-        $account = $this->accounts->find($id);
-        if ($account === null) {
-            throw AdminException::notFound('This account does not exist.');
-        }
-
-        return $account;
-    }
-
-    private function activeAdminCount(): int
-    {
-        return $this->accounts->activeAdminCount();
-    }
 
     /**
      * Normalizes a domain-block target to a bare lowercase host. Throws the
@@ -2329,7 +2077,7 @@ final class AdminService
             . ' FROM account ORDER BY created_at DESC LIMIT ' . max(1, $limit),
         );
 
-        return array_map(fn (array $row): array => $this->userRow($row), $rows);
+        return array_map(fn (array $row): array => $this->usersService->userRow($row), $rows);
     }
 
     /**
