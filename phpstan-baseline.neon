@@ -133,12 +133,6 @@ parameters:
 			path: src/Admin/AdminService.php
 
 		-
-			message: '#^Strict comparison using \!\=\= between ''moderator''\|''user'' and ''admin'' will always evaluate to true\.$#'
-			identifier: notIdentical.alwaysTrue
-			count: 1
-			path: src/Admin/AdminService.php
-
-		-
 			message: '#^Strict comparison using \=\=\= between string and null will always evaluate to false\.$#'
 			identifier: identical.alwaysFalse
 			count: 1
