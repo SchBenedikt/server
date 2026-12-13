@@ -1189,6 +1189,23 @@ final class AdminTest extends TestCase
         self::assertSame(200, $modDry->status);
         self::assertSame(['new' => 1, 'duplicate' => 0, 'invalid' => 0], $this->decoded($modDry)['counts']);
 
+        // Regression: domain blocks are instance policy and stay
+        // administrator-only on BOTH moderation surfaces — a moderator must
+        // not mass-block domains through bulk/single moderation while the
+        // dedicated import route already refuses them.
+        $modBulk = $server->json('POST', '/api/v1/host/admin/moderation/bulk', [
+            'kind' => 'block_domain',
+            'targets' => ['evil.example'],
+            'apply' => true,
+        ], $mod['cookies'], $mod['csrf']);
+        self::assertSame(403, $modBulk->status, $modBulk->body);
+
+        $modSingle = $server->json('POST', '/api/v1/host/admin/moderation', [
+            'kind' => 'block_domain',
+            'target' => 'evil.example',
+        ], $mod['cookies'], $mod['csrf']);
+        self::assertSame(403, $modSingle->status, $modSingle->body);
+
         $audit = $this->decoded($server->send('GET', '/api/v1/host/admin/audit', ['cookies' => $cookies]));
         self::assertContains('moderation.bulk', array_column($audit['entries'], 'action'));
     }

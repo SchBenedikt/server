@@ -188,7 +188,7 @@ final class AdminApiController
                 }
             }
 
-            return $this->admin($request, $userId);
+            return $this->admin($request, $userId, $account?->isModerator() === true && $account->isAdmin() !== true);
         } catch (CommunityException $exception) {
             return $this->error(
                 $exception->status,
@@ -239,7 +239,7 @@ final class AdminApiController
         return false;
     }
 
-    private function admin(Request $request, string $userId): Response
+    private function admin(Request $request, string $userId, bool $isModerator = false): Response
     {
         $path = $request->path;
         $method = $request->method;
@@ -433,6 +433,14 @@ final class AdminApiController
         if ($method === 'POST' && $path === self::PREFIX . '/moderation') {
             $body = $this->jsonBody($request);
 
+            // Domain blocks are instance policy (like the domain-block
+            // import below): moderators may moderate actors, but writing
+            // federation-wide blocks stays administrator-only on BOTH the
+            // single and bulk surfaces.
+            if ($isModerator && strtolower($this->text($body, 'kind')) === 'block_domain') {
+                return $this->error(403, 'forbidden', 'Domain blocks are instance policy: administrators only.');
+            }
+
             return Response::json([
                 'action' => $this->runtime->admin->applyModeration(
                     $userId,
@@ -455,6 +463,10 @@ final class AdminApiController
             $apply = $body['apply'] ?? false;
             if (!is_bool($apply)) {
                 throw AdminException::invalid('apply must be a boolean.', ['apply' => 'true or false']);
+            }
+
+            if ($isModerator && strtolower($this->text($body, 'kind')) === 'block_domain') {
+                return $this->error(403, 'forbidden', 'Domain blocks are instance policy: administrators only.');
             }
 
             return Response::json($this->runtime->admin->bulkModeration(

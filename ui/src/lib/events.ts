@@ -4,8 +4,8 @@
  */
 import type { RemoteEngagementUpdate, TimelineItem } from './types';
 
-type PostListener = (post: TimelineItem, live: boolean) => void;
-type DeleteListener = (postId: string, live: boolean) => void;
+type PostListener = (post: TimelineItem, live?: boolean) => void;
+type DeleteListener = (postId: string, live?: boolean) => void;
 type EngagementListener = (update: RemoteEngagementUpdate) => void;
 
 const createdListeners = new Set<PostListener>();

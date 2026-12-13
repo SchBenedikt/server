@@ -6,7 +6,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useHostBridge } from '@alohasocial/ui';
 import type { AlohaHostBridge } from './bridge';
-import { adminSession, moderatorSession } from './bridge';
+import { adminSession, clearBridgeSession, moderatorSession, SESSION_EXPIRED_EVENT } from './bridge';
 import AppIcon from './components/AppIcon.vue';
 import Avatar from './components/Avatar.vue';
 import ComposerModal from './components/ComposerModal.vue';
@@ -258,6 +258,20 @@ function onVisibilityChange(): void {
 	}
 }
 
+function onSessionExpired(): void {
+	// The server rejected our session cookie (expired, revoked in another
+	// tab/device, or role changed server-side). Drop the local identity so
+	// the shell renders signed-out instead of offering dead actions; views
+	// keyed on appState.session.user re-render their signed-out panels.
+	if (appState.session.user === null) {
+		return;
+	}
+	clearBridgeSession();
+	setSession(null);
+	setUnread(0);
+	navigate('/');
+}
+
 onMounted(async () => {
 	stopRouter = initRouter();
 	await bootstrap();
@@ -265,12 +279,14 @@ onMounted(async () => {
 		void refreshUnread();
 	}, 60_000);
 	document.addEventListener('visibilitychange', onVisibilityChange);
+	window.addEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
 });
 
 onBeforeUnmount(() => {
 	stopRouter?.();
 	window.clearInterval(unreadTimer);
 	document.removeEventListener('visibilitychange', onVisibilityChange);
+	window.removeEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
 });
 
 watch(route, () => {

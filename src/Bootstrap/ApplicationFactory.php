@@ -680,6 +680,14 @@ final class ApplicationFactory
             );
         }
 
+        // Drift (edited applied migration, or a database newer than this
+        // code) must fail at boot with a clear message, not weeks later
+        // inside the updater or as a stray 500.
+        $drift = $runner->drift();
+        if ($drift !== null) {
+            throw new SchemaNotReady(SchemaNotReady::KIND_DRIFT, $drift);
+        }
+
         try {
             CoreSchemaFingerprint::assertCurrent($database);
         } catch (RuntimeException $exception) {

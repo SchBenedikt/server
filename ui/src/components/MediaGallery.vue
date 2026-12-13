@@ -20,7 +20,18 @@ const props = defineProps<{
 	media: 'image' | 'video';
 }>();
 
-const timeline = useTimeline(() => ({ kind: props.kind, media: props.media }));
+// Destructured so template expressions unwrap the refs (nested plain-object
+// refs are not unwrapped: `timeline.error !== ''` compared a Ref object,
+// always truthy, and the load-more button stayed disabled forever).
+const {
+	posts: timelinePosts,
+	error: timelineError,
+	loading,
+	loadingMore,
+	hasMore,
+	loaded,
+	loadMore,
+} = useTimeline(() => ({ kind: props.kind, media: props.media }));
 
 interface Cell {
 	key: string;
@@ -47,7 +58,7 @@ function matches(attachment: Attachment): boolean {
 
 const cells = computed<Cell[]>(() => {
 	const out: Cell[] = [];
-	for (const post of timeline.posts.value) {
+	for (const post of timelinePosts.value) {
 		for (const attachment of post.attachments ?? []) {
 			if (matches(attachment)) {
 				out.push({ key: attachment.id, post, attachment, video: isVideo(attachment) });
@@ -98,10 +109,10 @@ function thumb(cell: Cell): string {
 			</li>
 		</ul>
 
-		<p v-if="timeline.error !== ''" class="a-mediagrid__error" role="alert">
-			{{ timeline.error }}
+		<p v-if="timelineError !== ''" class="a-mediagrid__error" role="alert">
+			{{ timelineError }}
 		</p>
-		<p v-else-if="timeline.loaded && cells.length === 0" class="a-muted">
+		<p v-else-if="loaded && cells.length === 0" class="a-muted">
 			{{ t('media.emptyGrid') }}
 		</p>
 
@@ -109,10 +120,10 @@ function thumb(cell: Cell): string {
 			<button
 				type="button"
 				class="a-btn a-btn--ghost"
-				:disabled="timeline.loading || timeline.loadingMore || !timeline.hasMore"
-				@click="timeline.loadMore()"
+				:disabled="loading || loadingMore || !hasMore"
+				@click="loadMore()"
 			>
-				{{ timeline.loadingMore ? t('common.loading') : t('media.loadMore') }}
+				{{ loadingMore ? t('common.loading') : t('media.loadMore') }}
 			</button>
 		</div>
 	</div>

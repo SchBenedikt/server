@@ -20,6 +20,7 @@ final class SchemaNotReady extends RuntimeException
     public const KIND_INSTALL = 'install';
     public const KIND_PENDING = 'pending';
     public const KIND_FINGERPRINT = 'fingerprint';
+    public const KIND_DRIFT = 'drift';
 
     public function __construct(
         public readonly string $kind,

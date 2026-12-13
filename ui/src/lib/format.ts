@@ -175,8 +175,9 @@ export function isLocalPostId(id: string | null | undefined): boolean {
 }
 
 export function postRouteId(post: TimelineItem): string | null {
-	if (isLocalPostId(post.object_id)) {
-		return post.object_id;
+	const objectId = post.object_id;
+	if (typeof objectId === 'string' && objectId !== '' && !isRemoteId(objectId)) {
+		return objectId;
 	}
 
 	return isLocalPostId(post.id) ? post.id : null;

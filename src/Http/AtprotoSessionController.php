@@ -148,6 +148,18 @@ final class AtprotoSessionController
             return $this->error(401, 'AuthenticationRequired', 'Invalid identifier or password.');
         }
 
+        // The web login stops after the password for MFA-enrolled accounts;
+        // a password-only XRPC session must not become the side door around
+        // the second factor. ATProto clients cannot answer a TOTP challenge,
+        // so MFA accounts are refused here until a web session exists.
+        if ($this->runtime->mfa->isEnabled($account->id)) {
+            return $this->error(
+                403,
+                'MfaRequired',
+                'Two-factor authentication is enabled for this account. Sign in through the web interface first; ATProto clients cannot complete the second-factor challenge.',
+            );
+        }
+
         $identity = $this->runtime->pdsRepository->identityForUser($account->id);
         if ($identity === null) {
             return $this->error(
@@ -213,7 +225,9 @@ final class AtprotoSessionController
 
         $now = Time::format($this->runtime->clock->now());
         $refreshHash = hash('sha256', $raw);
-        $accountId = $this->sessions->accountForRefresh($refreshHash, $now);
+        // Atomic claim: only the caller whose DELETE consumed the row may
+        // proceed. A replayed or raced token fails closed here.
+        $accountId = $this->sessions->consumeRefresh($refreshHash, $now);
         if ($accountId === null) {
             return $this->error(401, 'AuthenticationRequired', 'The refresh token is invalid or expired.');
         }
@@ -228,7 +242,6 @@ final class AtprotoSessionController
             return $this->error(409, 'RepoNotFound', 'This account has no AT Protocol repository.');
         }
 
-        $this->sessions->deleteByRefresh($refreshHash);
         $tokens = $this->issue($account, $identity->did, $identity->handle);
 
         return Response::json($this->sessionPayload($account, $identity->did, $identity->handle, $tokens));

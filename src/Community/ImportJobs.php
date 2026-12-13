@@ -147,25 +147,36 @@ final class ImportJobs
             'not_transferred' => $preview['not_transferred'],
         ];
 
-        $this->db->execute(
-            'INSERT INTO account_import_job'
-            . ' (id, account_id, status, format, version, document, sections, checkpoint,'
-            . ' error, created_at, updated_at, started_at, finished_at)'
-            . ' VALUES (:id, :account, :status, :format, :version, :document, :sections,'
-            . ' :checkpoint, NULL, :created, :updated, NULL, NULL)',
-            [
-                'id' => $id,
-                'account' => $account->id,
-                'status' => self::STATUS_QUEUED,
-                'format' => Imports::FORMAT,
-                'version' => Imports::SUPPORTED_VERSION,
-                'document' => $this->box->seal($encoded),
-                'sections' => $sections === null ? null : json_encode(array_values($sections), JSON_THROW_ON_ERROR),
-                'checkpoint' => json_encode($checkpoint, JSON_THROW_ON_ERROR),
-                'created' => $now,
-                'updated' => $now,
-            ],
-        );
+        try {
+            $this->db->execute(
+                'INSERT INTO account_import_job'
+                . ' (id, account_id, status, format, version, document, sections, checkpoint,'
+                . ' error, created_at, updated_at, started_at, finished_at)'
+                . ' VALUES (:id, :account, :status, :format, :version, :document, :sections,'
+                . ' :checkpoint, NULL, :created, :updated, NULL, NULL)',
+                [
+                    'id' => $id,
+                    'account' => $account->id,
+                    'status' => self::STATUS_QUEUED,
+                    'format' => Imports::FORMAT,
+                    'version' => Imports::SUPPORTED_VERSION,
+                    'document' => $this->box->seal($encoded),
+                    'sections' => $sections === null ? null : json_encode(array_values($sections), JSON_THROW_ON_ERROR),
+                    'checkpoint' => json_encode($checkpoint, JSON_THROW_ON_ERROR),
+                    'created' => $now,
+                    'updated' => $now,
+                ],
+            );
+        } catch (\AlohaSocial\Core\Platform\Db\DatabaseException $exception) {
+            // The partial unique index (one active job per account) is the
+            // atomic backstop for two concurrent creates that both passed
+            // the activeCount() check above.
+            if ($this->activeCount($account->id) > 0) {
+                throw new CommunityException(409, 'import_running', 'An import is already running for this account.');
+            }
+
+            throw $exception;
+        }
 
         $row = $this->findRow($account->id, $id);
         if ($row === null) {
@@ -228,9 +239,11 @@ final class ImportJobs
             $this->finish($jobId, self::STATUS_CANCELLED);
         } elseif ($status === self::STATUS_RUNNING) {
             $this->db->execute(
-                'UPDATE account_import_job SET status = :status, updated_at = :now WHERE id = :id',
+                'UPDATE account_import_job SET status = :status, updated_at = :now'
+                . ' WHERE id = :id AND status = :running',
                 [
                     'status' => self::STATUS_CANCEL_REQUESTED,
+                    'running' => self::STATUS_RUNNING,
                     'now' => Time::format($this->clock->now()),
                     'id' => $jobId,
                 ],
@@ -260,9 +273,12 @@ final class ImportJobs
         }
 
         $this->db->execute(
-            'UPDATE account_import_job SET status = :status, error = NULL, updated_at = :now WHERE id = :id',
+            'UPDATE account_import_job SET status = :status, error = NULL, updated_at = :now'
+            . ' WHERE id = :id AND status IN (:failed, :cancelled)',
             [
                 'status' => self::STATUS_QUEUED,
+                'failed' => self::STATUS_FAILED,
+                'cancelled' => self::STATUS_CANCELLED,
                 'now' => Time::format($this->clock->now()),
                 'id' => $jobId,
             ],
@@ -327,14 +343,22 @@ final class ImportJobs
         $outcome['note'] = 'Reversed the private markers recorded by mapped sections; local graph sections federate their own Undo activities and are not covered.';
 
         $checkpoint['rollback'] = $outcome;
-        $this->db->execute(
-            'UPDATE account_import_job SET checkpoint = :checkpoint, updated_at = :now WHERE id = :id',
+        // Compare-and-swap on the status read at entry: if the job changed
+        // state while the undo ran (claimed by a worker, resumed, ...),
+        // this write must not silently overwrite the winner's checkpoint.
+        $written = $this->db->execute(
+            'UPDATE account_import_job SET checkpoint = :checkpoint, updated_at = :now'
+            . ' WHERE id = :id AND status = :expected_status',
             [
                 'checkpoint' => json_encode($checkpoint, JSON_THROW_ON_ERROR),
                 'now' => Time::format($this->clock->now()),
                 'id' => $jobId,
+                'expected_status' => $status,
             ],
         );
+        if ($written !== 1) {
+            throw new CommunityException(409, 'import_changed', 'The import changed state while rolling back; reload and retry.');
+        }
 
         $detail = $this->summary($this->ownedRow($accountId, $jobId));
         $detail['rollback'] = $outcome;
@@ -445,12 +469,21 @@ final class ImportJobs
                 return;
             }
 
-            $this->saveCheckpoint($jobId, [
+            if (!$this->saveCheckpoint($jobId, [
                 'order' => $order,
                 'results' => $results,
                 'source' => $checkpoint['source'] ?? null,
                 'not_transferred' => $checkpoint['not_transferred'] ?? [],
-            ]);
+            ])) {
+                // Lost the claim (cancelled or requeued elsewhere under us):
+                // stop instead of writing over the winning state.
+                $current = $this->row($jobId);
+                if ($current !== null && (string) $current['status'] === self::STATUS_CANCEL_REQUESTED) {
+                    $this->finish($jobId, self::STATUS_CANCELLED);
+                }
+
+                return;
+            }
         }
 
         $report = [
@@ -468,11 +501,14 @@ final class ImportJobs
 
         $checkpoint['results'] = $results;
         $checkpoint['report'] = $report;
+        // Guarded by the running claim: a cancel that landed while the last
+        // section ran must not be overwritten back to completed.
         $this->db->execute(
             'UPDATE account_import_job SET status = :status, checkpoint = :checkpoint,'
-            . ' updated_at = :now, finished_at = :now WHERE id = :id',
+            . ' updated_at = :now, finished_at = :now WHERE id = :id AND status = :running',
             [
                 'status' => self::STATUS_COMPLETED,
+                'running' => self::STATUS_RUNNING,
                 'checkpoint' => json_encode($checkpoint, JSON_THROW_ON_ERROR),
                 'now' => Time::format($this->clock->now()),
                 'id' => $jobId,
@@ -567,26 +603,37 @@ final class ImportJobs
         );
     }
 
-    private function saveCheckpoint(string $jobId, array $checkpoint): void
+    /**
+     * Checkpoint write guarded by the running claim (compare-and-swap on
+     * status). Returns false when the job is no longer running under this
+     * worker — the caller must stop rather than overwrite the winner.
+     */
+    private function saveCheckpoint(string $jobId, array $checkpoint): bool
     {
-        $this->db->execute(
-            'UPDATE account_import_job SET checkpoint = :checkpoint, updated_at = :now WHERE id = :id',
+        return $this->db->execute(
+            'UPDATE account_import_job SET checkpoint = :checkpoint, updated_at = :now'
+            . ' WHERE id = :id AND status = :running',
             [
                 'checkpoint' => json_encode($checkpoint, JSON_THROW_ON_ERROR),
                 'now' => Time::format($this->clock->now()),
                 'id' => $jobId,
+                'running' => self::STATUS_RUNNING,
             ],
-        );
+        ) === 1;
     }
 
     private function finish(string $jobId, string $status): void
     {
         $this->db->execute(
-            'UPDATE account_import_job SET status = :status, updated_at = :now, finished_at = :now WHERE id = :id',
+            'UPDATE account_import_job SET status = :status, updated_at = :now, finished_at = :now'
+            . ' WHERE id = :id AND status IN (:running, :cancel_requested, :queued)',
             [
                 'status' => $status,
                 'now' => Time::format($this->clock->now()),
                 'id' => $jobId,
+                'running' => self::STATUS_RUNNING,
+                'cancel_requested' => self::STATUS_CANCEL_REQUESTED,
+                'queued' => self::STATUS_QUEUED,
             ],
         );
     }
@@ -595,9 +642,10 @@ final class ImportJobs
     {
         $this->db->execute(
             'UPDATE account_import_job SET status = :status, error = :error,'
-            . ' updated_at = :now, finished_at = :now WHERE id = :id',
+            . ' updated_at = :now, finished_at = :now WHERE id = :id AND status = :running',
             [
                 'status' => self::STATUS_FAILED,
+                'running' => self::STATUS_RUNNING,
                 'error' => substr($error, 0, 200),
                 'now' => Time::format($this->clock->now()),
                 'id' => $jobId,

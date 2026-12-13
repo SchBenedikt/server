@@ -58,7 +58,11 @@ final class Exports
     {
         $accountId = $account->id;
 
-        return [
+        // One read transaction for the whole snapshot: without it, ~30
+        // independent queries could interleave with concurrent writes and
+        // produce a torn document (a list without its member, a favourite
+        // pointing at a just-deleted post).
+        return $this->db->transaction(fn (): array => [
             'format' => 'aloha-account-export',
             'version' => 1,
             'exported_at' => Time::format($this->clock->now()),
@@ -173,7 +177,7 @@ final class Exports
                 ['account_id' => $accountId],
             ),
             'scheduled_posts' => $this->scheduledPosts($accountId),
-        ];
+        ]);
     }
 
     /**

@@ -92,6 +92,17 @@ final class RemotePostImporter implements \AlohaSocial\Core\Domain\Federation\Re
             return null;
         }
 
+        // Bind the proven audience to the requested object identity: a
+        // hostile or confused origin must not be able to serve a wrapper
+        // (or a different public object by a third party) and have its
+        // author/content/audience cached under the requested id. Directory
+        // payloads carry the canonical id plus its web URL (Mastodon
+        // statuses are requested by their /@user/N page URL but identified
+        // by their ActivityPub uri); any of those identities may match.
+        if (!$this->matchesRequestedIdentity($data, $objectId)) {
+            return null;
+        }
+
         // The interaction cache feeds public timelines. Only an explicitly
         // proven public or unlisted audience may enter it: a missing or
         // directed audience is unknown, and unknown fails closed.
@@ -161,6 +172,28 @@ final class RemotePostImporter implements \AlohaSocial\Core\Domain\Federation\Re
     }
 
     /**
+     * Whether a directory payload describes the requested object. The
+     * payload's identity fields (`id`, its web `url`, `external_url`) are
+     * all statements by the origin about which object it served; the fetch
+     * is only trusted when one of them is the requested id. A payload with
+     * no identity at all fails closed.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function matchesRequestedIdentity(array $data, string $objectId): bool
+    {
+        $candidates = [];
+        foreach (['id', 'url', 'external_url'] as $field) {
+            $value = is_string($data[$field] ?? null) ? trim($data[$field]) : '';
+            if ($value !== '') {
+                $candidates[] = $value;
+            }
+        }
+
+        return $candidates !== [] && in_array($objectId, $candidates, true);
+    }
+
+    /**
      * Learns the audience of a cached row that predates audience tracking.
      *
      * Rows written before the audience column existed carry NULL, which the
@@ -188,6 +221,12 @@ final class RemotePostImporter implements \AlohaSocial\Core\Domain\Federation\Re
         try {
             $data = $this->directory->remoteObject($objectId);
         } catch (Throwable) {
+            return;
+        }
+
+        // Same identity binding as ensure(): never upgrade the audience of
+        // a cached row based on a document about a different object.
+        if (!is_array($data) || !$this->matchesRequestedIdentity($data, $objectId)) {
             return;
         }
 

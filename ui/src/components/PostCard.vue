@@ -1438,7 +1438,7 @@ onUnmounted(() => {
 		</footer>
 		<p v-if="atprotoMirrorProblem(atprotoMirrorStatus)" class="a-form-error a-post__mirror-status" role="status">
 			{{ atprotoMirrorProblem(atprotoMirrorStatus) }}{{ atprotoMirrorStatus?.retryable ? t('card.mirrorRetryHint') : t('card.mirrorNoRetryHint') }}
-			<button v-if="atprotoMirrorStatus.retryable" type="button" class="a-btn a-btn--small" :disabled="retryingAtprotoMirror" @click="retryAtprotoMirror">
+			<button v-if="atprotoMirrorStatus?.retryable" type="button" class="a-btn a-btn--small" :disabled="retryingAtprotoMirror" @click="retryAtprotoMirror">
 				{{ retryingAtprotoMirror ? t('card.retrying') : t('card.retryMirror') }}
 			</button>
 		</p>

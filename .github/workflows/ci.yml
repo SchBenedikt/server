@@ -57,7 +57,13 @@ jobs:
       - run: composer install --no-interaction --no-progress --prefer-dist
 
       - name: PHP lint
-        run: find src bin -name '*.php' -print0 | xargs -0 -n1 php -l
+        run: find src bin tests -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Static analysis
+        run: composer analyse
+
+      - name: Dependency audit
+        run: composer audit --no-dev
 
       - name: License and attribution
         run: php bin/check-licenses.php
@@ -75,7 +81,10 @@ jobs:
           ALOHASOCIAL_S3_TEST_SECRET_KEY: test-secret-key
 
       - name: PostgreSQL concurrency
-        run: vendor/bin/phpunit tests/PostgresPasswordResetTest.php tests/PostgresRateLimitTest.php
+        # --fail-on-skipped: the migration-lock test previously never ran in
+        # any job and still passed silently without a DSN. In this job the
+        # DSN is always set, so a skip is a broken gate, not coverage.
+        run: vendor/bin/phpunit --fail-on-skipped tests/PostgresPasswordResetTest.php tests/PostgresRateLimitTest.php tests/PostgresMigrationLockTest.php
         env:
           ALOHASOCIAL_TEST_PG_DSN: pgsql:host=127.0.0.1;port=5432;dbname=alohasocial_test
           ALOHASOCIAL_TEST_PG_USER: postgres
@@ -92,10 +101,13 @@ jobs:
       - name: Install previous release and upgrade its database
         run: bash tools/upgrade-smoke.sh 0.12.0
 
-      - name: Frontend build
+      - name: Frontend typecheck
         run: |
           npm ci --prefix ui
-          npm run build --prefix ui
+          npm run typecheck --prefix ui
+
+      - name: Frontend build
+        run: npm run build --prefix ui
 
       - name: Frontend tests
         run: npm test --prefix ui

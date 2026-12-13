@@ -28,6 +28,29 @@ final class SharedUiPackageTest extends TestCase
         $revision = trim((string) @file_get_contents(self::sharedUiDir() . '/REVISION'));
 
         self::assertMatchesRegularExpression('/^[0-9a-f]{40}$/', $revision);
+
+        // The guard's actual point: the vendored package must be built from
+        // the core commit composer.lock pins. (Previously this only checked
+        // the format while REVISION and the lock had already drifted apart.)
+        $lock = json_decode(
+            (string) file_get_contents(dirname(__DIR__) . '/composer.lock'),
+            true,
+            512,
+            JSON_THROW_ON_ERROR,
+        );
+        $reference = null;
+        foreach ($lock['packages'] as $package) {
+            if (($package['name'] ?? null) === 'alohasocial/core') {
+                $reference = $package['source']['reference'] ?? null;
+                break;
+            }
+        }
+
+        self::assertSame(
+            $reference,
+            $revision,
+            'ui/shared-ui was not built from the composer.lock core commit; re-sync with ui/scripts/sync-shared-ui.sh.',
+        );
     }
 
     public function testCommittedDistContainsThePackageEntryPoints(): void

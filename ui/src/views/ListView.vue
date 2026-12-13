@@ -3,7 +3,7 @@
  * SPDX-FileCopyrightText: 2026 Aloha Social contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import AccountRow from '../components/AccountRow.vue';
 import AppIcon from '../components/AppIcon.vue';
 import EmptyState from '../components/EmptyState.vue';
@@ -43,11 +43,18 @@ const showMembers = ref(false);
 const memberIds = computed(() => new Set(members.value.map((account) => account.id)));
 const addable = computed(() => memberResults.value.filter((account) => !memberIds.value.has(account.id)));
 
+let stopDeleted: (() => void) | null = null;
+
 onMounted(() => {
-	onPostDeleted((id) => {
+	stopDeleted = onPostDeleted((id) => {
 		posts.value = posts.value.filter((post) => post.id !== id);
 	});
 	void load();
+});
+
+onUnmounted(() => {
+	stopDeleted?.();
+	stopDeleted = null;
 });
 
 watch(listId, () => {

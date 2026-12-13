@@ -54,9 +54,16 @@ final class PostInteractions
      */
     public function forPosts(array $postIds, ?string $viewerId): array
     {
+        // Local ids are short; remote object/activity ids are URLs (often
+        // far longer than 64 chars). The previous `<= 64` filter silently
+        // dropped every remote id, which made remoteEngagementCounts()
+        // unreachable and every federated card show local-only zeroes.
         $postIds = array_values(array_unique(array_filter(
             array_map(static fn (mixed $id): string => is_string($id) ? trim($id) : '', $postIds),
-            static fn (string $id): bool => $id !== '' && mb_strlen($id) <= 64,
+            static fn (string $id): bool => $id !== '' && (mb_strlen($id) <= 64
+                || str_starts_with($id, 'http://')
+                || str_starts_with($id, 'https://')
+                || str_starts_with($id, 'at://')),
         )));
 
         if ($postIds === []) {
@@ -661,6 +668,23 @@ final class PostInteractions
 
         if (!in_array($parent->visibility->value, ['public', 'unlisted'], true)) {
             return;
+        }
+
+        // Replay-after-delete guard: the core acks a replayed Create
+        // without re-applying it, but this host index would otherwise
+        // resurrect the deleted reply row (and its count). A tombstone
+        // for exactly this (actor, object) pair means the object was
+        // deleted after its first delivery — never re-index it.
+        try {
+            if ((int) $this->db->fetchValue(
+                'SELECT COUNT(*) FROM social_remote_object_tombstone'
+                . ' WHERE actor_id = :actor_id AND object_id = :object_id',
+                ['actor_id' => $actorId, 'object_id' => $objectId],
+            ) > 0) {
+                return;
+            }
+        } catch (DatabaseException) {
+            // Pre-tombstone database: fall through to the index insert.
         }
 
         try {

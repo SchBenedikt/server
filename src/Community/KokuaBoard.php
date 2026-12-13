@@ -232,29 +232,22 @@ final class KokuaBoard
         }
 
         $note = $this->message($message);
-        $existing = $this->db->fetchOne(
-            'SELECT id FROM kokua_help WHERE kokua_id = :kokua_id AND account_id = :account_id',
-            ['kokua_id' => $id, 'account_id' => $accountId],
-        );
 
-        if ($existing === null) {
-            $this->db->execute(
-                'INSERT INTO kokua_help (id, kokua_id, account_id, message, created_at)'
-                . ' VALUES (:id, :kokua_id, :account_id, :message, :created_at)',
-                [
-                    'id' => bin2hex(random_bytes(12)),
-                    'kokua_id' => $id,
-                    'account_id' => $accountId,
-                    'message' => $note,
-                    'created_at' => Time::format($this->clock->now()),
-                ],
-            );
-        } else {
-            $this->db->execute(
-                'UPDATE kokua_help SET message = :message WHERE id = :id',
-                ['message' => $note, 'id' => (string) $existing['id']],
-            );
-        }
+        // Upsert on the (kokua_id, account_id) unique key: offering help is
+        // documented idempotent (a second click updates the note), so a
+        // concurrent double-click must update rather than throw.
+        $this->db->execute(
+            'INSERT INTO kokua_help (id, kokua_id, account_id, message, created_at)'
+            . ' VALUES (:id, :kokua_id, :account_id, :message, :created_at)'
+            . ' ON CONFLICT (kokua_id, account_id) DO UPDATE SET message = excluded.message',
+            [
+                'id' => bin2hex(random_bytes(12)),
+                'kokua_id' => $id,
+                'account_id' => $accountId,
+                'message' => $note,
+                'created_at' => Time::format($this->clock->now()),
+            ],
+        );
 
         return $this->find($id, $accountId) ?? throw CommunityException::notFound('This Kokua no longer exists.');
     }

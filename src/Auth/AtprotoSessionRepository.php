@@ -94,6 +94,28 @@ final class AtprotoSessionRepository
         );
     }
 
+    /**
+     * Atomically claims a refresh token: the row is deleted in the same
+     * statement that checks expiry, and the caller only proceeds when
+     * exactly one row was consumed. Two concurrent refreshes with one
+     * (possibly stolen) token therefore cannot both receive token pairs —
+     * the loser observes zero affected rows.
+     */
+    public function consumeRefresh(string $refreshHash, string $now): ?string
+    {
+        $accountId = $this->accountForRefresh($refreshHash, $now);
+        if ($accountId === null) {
+            return null;
+        }
+
+        $deleted = $this->db->execute(
+            'DELETE FROM atproto_session WHERE refresh_hash = :refresh_hash AND refresh_expires_at > :now',
+            ['refresh_hash' => $refreshHash, 'now' => $now],
+        );
+
+        return $deleted === 1 ? $accountId : null;
+    }
+
     public function deleteForAccount(string $accountId): int
     {
         return $this->db->execute(

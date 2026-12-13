@@ -81,6 +81,13 @@ final class EmailVerificationService
                 return;
             }
 
+            // A suspended account (any disable reason other than the
+            // registration stages) gets no fresh verification mail: the
+            // link must never become a way back in around a suspension.
+            if (!in_array($current->disabledReason, [null, 'verification', 'invite_verification'], true)) {
+                return;
+            }
+
             $this->issueToken($current);
         });
     }
@@ -130,18 +137,28 @@ final class EmailVerificationService
                 ['account' => $accountId],
             );
 
-            // `invite_verification` marks a registration an administrator
-            // already pre-approved with an invitation code: mailbox proof is
-            // the only remaining gate, so it enables the account even when
-            // the instance requires approval for ordinary sign-ups.
-            $preApproved = $activate
-                || $this->accounts->find($accountId)?->disabledReason === 'invite_verification';
-            if ($preApproved) {
+            // The mailbox is proven either way, but the lifecycle transition
+            // depends on the account's current stage — never on the caller's
+            // $activate flag alone:
+            //  - `invite_verification`: administrator already pre-approved the
+            //    registration with an invitation code; mailbox proof is the
+            //    only remaining gate, so the account enables.
+            //  - `verification`: enables only when approval is not required;
+            //    otherwise it moves to the `approval` stage.
+            //  - any other disable reason (e.g. an `admin` suspension applied
+            //    after registration): the verified flag is recorded, but the
+            //    suspension and its reason are left untouched. Clicking an
+            //    old verification link must never resurrect a suspended
+            //    account or rewrite it into the approval queue.
+            $reason = $this->accounts->find($accountId)?->disabledReason;
+            if ($reason === 'invite_verification') {
                 $this->accounts->enable($accountId);
-            } else {
-                // Mailbox proven but administrator approval still pending:
-                // the account moves from the verification stage to approval.
-                $this->accounts->setDisabledReason($accountId, 'approval');
+            } elseif ($reason === 'verification') {
+                if ($activate) {
+                    $this->accounts->enable($accountId);
+                } else {
+                    $this->accounts->setDisabledReason($accountId, 'approval');
+                }
             }
 
             return true;

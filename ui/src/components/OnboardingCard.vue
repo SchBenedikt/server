@@ -73,7 +73,7 @@ onMounted(async () => {
 	}
 });
 
-function activate(step: (typeof baseSteps)[number]): void {
+function activate(step: { href: string | null }): void {
 	if (step.href === null) {
 		openComposer();
 	}

@@ -254,8 +254,9 @@ final class FeedInterests
         // a little, one that is scrolled past immediately subtracts a little.
         $impressions = $this->db->fetchAll(
             'SELECT author_id, dwell_ms, times FROM recommendation_impression'
-            . ' WHERE account_id = :account_id ORDER BY seen_at DESC LIMIT 500',
-            ['account_id' => $accountId],
+            . ' WHERE account_id = :account_id AND seen_at >= :impression_since'
+            . ' ORDER BY seen_at DESC, post_id ASC LIMIT 500',
+            ['account_id' => $accountId, 'impression_since' => $since],
         );
         foreach ($impressions as $row) {
             $authorId = (string) ($row['author_id'] ?? '');
@@ -291,26 +292,31 @@ final class FeedInterests
             return [];
         }
 
-        $parameters = [];
-        $placeholders = [];
-        foreach ($postIds as $index => $postId) {
-            $placeholder = 'post_' . $index;
-            $placeholders[] = ':' . $placeholder;
-            $parameters[$placeholder] = $postId;
-        }
-
-        $rows = $this->db->fetchAll(
-            'SELECT post_id, hashtag FROM social_post_hashtag WHERE post_id IN ('
-            . implode(', ', $placeholders) . ') ORDER BY post_id, hashtag',
-            $parameters,
-        );
-
+        // Chunked: 180 days of events can produce tens of thousands of post
+        // ids, and a single IN (?,…) would exceed driver parameter limits
+        // (PostgreSQL 65535) and 500 the whole feed for heavy accounts.
         $tagsByPost = [];
-        foreach ($rows as $row) {
-            $postId = (string) ($row['post_id'] ?? '');
-            $tag = strtolower((string) ($row['hashtag'] ?? ''));
-            if ($postId !== '' && $tag !== '') {
-                $tagsByPost[$postId][] = $tag;
+        foreach (array_chunk($postIds, 200) as $chunk) {
+            $parameters = [];
+            $placeholders = [];
+            foreach ($chunk as $index => $postId) {
+                $placeholder = 'post_' . $index;
+                $placeholders[] = ':' . $placeholder;
+                $parameters[$placeholder] = $postId;
+            }
+
+            $rows = $this->db->fetchAll(
+                'SELECT post_id, hashtag FROM social_post_hashtag WHERE post_id IN ('
+                . implode(', ', $placeholders) . ') ORDER BY post_id, hashtag',
+                $parameters,
+            );
+
+            foreach ($rows as $row) {
+                $postId = (string) ($row['post_id'] ?? '');
+                $tag = mb_strtolower((string) ($row['hashtag'] ?? ''));
+                if ($postId !== '' && $tag !== '') {
+                    $tagsByPost[$postId][] = $tag;
+                }
             }
         }
 

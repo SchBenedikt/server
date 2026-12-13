@@ -7,6 +7,7 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+use AlohaSocial\Core\Support\Time;
 use AlohaSocial\Server\Auth\PasswordHasher;
 use AlohaSocial\Server\Auth\PasswordPolicy;
 use AlohaSocial\Server\Bootstrap\ApplicationFactory;
@@ -66,10 +67,27 @@ try {
 
     $runtime->accounts->updatePasswordHash($account->id, (new PasswordHasher())->hash($password));
 
-    // A password change ends every existing session of that account.
+    // A CLI password change is the operator's lock-out tool for a
+    // compromised account, so it must revoke exactly like an emailed or
+    // admin-initiated reset: web sessions, native-PDS sessions, Mastodon
+    // OAuth tokens/codes, outstanding MFA challenges and any pending
+    // email-address change. Revoking only web sessions (the previous
+    // behaviour) left 30/90-day bearer credentials valid.
+    $now = Time::format($runtime->clock->now());
     $runtime->database->execute('DELETE FROM session WHERE account_id = :account_id', ['account_id' => $account->id]);
+    $runtime->database->execute('DELETE FROM atproto_session WHERE account_id = :account_id', ['account_id' => $account->id]);
+    $runtime->database->execute(
+        'UPDATE mastodon_oauth_token SET revoked_at = :now WHERE account_id = :account_id AND revoked_at IS NULL',
+        ['now' => $now, 'account_id' => $account->id],
+    );
+    $runtime->database->execute(
+        'UPDATE mastodon_oauth_code SET consumed_at = :now WHERE account_id = :account_id AND consumed_at IS NULL',
+        ['now' => $now, 'account_id' => $account->id],
+    );
+    $runtime->database->execute('DELETE FROM mfa_pending WHERE account_id = :account_id', ['account_id' => $account->id]);
+    $runtime->emailChange->cancelForAccount($account->id);
 
-    fwrite(STDOUT, 'Password updated for @' . $account->id . "; sessions revoked.\n");
+    fwrite(STDOUT, 'Password updated for @' . $account->id . "; all credentials revoked.\n");
 } catch (Throwable $exception) {
     fwrite(STDERR, 'Could not update the password: ' . $exception->getMessage() . "\n");
     exit(1);

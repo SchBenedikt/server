@@ -12,6 +12,7 @@ namespace AlohaSocial\Server\Tests;
 use AlohaSocial\Core\Domain\Post\Visibility;
 use AlohaSocial\Core\Service\CreatePost;
 use AlohaSocial\Core\Support\Time;
+use AlohaSocial\Server\Community\LiveUpdates;
 use AlohaSocial\Server\Tests\Support\TestServer;
 use PHPUnit\Framework\TestCase;
 
@@ -105,6 +106,43 @@ final class LiveUpdatesTest extends TestCase
         $changes = $server->runtime->liveUpdates->changes('alice', $stamp);
 
         self::assertContains($post->id, $changes['created']);
+    }
+
+    /**
+     * Regression: more than MAX_ITEMS changes inside one second must drain
+     * across polls via the composite (timestamp, id) cursor instead of the
+     * tail being silently skipped when the plain-timestamp cursor advanced.
+     */
+    public function testSameSecondOverflowDrainsAcrossPolls(): void
+    {
+        $server = new TestServer();
+        $alice = $server->createAccount('alice', 'alice@example.test');
+        $database = $server->runtime->database;
+
+        $stamp = Time::format($server->runtime->clock->now()->modify('-60 seconds'));
+        $ids = [];
+        for ($i = 0; $i < 45; $i++) {
+            $post = $server->runtime->app->posts->create(
+                new CreatePost($alice->id, 'Burst post ' . $i, Visibility::Public),
+            );
+            $database->execute(
+                'UPDATE social_post SET published_at = :stamp WHERE id = :id',
+                ['stamp' => $stamp, 'id' => $post->id],
+            );
+            $ids[] = $post->id;
+        }
+
+        $before = Time::format($server->runtime->clock->now()->modify('-120 seconds'));
+        $first = $server->runtime->liveUpdates->changes('alice', $before);
+        self::assertCount(LiveUpdates::MAX_ITEMS, $first['created']);
+        self::assertStringContainsString('~', $first['cursor'], 'Overflow must pin a composite cursor.');
+
+        $second = $server->runtime->liveUpdates->changes('alice', $first['cursor']);
+        $reported = array_values(array_unique(array_merge($first['created'], $second['created'])));
+        sort($reported);
+        $expected = $ids;
+        sort($expected);
+        self::assertSame($expected, $reported, 'Every burst post must be reported exactly once across polls.');
     }
 
     public function testEditedPostsAreReportedWithoutBeingRecreated(): void

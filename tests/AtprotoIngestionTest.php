@@ -206,9 +206,12 @@ final class AtprotoIngestionTest extends TestCase
         self::assertSame('Hello from Bluesky', $body['posts']['at://did:plc:followed/app.bsky.feed.post/3kpost']['content'] ?? null);
         self::assertTrue($body['posts']['at://did:plc:followed/app.bsky.feed.post/3kpost']['is_remote'] ?? false);
 
-        // A tombstone removes exactly what its record created.
+        // A tombstone removes exactly what its record created. The core
+        // inbound store re-saves the row with the delete event's (higher)
+        // sequence, which is what advances the reconciler past it — mirror
+        // that here instead of flipping `deleted` in place.
         $this->db->execute(
-            "UPDATE social_atproto_remote_record SET deleted = 1 WHERE collection IN ('app.bsky.feed.like', 'app.bsky.feed.repost', 'app.bsky.feed.post')",
+            "UPDATE social_atproto_remote_record SET deleted = 1, sequence = sequence + 100000 WHERE collection IN ('app.bsky.feed.like', 'app.bsky.feed.repost', 'app.bsky.feed.post')",
         );
         $removed = $reconciler->run();
         self::assertGreaterThanOrEqual(2, $removed['removed']);

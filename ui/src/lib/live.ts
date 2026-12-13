@@ -84,8 +84,12 @@ export function useLiveUpdates(enabled: Ref<boolean>): void {
 			if (typeof data.since === 'string' && data.since !== '' && data.since !== cursor) {
 				announceFeedResync();
 			}
-			cursor = data.cursor;
+			// Advance the cursor only after the payload was fully dispatched:
+			// advancing first meant a transient hydration failure permanently
+			// dropped that poll's creations/edits (the next poll resumed past
+			// them). On failure the same cursor retries next tick.
 			await dispatchLiveUpdates(data);
+			cursor = data.cursor;
 		} catch {
 			// Best effort: keep the cursor and retry on the next tick.
 		} finally {

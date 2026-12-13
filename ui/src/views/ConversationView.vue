@@ -3,7 +3,7 @@
  * SPDX-FileCopyrightText: 2026 Aloha Social contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import AppIcon from '../components/AppIcon.vue';
 import Avatar from '../components/Avatar.vue';
 import EmptyState from '../components/EmptyState.vue';
@@ -221,9 +221,14 @@ const stopDeleted = onPostDeleted((deletedId) => {
 	}
 });
 
-// The listeners live as long as the module; the component is recreated per route.
-void stopCreated;
-void stopDeleted;
+// The view is remounted per conversation (viewKey in App.vue): without
+// unsubscribing, every visit leaked two permanent listeners closing over
+// the stale instance — a deletion anywhere could yank the user out of an
+// unrelated view via the dead instance's navigate() call.
+onUnmounted(() => {
+	stopCreated();
+	stopDeleted();
+});
 </script>
 
 <template>

@@ -149,6 +149,38 @@ final class MigrationRunner
         return $applied;
     }
 
+    /**
+     * Verifies the applied set against this codebase: returns a human
+     * readable drift description, or null when applied == expected with
+     * matching checksums. Boot uses this because the migrate-time checksum
+     * hard-error alone meant a edited migration file (or a database newer
+     * than the code) booted cleanly on every install until someone ran the
+     * updater — which then bricked.
+     */
+    public function drift(): ?string
+    {
+        $applied = $this->applied();
+        $known = [];
+
+        foreach ($this->migrations as $migration) {
+            $known[$migration->version()] = self::checksum($migration);
+        }
+
+        foreach ($applied as $version => $checksum) {
+            if (!isset($known[$version])) {
+                return 'The database has applied migration ' . $version
+                    . ', which this code does not know. The code is older than the database; deploy the matching release.';
+            }
+
+            if (!hash_equals($known[$version], $checksum)) {
+                return 'Migration ' . $version . ' changed after it was applied (checksum mismatch).'
+                    . ' Restore the original file or add a new migration instead of editing this one.';
+            }
+        }
+
+        return null;
+    }
+
     public function isInstalled(): bool
     {
         try {

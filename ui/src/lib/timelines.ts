@@ -19,7 +19,22 @@ export interface TimelineSource {
 
 const PAGE_SIZE = 20;
 
-type TimelineCursor = { before: string; beforeId: string } | { ranked: string };
+type TimelineCursor = { before: string; beforeId: string } | { ranked: string } | { offset: number };
+
+/** Extracts the ranked-feed continuation (snapshot cursor or legacy offset) from a cursor. */
+function rankedCursor(cursor: TimelineCursor | null): string | number | null {
+	if (cursor === null) {
+		return null;
+	}
+	if ('ranked' in cursor) {
+		return cursor.ranked;
+	}
+	if ('offset' in cursor) {
+		return cursor.offset;
+	}
+
+	return null;
+}
 
 type TimelineBatch = {
 	posts: TimelineItem[];
@@ -206,7 +221,7 @@ export function useTimeline(
 				}));
 			}
 			case 'for-you':
-				return api.forYou(PAGE_SIZE, before !== null && 'ranked' in before ? before.ranked : null).then(async (data) => {
+				return api.forYou(PAGE_SIZE, rankedCursor(before)).then(async (data) => {
 					const loaded = await api.posts(data.posts);
 					const posts = data.posts
 						.map((id) => loaded[id])
@@ -216,19 +231,26 @@ export function useTimeline(
 					}
 					return {
 						posts,
-						nextCursor: typeof data.next === 'string' ? { ranked: data.next } : null,
+						// A numeric `next` is a legacy offset and MUST be carried
+						// forward: dropping it (nextCursor=null with hasMore=true)
+						// refetched page 1 forever in an infinite sentinel loop.
+						nextCursor: typeof data.next === 'string'
+							? { ranked: data.next }
+							: typeof data.next === 'number' ? { offset: data.next } : null,
 						hasMore: data.next !== null,
 					};
 				});
 			case 'trending':
-				return api.trending(PAGE_SIZE, before !== null && 'ranked' in before ? before.ranked : null).then(async (data) => {
+				return api.trending(PAGE_SIZE, rankedCursor(before)).then(async (data) => {
 					const loaded = await api.posts(data.posts);
 					const posts = data.posts
 						.map((id) => loaded[id])
 						.filter((post): post is TimelineItem => post !== undefined);
 					return {
 						posts,
-						nextCursor: typeof data.next === 'string' ? { ranked: data.next } : null,
+						nextCursor: typeof data.next === 'string'
+							? { ranked: data.next }
+							: typeof data.next === 'number' ? { offset: data.next } : null,
 						hasMore: data.next !== null,
 					};
 				});

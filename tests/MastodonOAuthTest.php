@@ -149,6 +149,80 @@ final class MastodonOAuthTest extends TestCase
 
     }
 
+    /**
+     * Regression: an empty `client_secret` must never authenticate a client.
+     * Registration always issues a secret; presenting only the public
+     * client_id with a code/refresh token (or for revocation) is rejected,
+     * while spec-compliant HTTP Basic client auth keeps working.
+     */
+    public function testTokenEndpointRequiresTheClientSecret(): void
+    {
+        $server = new TestServer(['mastodon_api' => true]);
+        $server->createAccount();
+        $session = $server->signIn();
+        $app = $this->registerApp($server);
+        $verifier = str_repeat('f', 43);
+        $params = [
+            'client_id' => $app['client_id'],
+            'redirect_uri' => self::REDIRECT,
+            'response_type' => 'code',
+            'scope' => 'read',
+            'state' => 'state',
+            'code_challenge' => self::challenge($verifier),
+            'code_challenge_method' => 'S256',
+        ];
+        $authorization = $server->form('/oauth/authorize', $params + [
+            '_csrf' => $session['csrf'],
+            'decision' => 'approve',
+        ], $session['cookies']);
+        parse_str((string) parse_url((string) $authorization->header('Location'), PHP_URL_QUERY), $redirectParams);
+        $code = $redirectParams['code'];
+
+        $noSecret = $server->form('/oauth/token', [
+            'grant_type' => 'authorization_code',
+            'client_id' => $app['client_id'],
+            'code' => $code,
+            'redirect_uri' => self::REDIRECT,
+            'code_verifier' => $verifier,
+        ]);
+        self::assertSame(401, $noSecret->status, $noSecret->body);
+        self::assertStringContainsString('invalid_client', $noSecret->body);
+
+        $wrongSecret = $server->form('/oauth/token', [
+            'grant_type' => 'authorization_code',
+            'client_id' => $app['client_id'],
+            'client_secret' => str_repeat('0', 64),
+            'code' => $code,
+            'redirect_uri' => self::REDIRECT,
+            'code_verifier' => $verifier,
+        ]);
+        self::assertSame(401, $wrongSecret->status);
+
+        // The code survives the failed attempts; HTTP Basic auth (RFC 6749
+        // §2.3.1) with the correct secret exchanges it.
+        $basic = $server->send('POST', '/oauth/token', [
+            'headers' => [
+                'Content-Type' => 'application/x-www-form-urlencoded',
+                'Authorization' => 'Basic ' . base64_encode($app['client_id'] . ':' . $app['client_secret']),
+            ],
+            'body' => http_build_query([
+                'grant_type' => 'authorization_code',
+                'code' => $code,
+                'redirect_uri' => self::REDIRECT,
+                'code_verifier' => $verifier,
+            ]),
+        ]);
+        self::assertSame(200, $basic->status, $basic->body);
+        $tokens = json_decode($basic->body, true, 32, JSON_THROW_ON_ERROR);
+
+        // Revocation without the secret is refused as well.
+        $revokeNoSecret = $server->form('/oauth/revoke', [
+            'client_id' => $app['client_id'],
+            'token' => $tokens['access_token'],
+        ]);
+        self::assertSame(401, $revokeNoSecret->status);
+    }
+
     public function testRegistrationRejectsUnsafeRedirectsUnknownScopesAndMalformedWebsite(): void
     {
         $server = new TestServer(['mastodon_api' => true]);

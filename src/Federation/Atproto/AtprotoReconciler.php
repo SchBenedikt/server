@@ -74,18 +74,36 @@ final class AtprotoReconciler
     {
         $limit = max(1, min(self::MAX_LIMIT, $limit));
 
-        $rows = $this->db->fetchAll(
-            'SELECT uri, did, collection, rkey, cid, rev, deleted, record_json, sequence, received_at'
-            . ' FROM social_atproto_remote_record'
-            . ' WHERE source = :source AND collection IN (:post, :like, :repost)'
-            . ' ORDER BY sequence DESC LIMIT ' . $limit,
-            [
-                'source' => $this->source,
-                'post' => self::POST,
-                'like' => self::LIKE,
-                'repost' => self::REPOST,
-            ],
-        );
+        // Progress cursor instead of "newest N": the previous DESC+LIMIT
+        // re-projected the same newest 300 rows every tick, so a backlog
+        // larger than the limit starved every older record forever
+        // (including deletes — a removed post stayed visible). Now each run
+        // advances a persistent sequence cursor in runtime_state and
+        // processes the next oldest batch; projections are idempotent
+        // upserts, so a crash before the cursor write simply replays.
+        $cursorKey = 'atproto_reconciler_cursor:' . $this->source;
+        $cursor = $this->cursorValue($cursorKey);
+
+        $rows = $this->pendingRows($cursor, $limit);
+        if ($rows === [] && $cursor !== null) {
+            // Cursor past the end of the store (reset/replay): rewind once
+            // instead of idling forever.
+            $max = $this->db->fetchValue(
+                'SELECT MAX(sequence) FROM social_atproto_remote_record WHERE source = :source',
+                ['source' => $this->source],
+            );
+            if ($max === null || (int) $max < $cursor) {
+                $this->storeCursor($cursorKey, null);
+                $rows = $this->pendingRows(null, $limit);
+            }
+        }
+
+        $maxSequence = $cursor;
+        foreach ($rows as $row) {
+            if (($row['sequence'] ?? null) !== null) {
+                $maxSequence = max($maxSequence ?? 0, (int) $row['sequence']);
+            }
+        }
 
         $publications = $this->publications();
         $followed = $this->followedDids();
@@ -125,7 +143,91 @@ final class AtprotoReconciler
             ++$skipped;
         }
 
+        if ($maxSequence !== null && $maxSequence !== $cursor) {
+            $this->storeCursor($cursorKey, $maxSequence);
+        }
+
         return ['projected' => $projected, 'removed' => $removed, 'skipped' => $skipped];
+    }
+
+    /**
+     * The next batch after the cursor: legacy NULL-sequence rows first
+     * (dialect-independent, fetched without a sequence ORDER BY), then the
+     * oldest sequenced rows strictly past the cursor.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function pendingRows(?int $cursor, int $limit): array
+    {
+        $base = 'SELECT uri, did, collection, rkey, cid, rev, deleted, record_json, sequence, received_at'
+            . ' FROM social_atproto_remote_record'
+            . ' WHERE source = :source AND collection IN (:post, :like, :repost)';
+        $params = [
+            'source' => $this->source,
+            'post' => self::POST,
+            'like' => self::LIKE,
+            'repost' => self::REPOST,
+        ];
+
+        if ($cursor === null) {
+            return $this->db->fetchAll(
+                $base . ' ORDER BY sequence ASC LIMIT ' . $limit,
+                $params,
+            );
+        }
+
+        $sequenced = $this->db->fetchAll(
+            $base . ' AND sequence > :cursor ORDER BY sequence ASC LIMIT ' . $limit,
+            $params + ['cursor' => $cursor],
+        );
+        if ($sequenced !== []) {
+            return $sequenced;
+        }
+
+        // Legacy NULL-sequence rows have no cursor axis; they are drained
+        // once the sequenced backlog is exhausted (idempotent replays).
+        return $this->db->fetchAll(
+            $base . ' AND sequence IS NULL ORDER BY received_at ASC LIMIT ' . $limit,
+            $params,
+        );
+    }
+
+    private function cursorValue(string $key): ?int
+    {
+        try {
+            $value = $this->db->fetchValue(
+                'SELECT value FROM runtime_state WHERE name = :name',
+                ['name' => $key],
+            );
+        } catch (Throwable) {
+            return null;
+        }
+
+        return is_numeric($value) ? (int) $value : null;
+    }
+
+    private function storeCursor(string $key, ?int $cursor): void
+    {
+        try {
+            if ($cursor === null) {
+                $this->db->execute('DELETE FROM runtime_state WHERE name = :name', ['name' => $key]);
+
+                return;
+            }
+
+            $updated = $this->db->execute(
+                'UPDATE runtime_state SET value = :value, updated_at = :updated_at WHERE name = :name',
+                ['value' => (string) $cursor, 'updated_at' => Time::format($this->clock->now()), 'name' => $key],
+            );
+            if ($updated === 0) {
+                $this->db->execute(
+                    'INSERT INTO runtime_state (name, value, updated_at) VALUES (:name, :value, :updated_at)',
+                    ['name' => $key, 'value' => (string) $cursor, 'updated_at' => Time::format($this->clock->now())],
+                );
+            }
+        } catch (Throwable) {
+            // A lost cursor write replays idempotent projections next tick.
+        }
     }
 
     /**
