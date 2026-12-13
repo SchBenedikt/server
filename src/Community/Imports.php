@@ -1775,6 +1775,37 @@ final class Imports
                 $memberIds[] = $resolved;
             }
 
+            // Replay safety: a section that completed before a crash (but
+            // whose checkpoint was not yet written) must not duplicate on
+            // resume. A list with the same title AND the same resolved
+            // member set is the same list.
+            $title = is_string($row['title'] ?? null) ? trim($row['title']) : '';
+            $isDuplicate = false;
+            $sortedMembers = $memberIds;
+            sort($sortedMembers);
+            foreach ($this->db->fetchAll(
+                'SELECT id FROM social_account_list WHERE user_id = :uid AND title = :title',
+                ['uid' => $account->id, 'title' => $title],
+            ) as $existing) {
+                $existingMembers = array_map(
+                    static fn (array $m): string => (string) $m['account_id'],
+                    $this->db->fetchAll(
+                        'SELECT account_id FROM social_account_list_member WHERE list_id = :list_id',
+                        ['list_id' => (string) $existing['id']],
+                    ),
+                );
+                sort($existingMembers);
+                if ($existingMembers === $sortedMembers) {
+                    $isDuplicate = true;
+                    break;
+                }
+            }
+            if ($isDuplicate) {
+                ++$skipped;
+
+                continue;
+            }
+
             try {
                 $list = $this->accountLists->create(
                     $account->id,
@@ -1782,11 +1813,13 @@ final class Imports
                     $this->listRepliesPolicy($row['replies_policy'] ?? null),
                     array_key_exists('exclusive', $row) ? (bool) $row['exclusive'] : null,
                 );
+                // Register the undo entry before any step that can fail, so
+                // a partially applied list is still rollback-able.
+                $undo[] = ['op' => 'list.remove', 'list_id' => $list->id];
                 foreach (array_chunk($memberIds, AccountListService::MAX_ACCOUNTS_PER_REQUEST) as $chunk) {
                     $this->accountLists->addMembers($account->id, $list->id, $chunk);
                 }
                 ++$created;
-                $undo[] = ['op' => 'list.remove', 'list_id' => $list->id];
                 if (count($memberIds) !== count($members)) {
                     // Members that did not resolve are reported, not silently
                     // dropped: the list still imports with what could be kept.
@@ -1902,21 +1935,55 @@ final class Imports
 
                 continue;
             }
+            $items = is_array($row['items'] ?? null) ? $row['items'] : [];
+            $postIds = [];
+            foreach ($items as $item) {
+                $postId = is_array($item) ? $this->localPostId($item, $sourceInstance) : null;
+                if ($postId !== null && !in_array($postId, $postIds, true)) {
+                    $postIds[] = $postId;
+                }
+            }
+            $isPublic = array_key_exists('is_public', $row) ? (bool) $row['is_public'] : true;
+            $title = is_string($row['title'] ?? null) ? trim($row['title']) : '';
+            $description = is_string($row['description'] ?? null) ? $row['description'] : '';
+            $ownerId = $isPublic ? $account->id : Collections::PRIVATE_OWNER_PREFIX . $account->id;
+            $sortedPosts = $postIds;
+            sort($sortedPosts);
+            $isDuplicate = false;
+            foreach ($this->db->fetchAll(
+                'SELECT id FROM social_media_collection WHERE owner_id = :owner AND title = :title AND description = :description',
+                ['owner' => $ownerId, 'title' => $title, 'description' => $description],
+            ) as $existing) {
+                $existingPosts = array_map(
+                    static fn (array $i): string => (string) $i['post_id'],
+                    $this->db->fetchAll(
+                        'SELECT post_id FROM social_media_collection_item WHERE collection_id = :cid',
+                        ['cid' => (string) $existing['id']],
+                    ),
+                );
+                sort($existingPosts);
+                if ($existingPosts === $sortedPosts) {
+                    $isDuplicate = true;
+                    break;
+                }
+            }
+            if ($isDuplicate) {
+                ++$skipped;
+
+                continue;
+            }
+
             try {
                 $collection = $this->collections->create(
                     $account->id,
                     $row['title'] ?? null,
                     $row['description'] ?? '',
-                    array_key_exists('is_public', $row) ? (bool) $row['is_public'] : true,
+                    $isPublic,
                 );
                 $collectionId = (string) $collection['id'];
-                $items = is_array($row['items'] ?? null) ? $row['items'] : [];
+                $undo[] = ['op' => 'collection.remove', 'collection_id' => $collectionId];
                 $added = 0;
-                foreach ($items as $item) {
-                    $postId = is_array($item) ? $this->localPostId($item, $sourceInstance) : null;
-                    if ($postId === null) {
-                        continue;
-                    }
+                foreach ($postIds as $postId) {
                     try {
                         $this->collections->addItem($collectionId, $account->id, $postId);
                         ++$added;
@@ -1926,7 +1993,6 @@ final class Imports
                 }
                 ++$created;
                 $skipped += count($items) - $added;
-                $undo[] = ['op' => 'collection.remove', 'collection_id' => $collectionId];
             } catch (\Throwable) {
                 ++$skipped;
             }
@@ -1970,6 +2036,51 @@ final class Imports
                 continue;
             }
             $members = is_array($row['members'] ?? null) ? $row['members'] : [];
+            $resolvedMembers = [];
+            $seenKeys = [];
+            foreach ($members as $member) {
+                if (!is_array($member)) {
+                    continue;
+                }
+                $resolved = $this->packMember($member, $sourceInstance, $crossHost);
+                if ($resolved === null) {
+                    continue;
+                }
+                $key = $resolved['network'] . '|' . $resolved['member_id'];
+                if (isset($seenKeys[$key]) || count($resolvedMembers) >= StarterPacks::MAX_MEMBERS) {
+                    continue;
+                }
+                $seenKeys[$key] = true;
+                $resolvedMembers[] = $resolved;
+            }
+            $title = is_string($row['title'] ?? null) ? trim($row['title']) : '';
+            $description = is_string($row['description'] ?? null) ? $row['description'] : '';
+            $sortedKeys = array_keys($seenKeys);
+            sort($sortedKeys);
+            $isDuplicate = false;
+            foreach ($this->db->fetchAll(
+                'SELECT id FROM social_starter_pack WHERE owner_id = :owner AND title = :title AND description = :description',
+                ['owner' => $account->id, 'title' => $title, 'description' => $description],
+            ) as $existing) {
+                $existingKeys = array_map(
+                    static fn (array $m): string => (string) $m['network'] . '|' . (string) $m['member_id'],
+                    $this->db->fetchAll(
+                        'SELECT network, member_id FROM social_starter_pack_member WHERE pack_id = :pid',
+                        ['pid' => (string) $existing['id']],
+                    ),
+                );
+                sort($existingKeys);
+                if ($existingKeys === $sortedKeys) {
+                    $isDuplicate = true;
+                    break;
+                }
+            }
+            if ($isDuplicate) {
+                ++$skipped;
+
+                continue;
+            }
+
             try {
                 $pack = $this->starterPacks->create(
                     $account->id,
@@ -1977,28 +2088,15 @@ final class Imports
                     $row['description'] ?? '',
                 );
                 $packId = (string) $pack['id'];
+                $undo[] = ['op' => 'starter_pack.remove', 'pack_id' => $packId];
                 $added = 0;
                 $position = 0;
-                $seen = [];
-                foreach ($members as $member) {
-                    if (!is_array($member)) {
-                        continue;
-                    }
-                    $resolved = $this->packMember($member, $sourceInstance, $crossHost);
-                    if ($resolved === null) {
-                        continue;
-                    }
-                    $key = $resolved['network'] . '|' . $resolved['member_id'];
-                    if (isset($seen[$key]) || $added >= StarterPacks::MAX_MEMBERS) {
-                        continue;
-                    }
-                    $seen[$key] = true;
+                foreach ($resolvedMembers as $resolved) {
                     $this->insertPackMember($packId, $position++, $resolved);
                     ++$added;
                 }
                 ++$created;
                 $skipped += count($members) - $added;
-                $undo[] = ['op' => 'starter_pack.remove', 'pack_id' => $packId];
             } catch (\Throwable) {
                 ++$skipped;
             }
@@ -2121,6 +2219,20 @@ final class Imports
 
                 continue;
             }
+            // Replay safety: an identical announcement by the same author
+            // (same content and expiry) is the same row on resume.
+            $content = is_string($row['content'] ?? null) ? trim($row['content']) : '';
+            $expiresAt = is_string($row['expires_at'] ?? null) && $row['expires_at'] !== '' ? $row['expires_at'] : null;
+            if ($content !== '' && (int) $this->db->fetchValue(
+                'SELECT COUNT(*) FROM announcement WHERE author_id = :author AND content = :content'
+                . ' AND ((expires_at IS NULL AND :expires IS NULL) OR expires_at = :expires)',
+                ['author' => $account->id, 'content' => $content, 'expires' => $expiresAt],
+            ) > 0) {
+                ++$skipped;
+
+                continue;
+            }
+
             try {
                 $announcement = $this->announcements->create(
                     $account->id,
@@ -2128,6 +2240,7 @@ final class Imports
                     $row['expires_at'] ?? null,
                 );
                 $announcementId = (string) $announcement['id'];
+                $undo[] = ['op' => 'announcement.remove', 'announcement_id' => $announcementId];
                 $this->announcements->update(
                     $announcementId,
                     null,
@@ -2135,7 +2248,6 @@ final class Imports
                     null,
                 );
                 ++$created;
-                $undo[] = ['op' => 'announcement.remove', 'announcement_id' => $announcementId];
             } catch (\Throwable) {
                 ++$skipped;
             }
@@ -2170,6 +2282,28 @@ final class Imports
 
                 continue;
             }
+            // Replay safety: the same entry (author, kind, title, details,
+            // category) already on the board is the resumed section's row.
+            $title = is_string($row['title'] ?? null) ? trim($row['title']) : '';
+            $kind = is_string($row['kind'] ?? null) ? $row['kind'] : '';
+            $category = is_string($row['category'] ?? null) ? $row['category'] : '';
+            $details = is_string($row['details'] ?? null) ? $row['details'] : '';
+            if ($title !== '' && (int) $this->db->fetchValue(
+                'SELECT COUNT(*) FROM kokua WHERE account_id = :account AND kind = :kind'
+                . ' AND title = :title AND category = :category AND details = :details',
+                [
+                    'account' => $account->id,
+                    'kind' => $kind,
+                    'title' => $title,
+                    'category' => $category,
+                    'details' => $details,
+                ],
+            ) > 0) {
+                ++$skipped;
+
+                continue;
+            }
+
             try {
                 $entry = $this->kokua->create($account->id, [
                     'kind' => $row['kind'] ?? null,
@@ -2180,11 +2314,11 @@ final class Imports
                     'needed_by' => $row['needed_by'] ?? null,
                 ]);
                 $entryId = (string) $entry['id'];
+                $undo[] = ['op' => 'kokua.remove', 'kokua_id' => $entryId];
                 if (($row['status'] ?? null) === 'done') {
                     $this->kokua->setStatus($entryId, $account->id, 'done');
                 }
                 ++$created;
-                $undo[] = ['op' => 'kokua.remove', 'kokua_id' => $entryId];
             } catch (\Throwable) {
                 ++$skipped;
             }

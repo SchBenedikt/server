@@ -235,7 +235,7 @@ function stateClass(state: ScheduledPost['state']): string {
 				<button type="button" class="a-icon-btn" :aria-label="t('scheduled.reload')" :title="t('scheduled.reload')" :disabled="loading" @click="load">
 					<AppIcon name="refresh" :size="19" :class="{ 'a-spin': loading }" />
 				</button>
-				<button v-if="signedIn" type="button" class="a-btn a-btn--primary a-btn--small" @click="openComposer">
+				<button v-if="signedIn" type="button" class="a-btn a-btn--primary a-btn--small" @click="openComposer()">
 					<AppIcon name="calendar" :size="15" /> {{ t('scheduled.schedule') }}
 				</button>
 			</template>
@@ -264,7 +264,7 @@ function stateClass(state: ScheduledPost['state']): string {
 			:title="t('scheduled.emptyTitle')"
 			:text="t('scheduled.emptyText')"
 		>
-			<button type="button" class="a-btn a-btn--primary a-btn--small" @click="openComposer">{{ t('scheduled.schedulePost') }}</button>
+			<button type="button" class="a-btn a-btn--primary a-btn--small" @click="openComposer()">{{ t('scheduled.schedulePost') }}</button>
 		</EmptyState>
 
 		<ul v-else class="a-management-list">

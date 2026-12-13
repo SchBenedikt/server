@@ -75,19 +75,30 @@ final class Totp
      */
     public static function verify(string $base32Secret, string $code, ?int $timestamp = null, int $window = 1): bool
     {
+        return self::verifyStep($base32Secret, $code, $timestamp, $window) !== null;
+    }
+
+    /**
+     * Like {@see verify()} but returns the matched 30-second counter step,
+     * or null when no step matches. Callers that must reject replays persist
+     * the highest accepted step and only accept strictly newer steps, which
+     * also closes the confirm-then-disable reuse of one observed code.
+     */
+    public static function verifyStep(string $base32Secret, string $code, ?int $timestamp = null, int $window = 1): ?int
+    {
         $code = preg_replace('/\s+/', '', $code) ?? '';
         if (strlen($code) !== self::DIGITS || !ctype_digit($code)) {
-            return false;
+            return null;
         }
 
         $now = intdiv($timestamp ?? time(), self::PERIOD);
         for ($drift = -$window; $drift <= $window; $drift++) {
             if (hash_equals(self::code($base32Secret, ($now + $drift) * self::PERIOD), $code)) {
-                return true;
+                return $now + $drift;
             }
         }
 
-        return false;
+        return null;
     }
 
     public static function provisioningUri(string $secret, string $account, string $issuer): string

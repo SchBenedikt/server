@@ -65,7 +65,7 @@ const tab = ref<'posts' | 'media'>(
 	route.value.name === 'profile' && route.value.tab === 'media' ? 'media' : 'posts',
 );
 watch(() => route.value.name === 'profile' ? route.value.tab : null, (value) => {
-	if (value !== null) {
+	if (value === 'posts' || value === 'media') {
 		tab.value = value;
 	}
 });
@@ -639,7 +639,7 @@ async function loadConnections(reset: boolean, expected = connectionGeneration.v
 
 		connectionProfiles.value = collected;
 		connectionCursor.value = data.cursor;
-		if ('network' in data) {
+		if ('network' in data && (data.network === 'activitypub' || data.network === 'bluesky')) {
 			connectionNetwork.value = data.network;
 		}
 	} catch (caught) {

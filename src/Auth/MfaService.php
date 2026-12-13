@@ -74,7 +74,7 @@ final class MfaService
 
         $secret = Totp::generateSecret();
         $this->db->execute(
-            'UPDATE account SET totp_secret = :secret, totp_enabled_at = NULL WHERE id = :id',
+            'UPDATE account SET totp_secret = :secret, totp_enabled_at = NULL, totp_last_step = NULL WHERE id = :id',
             ['secret' => $this->box->seal($secret), 'id' => $accountId],
         );
 
@@ -97,7 +97,7 @@ final class MfaService
         if ($secret === null) {
             throw new RuntimeException('No two-factor enrollment is in progress.');
         }
-        if (!Totp::verify($secret, $code)) {
+        if (!$this->claimTotpStep($accountId, $secret, $code)) {
             return null;
         }
 
@@ -146,12 +146,12 @@ final class MfaService
     public function disable(string $accountId, string $code): bool
     {
         $secret = $this->secret($accountId);
-        if ($secret === null || !Totp::verify($secret, $code)) {
+        if ($secret === null || !$this->claimTotpStep($accountId, $secret, $code)) {
             return false;
         }
 
         $this->db->execute(
-            'UPDATE account SET totp_secret = NULL, totp_enabled_at = NULL WHERE id = :id',
+            'UPDATE account SET totp_secret = NULL, totp_enabled_at = NULL, totp_last_step = NULL WHERE id = :id',
             ['id' => $accountId],
         );
         $this->db->execute('DELETE FROM mfa_recovery_code WHERE account_id = :id', ['id' => $accountId]);
@@ -213,9 +213,28 @@ final class MfaService
         }
 
         $accountId = (string) $row['account_id'];
-        $attempts = (int) $row['attempts'] + 1;
+
+        // Claim the attempt atomically before verifying anything: parallel
+        // submissions each consume exactly one attempt (the previous
+        // read-modify-write let every racer read the same small counter).
+        $claimed = $this->db->execute(
+            'UPDATE mfa_pending SET attempts = attempts + 1 WHERE token_hash = :hash AND expires_at > :now',
+            ['hash' => $hash, 'now' => $now],
+        );
+        if ($claimed !== 1) {
+            return null;
+        }
+
+        $fresh = $this->db->fetchOne('SELECT attempts FROM mfa_pending WHERE token_hash = :hash', ['hash' => $hash]);
+        $attempts = is_array($fresh) ? (int) $fresh['attempts'] : self::PENDING_MAX_ATTEMPTS;
+        if ($attempts > self::PENDING_MAX_ATTEMPTS) {
+            $this->db->execute('DELETE FROM mfa_pending WHERE token_hash = :hash', ['hash' => $hash]);
+
+            return null;
+        }
+
         $secret = $this->secret($accountId);
-        $ok = $secret !== null && Totp::verify($secret, $code);
+        $ok = $secret !== null && $this->claimTotpStep($accountId, $secret, $code);
 
         if (!$ok) {
             $ok = $this->consumeRecoveryCode($accountId, $code);
@@ -224,11 +243,6 @@ final class MfaService
         if (!$ok) {
             if ($attempts >= self::PENDING_MAX_ATTEMPTS) {
                 $this->db->execute('DELETE FROM mfa_pending WHERE token_hash = :hash', ['hash' => $hash]);
-            } else {
-                $this->db->execute(
-                    'UPDATE mfa_pending SET attempts = :attempts WHERE token_hash = :hash',
-                    ['attempts' => $attempts, 'hash' => $hash],
-                );
             }
 
             return null;
@@ -301,16 +315,65 @@ final class MfaService
         );
         foreach ($rows as $row) {
             if (is_string($row['code_hash'] ?? null) && hash_equals($row['code_hash'], $hash)) {
-                $this->db->execute(
-                    'UPDATE mfa_recovery_code SET used_at = :now WHERE id = :id',
+                // Conditional consume: exactly one concurrent submission of
+                // the same recovery code wins; the loser affects zero rows.
+                $consumed = $this->db->execute(
+                    'UPDATE mfa_recovery_code SET used_at = :now WHERE id = :id AND used_at IS NULL',
                     ['now' => Time::format($this->clock->now()), 'id' => $row['id']],
                 );
 
-                return true;
+                return $consumed === 1;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Verifies a TOTP code and, on success, atomically claims its step so
+     * the same (or an older) code can never be accepted again — including
+     * across separate challenges and enrollment/disable flows.
+     */
+    private function claimTotpStep(string $accountId, string $secret, string $code): bool
+    {
+        $step = Totp::verifyStep($secret, $code, $this->clock->now()->getTimestamp());
+        if ($step === null) {
+            return false;
+        }
+
+        $claimed = $this->db->execute(
+            'UPDATE account SET totp_last_step = :step'
+            . ' WHERE id = :id AND (totp_last_step IS NULL OR totp_last_step < :step)',
+            ['step' => $step, 'id' => $accountId],
+        );
+
+        return $claimed === 1;
+    }
+
+    /**
+     * Drops every outstanding login challenge for an account. Called on
+     * credential resets so a challenge minted before the reset cannot be
+     * completed afterwards with a phished code.
+     */
+    public function cancelPendingLogins(string $accountId): void
+    {
+        $this->db->execute('DELETE FROM mfa_pending WHERE account_id = :account', ['account' => $accountId]);
+    }
+
+    /**
+     * Administrative recovery: strips the second factor entirely (secret,
+     * replay guard, recovery codes, pending challenges). For the case where
+     * an attacker enrolled their own authenticator through a stolen session
+     * and the legitimate member is locked out.
+     */
+    public function resetForAccount(string $accountId): void
+    {
+        $this->db->execute(
+            'UPDATE account SET totp_secret = NULL, totp_enabled_at = NULL, totp_last_step = NULL WHERE id = :id',
+            ['id' => $accountId],
+        );
+        $this->db->execute('DELETE FROM mfa_recovery_code WHERE account_id = :id', ['id' => $accountId]);
+        $this->cancelPendingLogins($accountId);
     }
 
     private function hashRecoveryCode(string $code): string

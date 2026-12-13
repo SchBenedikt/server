@@ -83,7 +83,25 @@ final class EmailChangeService
             return 'email_taken';
         }
 
-        $this->db->transaction(function () use ($account, $newEmail): void {
+        try {
+            $this->db->transaction(function () use ($account, $newEmail, $password): void {
+            // Re-verify the password against the freshest hash INSIDE the
+            // transaction, after taking the account row lock (the no-op
+            // UPDATE serializes on PostgreSQL and takes the write lock on
+            // SQLite). Without this, a password reset committing between
+            // the outer check and the reservation would be undone by
+            // resurrecting the pending change it meant to cancel.
+            $this->db->execute(
+                'UPDATE account SET credential_version = credential_version WHERE id = :id',
+                ['id' => $account->id],
+            );
+            $fresh = $this->accounts->find($account->id);
+            if ($fresh === null || $fresh->isDisabled()
+                || !$this->hasher->verify($password, $fresh->passwordHash)
+            ) {
+                throw new \RuntimeException('invalid_password');
+            }
+
             // Write-first: the pending_email UPDATE locks the account row for
             // the rest of the transaction, so two racing requests serialize
             // and the later one cleanly supersedes the earlier.
@@ -143,7 +161,14 @@ final class EmailChangeService
                 . "The new address must confirm the change before it takes effect.\n"
                 . "If you did not request this, someone may know your password: change it now and contact the administrator.\n",
             );
-        });
+            });
+        } catch (\RuntimeException $exception) {
+            if ($exception->getMessage() === 'invalid_password') {
+                return 'invalid_password';
+            }
+
+            throw $exception;
+        }
 
         return null;
     }

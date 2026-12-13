@@ -95,33 +95,33 @@ final class Drafts
     {
         $draft = $this->normalize($payload);
         $now = Time::format($this->clock->now());
-        $existing = $this->db->fetchOne(
-            'SELECT id, created_at FROM draft WHERE account_id = :account_id AND context = :context',
+
+        // Single-statement upsert on the (account_id, context) unique index:
+        // two devices autosaving the same context concurrently previously
+        // raced SELECT-then-INSERT into a raw unique-violation 500. The
+        // conflict path keeps the original row id and created_at.
+        $id = bin2hex(random_bytes(12));
+        $this->db->execute(
+            'INSERT INTO draft (id, account_id, context, content, content_warning, visibility, language, attachment_ids,'
+            . ' in_reply_to_id, quoted_post_id, poll_options, poll_multiple, poll_hide_totals, poll_expires_in,'
+            . ' created_at, updated_at)'
+            . ' VALUES (:id, :account_id, :context, :content, :content_warning, :visibility, :language, :attachment_ids,'
+            . ' :in_reply_to_id, :quoted_post_id, :poll_options, :poll_multiple, :poll_hide_totals, :poll_expires_in,'
+            . ' :created_at, :updated_at)'
+            . ' ON CONFLICT (account_id, context) DO UPDATE SET'
+            . ' content = excluded.content, content_warning = excluded.content_warning,'
+            . ' visibility = excluded.visibility, language = excluded.language,'
+            . ' attachment_ids = excluded.attachment_ids, in_reply_to_id = excluded.in_reply_to_id,'
+            . ' quoted_post_id = excluded.quoted_post_id, poll_options = excluded.poll_options,'
+            . ' poll_multiple = excluded.poll_multiple, poll_hide_totals = excluded.poll_hide_totals,'
+            . ' poll_expires_in = excluded.poll_expires_in, updated_at = excluded.updated_at',
+            $this->parameters($id, $accountId, $draft, $now) + ['created_at' => $now],
+        );
+        $row = $this->db->fetchOne(
+            'SELECT id FROM draft WHERE account_id = :account_id AND context = :context',
             ['account_id' => $accountId, 'context' => $draft['context']],
         );
-
-        if ($existing === null) {
-            $id = bin2hex(random_bytes(12));
-            $this->db->execute(
-                'INSERT INTO draft (id, account_id, context, content, content_warning, visibility, language, attachment_ids,'
-                . ' in_reply_to_id, quoted_post_id, poll_options, poll_multiple, poll_hide_totals, poll_expires_in,'
-                . ' created_at, updated_at)'
-                . ' VALUES (:id, :account_id, :context, :content, :content_warning, :visibility, :language, :attachment_ids,'
-                . ' :in_reply_to_id, :quoted_post_id, :poll_options, :poll_multiple, :poll_hide_totals, :poll_expires_in,'
-                . ' :created_at, :updated_at)',
-                $this->parameters($id, $accountId, $draft, $now) + ['created_at' => $now],
-            );
-        } else {
-            $id = (string) $existing['id'];
-            $this->db->execute(
-                'UPDATE draft SET context = :context, content = :content, content_warning = :content_warning,'
-                . ' visibility = :visibility, language = :language, attachment_ids = :attachment_ids, in_reply_to_id = :in_reply_to_id,'
-                . ' quoted_post_id = :quoted_post_id, poll_options = :poll_options, poll_multiple = :poll_multiple,'
-                . ' poll_hide_totals = :poll_hide_totals, poll_expires_in = :poll_expires_in, updated_at = :updated_at'
-                . ' WHERE id = :id AND account_id = :account_id',
-                $this->parameters($id, $accountId, $draft, $now),
-            );
-        }
+        $id = is_array($row) ? (string) $row['id'] : $id;
 
         return $this->find($id, $accountId)
             ?? throw CommunityException::notFound('The draft was not saved.');

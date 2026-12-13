@@ -115,11 +115,23 @@ final class RemoteEngagement
             return;
         }
 
+        // RemoteDirectory's post producers emit `likes_count`/`boosts_count`
+        // (Mastodon status shapes use `favourites_count`/`reblogs_count`);
+        // accept both spellings. Previously only the Mastodon spellings
+        // matched, so every thread open stored zeroes for likes/boosts and
+        // stamped them fresh, suppressing the worker refresh for the TTL.
         $counts = [];
-        foreach (['likes' => 'favourites_count', 'boosts' => 'reblogs_count', 'replies' => 'replies_count'] as $key => $field) {
-            $value = $post[$field] ?? null;
-            if (is_int($value) || (is_string($value) && is_numeric($value))) {
-                $counts[$key] = (int) $value;
+        foreach ([
+            'likes' => ['likes_count', 'favourites_count'],
+            'boosts' => ['boosts_count', 'reblogs_count'],
+            'replies' => ['replies_count'],
+        ] as $key => $fields) {
+            foreach ($fields as $field) {
+                $value = $post[$field] ?? null;
+                if (is_int($value) || (is_string($value) && is_numeric($value))) {
+                    $counts[$key] = (int) $value;
+                    break;
+                }
             }
         }
 

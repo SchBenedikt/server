@@ -135,6 +135,8 @@ final class JetstreamEventSource implements AtprotoEventSource
         $gapDetected = false;
         $fragment = '';
         $fragmentOpcode = 0;
+        $sawSequenceCursor = false;
+        $discardingFragment = false;
 
         try {
             while (true) {
@@ -173,13 +175,34 @@ final class JetstreamEventSource implements AtprotoEventSource
                 if ($opcode === 0x1 || $opcode === 0x2) {
                     $fragment = $payload;
                     $fragmentOpcode = $opcode;
+                    $discardingFragment = strlen($fragment) > self::MAX_FRAME_BYTES;
+                    if ($discardingFragment) {
+                        $fragment = '';
+                    }
                 } elseif ($opcode === 0x0 && $fragmentOpcode !== 0) {
-                    $fragment .= $payload;
+                    if (!$discardingFragment) {
+                        $fragment .= $payload;
+                        // Cap accumulation while streaming fragments in, not
+                        // only once the final frame arrives: a hostile relay
+                        // could otherwise grow memory without bound first.
+                        if (strlen($fragment) > self::MAX_FRAME_BYTES) {
+                            $fragment = '';
+                            $discardingFragment = true;
+                        }
+                    }
                 } else {
                     continue;
                 }
 
                 if (!$final) {
+                    continue;
+                }
+
+                if ($discardingFragment) {
+                    $fragment = '';
+                    $fragmentOpcode = 0;
+                    $discardingFragment = false;
+
                     continue;
                 }
 
@@ -208,7 +231,12 @@ final class JetstreamEventSource implements AtprotoEventSource
                 $sequence = $data['cursor'] ?? null;
                 if (is_int($sequence) && $sequence >= 0) {
                     $lastSeen = (string) $sequence;
-                } else {
+                    $sawSequenceCursor = true;
+                } elseif (!$sawSequenceCursor) {
+                    // Legacy relays without sequence cursors use time_us.
+                    // Never let a time_us frame overwrite a sequence cursor
+                    // on a mixed stream: the next reconnect would resume at
+                    // ~1.7e15 and trip OutdatedCursor forever.
                     $timeUs = is_int($data['time_us'] ?? null) ? $data['time_us'] : null;
                     if ($timeUs !== null) {
                         $lastSeen = (string) $timeUs;

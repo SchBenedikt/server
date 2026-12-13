@@ -103,6 +103,49 @@ final class EmailVerificationTest extends TestCase
         self::assertSame('approval', $verified->disabledReason);
     }
 
+    /**
+     * Regression: clicking an old verification link must never resurrect an
+     * account an administrator suspended after registration, nor rewrite the
+     * suspension into the approval queue. The mailbox proof is recorded;
+     * the suspension (and its reason) stays exactly as the admin left it.
+     */
+    public function testVerificationLinkCannotResurrectASuspendedAccount(): void
+    {
+        $server = $this->server();
+
+        $account = $server->runtime->registration->register(
+            'suspended',
+            'suspended@example.test',
+            'correct-horse',
+        );
+        self::assertSame('verification', $account->disabledReason);
+
+        $server->runtime->mailOutbox->dispatch(10);
+        $mails = glob($server->config->mailLogDirectory . '/*.eml');
+        self::assertCount(1, $mails);
+        self::assertSame(1, preg_match('/token=([A-Za-z0-9_-]+)/', (string) file_get_contents($mails[0]), $match));
+        $token = $match[1];
+
+        // Administrator enables pending review, then suspends for abuse.
+        $server->runtime->accounts->enable('suspended');
+        $server->runtime->accounts->disable('suspended', 'admin');
+
+        self::assertTrue($server->runtime->emailVerification->verify($token, true));
+
+        $after = $server->runtime->accounts->find('suspended');
+        self::assertNotNull($after);
+        self::assertNotNull($after->emailVerifiedAt, 'Mailbox proof is recorded.');
+        self::assertTrue($after->isDisabled(), 'Suspension must survive the verification click.');
+        self::assertSame('admin', $after->disabledReason);
+
+        // Resend must not mint fresh links for a suspended account either.
+        $server->runtime->emailVerification->resend('suspended');
+        self::assertSame(0, (int) $server->runtime->database->fetchValue(
+            'SELECT COUNT(*) FROM email_verification WHERE account_id = :id',
+            ['id' => 'suspended'],
+        ));
+    }
+
     public function testInvitedRegistrationVerifiesStraightIntoActivation(): void
     {
         $server = new TestServer([

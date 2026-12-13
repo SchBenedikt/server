@@ -4,7 +4,9 @@
  */
 import type { Attachment, HostBridge, UiRequest, UiResponse, UiUser } from '@alohasocial/ui';
 
-const mount = document.getElementById('aloha-social');
+// Guarded so unit tests (Node, no DOM) can import modules that reference
+// the bridge (api.ts/admin.ts) without crashing at collect time.
+const mount = typeof document === 'undefined' ? null : document.getElementById('aloha-social');
 
 const handle = mount?.dataset.user ?? '';
 const displayName = mount?.dataset.displayName ?? '';
@@ -15,6 +17,32 @@ const isModerator = mount?.dataset.isModerator === '1';
 const atproto = mount?.dataset.atproto === '1';
 const media = mount?.dataset.media === '1';
 const locale = mount?.dataset.locale ?? '';
+
+/**
+ * Mutable session snapshot. The data attributes are read once at load, but
+ * the session can expire or be revoked afterwards; API clients clear this
+ * via {@see clearBridgeSession} when the server answers 401, instead of
+ * the shell continuing to render (and offer mutations) as signed-in.
+ */
+let sessionSignedIn = handle !== '';
+let sessionAdmin = isAdmin;
+let sessionModerator = isModerator;
+
+export const SESSION_EXPIRED_EVENT = 'aloha:session-expired';
+
+/** Broadcasts that the server rejected the session cookie (401). */
+export function notifySessionExpired(): void {
+	if (typeof window !== 'undefined' && sessionSignedIn) {
+		window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
+	}
+}
+
+/** Drops the snapshot identity after a confirmed 401. */
+export function clearBridgeSession(): void {
+	sessionSignedIn = false;
+	sessionAdmin = false;
+	sessionModerator = false;
+}
 
 function apiUrl(path: string, query?: Record<string, string>): string {
 	const url = new URL(path, window.location.origin);
@@ -40,7 +68,7 @@ export const bridge: AlohaHostBridge = {
 	apiBase: '/api/v1',
 
 	async currentUser(): Promise<UiUser | null> {
-		if (handle === '') {
+		if (!sessionSignedIn) {
 			return null;
 		}
 
@@ -81,17 +109,23 @@ export const bridge: AlohaHostBridge = {
 	},
 
 	async logout(): Promise<void> {
-		await fetch('/logout', {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/x-www-form-urlencoded',
-				'X-CSRF-Token': csrf,
-			},
-			credentials: 'same-origin',
-			body: new URLSearchParams({ _csrf: csrf }).toString(),
-		});
-
-		window.location.assign('/login');
+		try {
+			await fetch('/logout', {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/x-www-form-urlencoded',
+					'X-CSRF-Token': csrf,
+				},
+				credentials: 'same-origin',
+				body: new URLSearchParams({ _csrf: csrf }).toString(),
+			});
+		} finally {
+			// Always leave the signed-in shell, even when the logout request
+			// itself failed (offline/server error): staying put kept offering
+			// a session the server may already have dropped.
+			clearBridgeSession();
+			window.location.assign('/login');
+		}
 	},
 
 	navigate(path: string): void {
@@ -99,7 +133,7 @@ export const bridge: AlohaHostBridge = {
 	},
 
 	capabilities() {
-		return { media: signedIn && media, atproto: signedIn && atproto };
+		return { media: sessionSignedIn && media, atproto: sessionSignedIn && atproto };
 	},
 
 	async uploadMedia(file: File, altText: string): Promise<Attachment> {

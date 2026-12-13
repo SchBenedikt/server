@@ -77,7 +77,9 @@ export async function enablePush(api: Api): Promise<void> {
 	}
 
 	const reg = await registration();
-	const { key } = await api.pushVapidKey();
+	// pushVapidKey() resolves to the key string itself; destructuring it as
+	// `{ key }` yielded undefined and subscribed with an empty server key.
+	const key = await api.pushVapidKey();
 	const subscription = await reg.pushManager.subscribe({
 		userVisibleOnly: true,
 		applicationServerKey: urlBase64ToUint8Array(key) as BufferSource,
@@ -103,8 +105,11 @@ export async function disablePush(api: Api): Promise<void> {
 	}
 
 	const endpoint = subscription.endpoint;
-	await subscription.unsubscribe();
+	// Server first: if the browser unsubscribe ran first and the API call
+	// then failed, the orphaned server row could never heal (subscribed()
+	// needs a live browser subscription to re-register from).
 	await api.unsubscribePush(endpoint);
+	await subscription.unsubscribe();
 }
 
 /**

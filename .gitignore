@@ -1,5 +1,7 @@
 /vendor/
 /ui/node_modules/
+/ui/shared-ui/node_modules/
+.phpstan-cache/
 /.env
 /.env.backup-*
 /var/

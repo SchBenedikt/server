@@ -336,7 +336,9 @@ final class CommunityApiController
             }
 
             if ($method === 'GET' && $path === '/api/v1/host/trends') {
-                $this->limit($request, $ip, $session);
+                if (($limited = $this->limit($request, $ip, $session)) !== null) {
+                    return $limited;
+                }
 
                 return Response::json($this->runtime->trends->trends(
                     $this->intParam($request, 'days', 7, 1, 30),
@@ -378,7 +380,9 @@ final class CommunityApiController
             }
 
             if ($method === 'GET' && $path === '/api/v1/host/stories') {
-                $this->limit($request, $ip, $session);
+                if (($limited = $this->limit($request, $ip, $session)) !== null) {
+                    return $limited;
+                }
                 if ($userId === null) {
                     return Response::json(['stories' => [], 'groups' => []]);
                 }
@@ -473,7 +477,9 @@ final class CommunityApiController
                     return $this->error(401, 'not_authenticated', 'You must be signed in for this action.');
                 }
 
-                $this->limit($request, $ip, $session);
+                if (($limited = $this->limit($request, $ip, $session)) !== null) {
+                    return $limited;
+                }
                 $body = $this->jsonBody($request);
 
                 return Response::json([
@@ -524,7 +530,9 @@ final class CommunityApiController
                     return $this->error(401, 'not_authenticated', 'You must be signed in for this action.');
                 }
 
-                $this->limit($request, $ip, $session);
+                if (($limited = $this->limit($request, $ip, $session)) !== null) {
+                    return $limited;
+                }
                 $body = $this->jsonBody($request);
 
                 return Response::json([
@@ -1243,7 +1251,9 @@ final class CommunityApiController
                     return $this->error(401, 'not_authenticated', 'You must be signed in for this action.');
                 }
 
-                $this->limit($request, $ip, $session);
+                if (($limited = $this->limit($request, $ip, $session)) !== null) {
+                    return $limited;
+                }
                 $body = $this->jsonBody($request);
                 $impressions = is_array($body['impressions'] ?? null) ? $body['impressions'] : [];
 
@@ -1256,7 +1266,9 @@ final class CommunityApiController
             }
 
             if ($method === 'GET' && $path === '/api/v1/host/trending') {
-                $this->limit($request, $ip, $session);
+                if (($limited = $this->limit($request, $ip, $session)) !== null) {
+                    return $limited;
+                }
 
                 return Response::json($this->runtime->forYou->trending(
                     $this->intParam($request, 'limit', 20, 1, 40),
@@ -1303,10 +1315,25 @@ final class CommunityApiController
         return $userId === null ? null : $this->runtime->accounts->find($userId);
     }
 
-    private function limit(Request $request, ?string $ip, ?AuthenticatedSession $session): void
+    /**
+     * Shared host-community budget. Returns a ready 429 response when the
+     * caller is over budget (callers must return it) — previously the
+     * attempt result was discarded and the limiter never enforced anything.
+     */
+    private function limit(Request $request, ?string $ip, ?AuthenticatedSession $session): ?Response
     {
         $identity = $session?->userId() ?? $ip ?? 'anonymous';
-        $this->runtime->rateLimiter->attempt('host.community', $identity, 120, 60);
+        $retryAfter = $this->runtime->rateLimiter->attempt('host.community', $identity, 120, 60);
+        if ($retryAfter === null) {
+            return null;
+        }
+
+        return Response::json(
+            ['error' => ['code' => 'rate_limited', 'message' => 'Too many requests. Try again later.']
+                + ($this->requestId !== null ? ['request_id' => $this->requestId] : [])],
+            429,
+            ['Retry-After' => (string) $retryAfter],
+        );
     }
 
     /**

@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import type { HostBridge, UiMethod } from '@alohasocial/ui';
+import { notifySessionExpired } from '../bridge';
 import { markOffline, markOnline } from './connectivity';
 import type {
 	Account,
@@ -533,6 +534,23 @@ export interface Api {
 	createAtprotoIdentity(handle?: string): Promise<{ did: string; handle: string }>;
 	rotateAtprotoKeys(): Promise<void>;
 	forYouImpressions(items: { post_id: string; dwell_ms: number }[]): Promise<void>;
+	pinnedPosts(account?: string): Promise<string[]>;
+	pinPost(postId: string): Promise<string[]>;
+	unpinPost(postId: string): Promise<string[]>;
+	followRequests(): Promise<FollowRequestData>;
+	acceptFollowRequest(id: string): Promise<FollowRequest>;
+	rejectFollowRequest(id: string): Promise<FollowRequest>;
+	preferences(): Promise<AccountPreferences>;
+	updatePreferences(payload: Partial<Omit<AccountPreferences, 'account_id' | 'updated_at'>>): Promise<AccountPreferences>;
+	forYouFeedback(postId: string, kind: 'less' | 'more'): Promise<void>;
+	exportAccount(): Promise<Blob>;
+	importPreview(document: unknown): Promise<ImportPreview>;
+	importApply(document: unknown): Promise<ImportResult>;
+	importJobCreate(document: unknown, sections?: string[]): Promise<ImportJob>;
+	importJobs(): Promise<ImportJob[]>;
+	importJob(id: string): Promise<ImportJobDetail>;
+	importJobCancel(id: string): Promise<ImportJob>;
+	importJobResume(id: string): Promise<ImportJob>;
 	updates(since: string): Promise<{ cursor: string; since?: string; created: string[]; edited: string[]; deleted: string[]; engagement: RemoteEngagementUpdate[] }>;
 	logout(): Promise<void>;
 }
@@ -728,7 +746,7 @@ export async function hydrateTimelineBoosts(posts: TimelineItem[]): Promise<Time
 			if (post.kind !== 'boost' || post.object_id === null) {
 				return post;
 			}
-			const original = originals[post.object_id];
+			const original = post.object_id != null ? originals[post.object_id] : undefined;
 			if (original === undefined) {
 				return post;
 			}
@@ -1559,6 +1577,13 @@ function normalizeMastodonNotification(value: unknown): NotificationItem | null 
 	};
 }
 
+/**
+ * The shared-ui `UiMethod` union covers GET/POST/DELETE; the host API also
+ * uses PATCH/PUT (passed through by the host bridge's fetch), so the local
+ * request helper accepts the wider set and narrows at the bridge boundary.
+ */
+export type HostMethod = UiMethod | 'PATCH' | 'PUT';
+
 export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 	/**
 	 * Bounded retry for safe reads: a dropped connection, a 429 or a 5xx gets
@@ -1588,7 +1613,7 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 	}
 
 	async function request<T>(
-		method: UiMethod,
+		method: HostMethod,
 		path: string,
 		query?: Record<string, string>,
 		body?: unknown,
@@ -1600,7 +1625,7 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 			attempt += 1;
 			let response: Awaited<ReturnType<typeof bridge.request>>;
 			try {
-				response = await bridge.request({ method, path, query, body });
+				response = await bridge.request({ method: method as UiMethod, path, query, body });
 			} catch (error) {
 				if (safeRead && attempt < MAX_READ_ATTEMPTS) {
 					await sleep(retryDelay(null, attempt));
@@ -1641,6 +1666,14 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 			}
 
 			if (response.status < 200 || response.status >= 300) {
+				// A 401 while the shell believes it is signed in means the
+				// session expired or was revoked elsewhere: drop the local
+				// identity instead of rendering a signed-in shell whose
+				// every mutation fails. (Signed-out 401s are a no-op in the
+				// bridge guard.)
+				if (response.status === 401) {
+					notifySessionExpired();
+				}
 				const error = errorMessage(response.body, response.status);
 				throw new ApiError(response.status, error.code, error.message, error.fields, error.requestId);
 			}
@@ -2162,6 +2195,7 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 
 			const data = await request<{
 				network?: unknown;
+				type?: unknown;
 				profiles?: unknown;
 				cursor?: unknown;
 			}>('GET', '/api/v1/host/remote-engagement', query);
@@ -3190,7 +3224,7 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 		},
 
 		async mediaStories(): Promise<MediaStory[]> {
-			const data = await request<{ stories?: unknown }>('GET', '/api/v1/stories', { limit: 50 });
+			const data = await request<{ stories?: unknown }>('GET', '/api/v1/stories', { limit: '50' });
 
 			return Array.isArray(data?.stories)
 				? data.stories.filter(isRecord).map(normalizeMediaStory).filter((item): item is MediaStory => item !== null)
@@ -3797,6 +3831,7 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 				reasons,
 				next: typeof data?.next === 'number' || typeof data?.next === 'string' ? data.next : null,
 				total: typeof data?.total === 'number' ? data.total : 0,
+				interests: [],
 			};
 		},
 
@@ -3837,7 +3872,7 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 		},
 
 		async updates(since: string): Promise<{ cursor: string; since?: string; created: string[]; edited: string[]; deleted: string[]; engagement: RemoteEngagementUpdate[] }> {
-			const data = await request<{ cursor?: unknown; created?: unknown; edited?: unknown; deleted?: unknown; engagement?: unknown }>(
+			const data = await request<{ cursor?: unknown; since?: unknown; created?: unknown; edited?: unknown; deleted?: unknown; engagement?: unknown }>(
 				'GET',
 				'/api/v1/host/updates',
 				{ since },

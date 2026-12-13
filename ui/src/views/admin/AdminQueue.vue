@@ -185,7 +185,7 @@ onBeforeUnmount(() => {
 				<p class="a-admin-lead">{{ t('aq.lead') }}</p>
 			</div>
 			<div class="a-admin-actions">
-				<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="loading" @click="load">
+				<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="loading" @click="load()">
 					<AppIcon name="refresh" :size="15" :class="{ 'a-spin': loading }" />
 					{{ t('common.refresh') }}
 				</button>

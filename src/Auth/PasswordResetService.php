@@ -276,6 +276,8 @@ final class PasswordResetService
             // A credential change invalidates any in-flight email move: the
             // pending address was reserved under the old credential.
             $this->emailChange?->cancelForAccount($account->id);
+            // Challenges minted before the reset must not complete after it.
+            $this->db->execute('DELETE FROM mfa_pending WHERE account_id = :account', ['account' => $account->id]);
             $this->db->execute(
                 'INSERT INTO admin_audit (id, actor_id, action, target_type, target_id, details, created_at)'
                 . ' VALUES (:id, :actor, :action, :target_type, :target_id, :details, :created_at)',

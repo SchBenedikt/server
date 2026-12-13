@@ -520,7 +520,16 @@ final class AdminService
             }
 
             if ($role !== $target->role) {
-                $this->accounts->updateRole($id, $role);
+                // Atomic last-admin guard: covers the race where two admins
+                // demote/disable each other concurrently after both passed
+                // the count check above.
+                if ($target->role === Account::ROLE_ADMIN && $role !== Account::ROLE_ADMIN) {
+                    if (!$this->accounts->demoteUnlessLastAdmin($id, $role)) {
+                        throw AdminException::conflict('The last active administrator cannot be demoted.');
+                    }
+                } else {
+                    $this->accounts->updateRole($id, $role);
+                }
                 $this->record($adminId, 'user.role', 'account', $id, [
                     'from' => $target->role,
                     'to' => $role,
@@ -557,9 +566,20 @@ final class AdminService
             throw AdminException::conflict('The last active administrator cannot be deactivated.');
         }
 
-        $this->accounts->disable($id);
+        // Atomic last-admin guard (single conditional UPDATE) closes the
+        // demote-vs-disable race between the last two administrators.
+        if ($target->role === Account::ROLE_ADMIN) {
+            if (!$this->accounts->disableUnlessLastAdmin($id)) {
+                throw AdminException::conflict('The last active administrator cannot be deactivated.');
+            }
+        } else {
+            $this->accounts->disable($id);
+        }
         // A suspended account must not complete an in-flight email move.
         $this->emailChange?->cancelForAccount($id);
+        // Outstanding registration-verification links die with the
+        // suspension; a later explicit re-enable can issue a fresh one.
+        $this->db->execute('DELETE FROM email_verification WHERE account_id = :id', ['id' => $id]);
         $cancelled = $this->app->queue->cancelBySubject(JobSubject::account($id));
         $revoked = $this->sessions->revokeAccount($id);
         $revoked += $this->atprotoSessions->deleteForAccount($id);
@@ -621,6 +641,13 @@ final class AdminService
         $revoked = $this->sessions->revokeAccount($id);
         $revoked += $this->atprotoSessions->deleteForAccount($id);
         $revoked += $this->mastodonOAuth->revokeAccount($id, Time::format($this->clock->now()));
+        // A credential reset must also kill everything minted under the old
+        // password: outstanding MFA login challenges and any pending
+        // email-address change (whose link is already in a possibly hostile
+        // mailbox). Without this the old owner of a compromised account
+        // keeps a takeover path after the admin "locked" the account.
+        $this->db->execute('DELETE FROM mfa_pending WHERE account_id = :id', ['id' => $id]);
+        $this->emailChange?->cancelForAccount($id);
         $this->record($adminId, 'user.password', 'account', $id, ['sessions_revoked' => $revoked]);
 
         return $revoked;
@@ -1236,7 +1263,6 @@ final class AdminService
                 'kind' => 'silence_actor, suspend_actor or block_domain.',
             ]);
         }
-
         $target = trim($target);
         if ($actionKind === ModerationActionKind::BlockDomain) {
             $target = $this->normalizeDomain($target);

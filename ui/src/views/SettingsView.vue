@@ -1535,7 +1535,7 @@ watch(signedIn, (value) => {
 						<span>
 							<strong>@{{ bluesky.handle }}</strong>
 							<small>
-								{{ t('settings.connectedTo', { url: bluesky.pds_url }) }}<template v-if="bluesky.auth_method"> · {{ t(bluesky.auth_method === 'oauth' ? 'settings.bskyViaOAuth' : 'settings.bskyViaAppPassword') }}</template> · {{ t('settings.bskyKindLinked') }}
+								{{ t('settings.connectedTo', { url: bluesky.pds_url ?? '' }) }}<template v-if="bluesky.auth_method"> · {{ t(bluesky.auth_method === 'oauth' ? 'settings.bskyViaOAuth' : 'settings.bskyViaAppPassword') }}</template> · {{ t('settings.bskyKindLinked') }}
 							</small>
 							<small v-if="bluesky.did">{{ bluesky.did }}</small>
 							<small v-if="bluesky.scopes && bluesky.scopes.length > 0">{{ t('settings.bskyScopes') }}: {{ bluesky.scopes.join(' ') }}</small>

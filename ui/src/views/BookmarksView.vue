@@ -3,7 +3,7 @@
  * SPDX-FileCopyrightText: 2026 Aloha Social contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import AppIcon from '../components/AppIcon.vue';
 import EmptyState from '../components/EmptyState.vue';
 import PageHeader from '../components/PageHeader.vue';
@@ -23,11 +23,18 @@ const loadingMore = ref(false);
 const error = ref('');
 const hasMore = ref(true);
 
+let stopDeleted: (() => void) | null = null;
+
 onMounted(() => {
-	onPostDeleted((id) => {
+	stopDeleted = onPostDeleted((id) => {
 		items.value = items.value.filter((post) => post.id !== id);
 	});
 	void load(true);
+});
+
+onUnmounted(() => {
+	stopDeleted?.();
+	stopDeleted = null;
 });
 
 async function load(reset: boolean): Promise<void> {

@@ -239,9 +239,9 @@ final class MastodonOAuthController
         }
         $this->oauth->deleteExpired(Time::format($this->runtime->clock->now()));
         $input = $this->input($request);
-        $clientId = $this->string($input['client_id'] ?? null);
-        $app = $this->oauth->app($clientId);
-        if ($app === null || !$this->clientSecretMatches($app, $this->string($input['client_secret'] ?? null))) {
+        $credentials = $this->clientCredentials($request, $input);
+        $app = $this->oauth->app($credentials['client_id']);
+        if ($app === null || !$this->clientSecretMatches($app, $credentials['client_secret'])) {
             return $this->oauthError(401, 'invalid_client', 'The client credentials are invalid.');
         }
 
@@ -338,8 +338,9 @@ final class MastodonOAuthController
     private function revoke(Request $request): Response
     {
         $input = $this->input($request);
-        $app = $this->oauth->app($this->string($input['client_id'] ?? null));
-        if ($app === null || !$this->clientSecretMatches($app, $this->string($input['client_secret'] ?? null))) {
+        $credentials = $this->clientCredentials($request, $input);
+        $app = $this->oauth->app($credentials['client_id']);
+        if ($app === null || !$this->clientSecretMatches($app, $credentials['client_secret'])) {
             return $this->oauthError(401, 'invalid_client', 'The client credentials are invalid.');
         }
         $token = $this->string($input['token'] ?? null);
@@ -452,10 +453,41 @@ final class MastodonOAuthController
         return $value;
     }
 
+    /**
+     * Client authentication per RFC 6749 §2.3.1: HTTP Basic credentials win
+     * over the form body (the two must not be mixed). Registration always
+     * issues a secret, so an empty presented secret is never a match — a
+     * public `client_id` plus a token must not be enough to mint or revoke
+     * tokens.
+     *
+     * @param array<string, mixed> $input
+     * @return array{client_id: string, client_secret: string}
+     */
+    private function clientCredentials(Request $request, array $input): array
+    {
+        $header = trim((string) ($request->header('authorization') ?? ''));
+        if (preg_match('/^Basic\s+(\S+)$/i', $header, $matches) === 1) {
+            $decoded = base64_decode($matches[1], true);
+            if (is_string($decoded) && str_contains($decoded, ':')) {
+                [$clientId, $secret] = explode(':', $decoded, 2);
+
+                return [
+                    'client_id' => trim(urldecode($clientId)),
+                    'client_secret' => urldecode($secret),
+                ];
+            }
+        }
+
+        return [
+            'client_id' => $this->string($input['client_id'] ?? null),
+            'client_secret' => $this->string($input['client_secret'] ?? null),
+        ];
+    }
+
     /** @param array{client_id:string,client_secret_hash:string,name:string,redirect_uris:list<string>,scopes:list<string>,website:?string} $app */
     private function clientSecretMatches(array $app, string $secret): bool
     {
-        return $secret === '' || hash_equals($app['client_secret_hash'], hash('sha256', $secret));
+        return $secret !== '' && hash_equals($app['client_secret_hash'], hash('sha256', $secret));
     }
 
     /** @return array<string, mixed> */

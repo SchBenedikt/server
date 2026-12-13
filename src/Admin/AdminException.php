@@ -51,6 +51,11 @@ final class AdminException extends RuntimeException
         return new self(409, 'conflict', $message);
     }
 
+    public static function forbidden(string $message): self
+    {
+        return new self(403, 'forbidden', $message);
+    }
+
     /**
      * @return array<string, mixed>
      */

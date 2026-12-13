@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import type { HostBridge, UiMethod } from '@alohasocial/ui';
+import { notifySessionExpired } from '../bridge';
 import { ApiError } from './api';
 import { t } from './i18n';
 
@@ -646,12 +647,12 @@ function errorMessage(body: string, status: number): { code: string; message: st
  */
 export function createAdminApi(bridge: HostBridge): AdminApi {
 	async function request<T>(
-		method: UiMethod,
+		method: UiMethod | 'PATCH' | 'PUT',
 		path: string,
 		query?: Record<string, string>,
 		body?: unknown,
 	): Promise<T> {
-		const response = await bridge.request({ method, path, query, body });
+		const response = await bridge.request({ method: method as UiMethod, path, query, body });
 		let parsed: unknown = undefined;
 
 		if (response.body.trim() !== '') {
@@ -663,6 +664,9 @@ export function createAdminApi(bridge: HostBridge): AdminApi {
 		}
 
 		if (response.status < 200 || response.status >= 300) {
+			if (response.status === 401) {
+				notifySessionExpired();
+			}
 			const error = errorMessage(response.body, response.status);
 			throw new ApiError(response.status, error.code, error.message, error.fields, error.requestId);
 		}

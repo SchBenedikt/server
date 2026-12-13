@@ -24,7 +24,14 @@ interface Short {
 	attachment: Attachment;
 }
 
-const timeline = useTimeline(() => ({ kind: props.kind, media: 'video' as const }));
+// Destructured for template ref unwrapping (see MediaGallery).
+const {
+	posts: timelinePosts,
+	error: timelineError,
+	loadingMore,
+	loaded,
+	loadMore,
+} = useTimeline(() => ({ kind: props.kind, media: 'video' as const }));
 
 function isVideo(attachment: Attachment): boolean {
 	return attachment.media_type === 'video'
@@ -34,7 +41,7 @@ function isVideo(attachment: Attachment): boolean {
 
 const shorts = computed<Short[]>(() => {
 	const out: Short[] = [];
-	for (const post of timeline.posts.value) {
+	for (const post of timelinePosts.value) {
 		const attachment = (post.attachments ?? []).find(isVideo);
 		if (attachment !== undefined) {
 			out.push({ key: `${post.id}:${attachment.id}`, post, attachment });
@@ -51,7 +58,13 @@ const muted = ref<Record<string, boolean>>({});
 let observer: IntersectionObserver | null = null;
 let sentinelObserver: IntersectionObserver | null = null;
 
-function setVideo(short: Short, el: Element | null): void {
+function setSentinel(el: unknown): void {
+	if (el instanceof HTMLElement && sentinelObserver !== null) {
+		sentinelObserver.observe(el);
+	}
+}
+
+function setVideo(short: Short, el: unknown): void {
 	if (el instanceof HTMLVideoElement) {
 		videos.set(short.key, el);
 		el.dataset.visible = 'false';
@@ -128,7 +141,7 @@ onMounted(() => {
 
 	sentinelObserver = new IntersectionObserver((entries) => {
 		if (entries.some((entry) => entry.isIntersecting)) {
-			timeline.loadMore();
+			loadMore();
 		}
 	});
 
@@ -154,10 +167,10 @@ onBeforeUnmount(() => {
 		tabindex="0"
 		@keydown="onKeydown"
 	>
-		<p v-if="timeline.error !== ''" class="a-shorts__error" role="alert">
-			{{ timeline.error }}
+		<p v-if="timelineError !== ''" class="a-shorts__error" role="alert">
+			{{ timelineError }}
 		</p>
-		<p v-else-if="timeline.loaded && shorts.length === 0" class="a-shorts__empty">
+		<p v-else-if="loaded && shorts.length === 0" class="a-shorts__empty">
 			<strong>{{ t('shorts.emptyTitle') }}</strong>
 			{{ t('shorts.emptyText') }}
 		</p>
@@ -204,10 +217,10 @@ onBeforeUnmount(() => {
 
 		<div
 			v-if="shorts.length > 0"
-			:ref="(el) => { if (el instanceof HTMLElement && sentinelObserver !== null) { sentinelObserver.observe(el); } }"
+			:ref="setSentinel"
 			class="a-shorts__sentinel"
 			aria-hidden="true"
 		/>
-		<p v-if="timeline.loadingMore" class="a-shorts__more">{{ t('common.loading') }}</p>
+		<p v-if="loadingMore" class="a-shorts__more">{{ t('common.loading') }}</p>
 	</div>
 </template>

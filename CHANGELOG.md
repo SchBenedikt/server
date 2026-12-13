@@ -82,6 +82,53 @@ entry below. `tests/VersionTest.php` fails when those three drift apart.
 
 ### Fixed
 
+- **Security and correctness hardening pass:** Mastodon OAuth no longer
+  accepts an empty `client_secret` (HTTP Basic client auth supported per
+  RFC 6749 §2.3.1); native-PDS password sign-in honours enrolled MFA
+  instead of bypassing it; ATProto refresh tokens are consumed atomically;
+  TOTP codes are replay-proof (highest accepted step is claimed atomically,
+  migration `202612010001`) and MFA attempt/recovery-code handling is
+  race-safe; the login throttle is a single atomic upsert with an
+  additional per-IP budget; admin/CLI password resets now revoke every
+  credential family and cancel pending email changes and MFA challenges;
+  email verification can no longer resurrect a suspended account or
+  rewrite its suspension reason; the last-administrator guard is a single
+  conditional UPDATE; moderators can no longer write domain blocks through
+  the single/bulk moderation endpoints. Federation: remote-post imports
+  bind the proven audience to the requested object identity, engagement
+  counters accept the directory's field spellings (no more stored zeroes),
+  the AT reconciler advances a persistent sequence cursor instead of
+  re-projecting the newest records (migration `202612010002` adds the
+  matching one-active-import-job index), profile failure backoff is six
+  hours as designed, Jetstream cursors no longer regress on mixed streams,
+  and inbound reply indexing honours tombstones. Data: account erasure
+  now also removes scheduled posts, notifications, follow edges, ATProto
+  follows/interactions, core preferences, the TOTP secret and pending
+  email; live-update cursors drain same-second bursts via a composite
+  (timestamp, id) cursor; remote interaction counts include URL-addressed
+  posts; import sections are replay-safe with early undo registration and
+  compare-and-swap job state transitions; the export snapshot runs in one
+  transaction; boot refuses checksum drift and unknown applied migrations.
+  The host-community rate limiter actually enforces its budget now.
+- **Frontend correctness and type safety:** the host app is type-checked in
+  CI (`vue-tsc --noEmit`, new `ui/tsconfig.json`) — which surfaced and
+  fixed a broken push subscription (the VAPID key was destructured from a
+  string), dead load-more/error rendering in the media grid and shorts
+  feed (refs nested in a plain object never unwrapped), a composer opened
+  with the click event as its reply target, and the `Api` interface
+  missing seventeen implemented methods. A 401 now drops the local session
+  identity instead of leaving a signed-in shell; the skip link focuses
+  `<main>` instead of routing to the 404 view; conversation/bookmark/list
+  views unsubscribe their event listeners on unmount; ranked feeds carry
+  numeric continuation offsets instead of looping on page one; the live
+  poller advances its cursor only after dispatch. `ui/shared-ui/REVISION`
+  now matches the `composer.lock` core commit and CI enforces it.
+- **CI and supply-chain gates:** PHPStan (level 5 with a tracked baseline)
+  and `composer audit` run in CI (the Guzzle advisories are fixed by the
+  updated lockfile); the PostgreSQL migration-lock test finally runs in
+  CI with `--fail-on-skipped`; Docker `latest` publishes only after a
+  successful CI run for that commit, and version tags must match the
+  `VERSION` file.
 - **SMTP transport semantics:** writes are completed byte-for-byte with a
   deadline, replies are bounded and parsed as real status lines, and the
   final `DATA` 250 is treated as acceptance even when `QUIT` closes early.

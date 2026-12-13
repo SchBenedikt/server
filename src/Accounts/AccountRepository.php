@@ -172,6 +172,36 @@ final class AccountRepository
         );
     }
 
+    /**
+     * Demotes an administrator in a single conditional UPDATE. The guard is
+     * part of the statement itself, so two concurrent demotions/disables of
+     * the last two admins cannot both pass a separate count check and leave
+     * the instance with zero active administrators. Returns false when the
+     * target is the last active admin (or does not exist).
+     */
+    public function demoteUnlessLastAdmin(string $id, string $role): bool
+    {
+        return $this->db->execute(
+            "UPDATE account SET role = :role WHERE id = :id AND role = 'admin'"
+            . " AND (SELECT COUNT(*) FROM account WHERE role = 'admin' AND disabled_at IS NULL) > 1",
+            ['role' => $role, 'id' => $id],
+        ) === 1;
+    }
+
+    /**
+     * Disables an administrator under the same atomic last-admin guard as
+     * {@see demoteUnlessLastAdmin()}. For non-admin targets the caller uses
+     * {@see disable()} directly.
+     */
+    public function disableUnlessLastAdmin(string $id): bool
+    {
+        return $this->db->execute(
+            "UPDATE account SET disabled_at = :now, disabled_reason = 'admin' WHERE id = :id AND role = 'admin'"
+            . " AND (SELECT COUNT(*) FROM account WHERE role = 'admin' AND disabled_at IS NULL) > 1",
+            ['now' => Time::format($this->clock->now()), 'id' => $id],
+        ) === 1;
+    }
+
     public function activeAdminCount(): int
     {
         $value = $this->db->fetchValue(
@@ -230,12 +260,17 @@ final class AccountRepository
             return [];
         }
 
-        $placeholders = implode(',', array_fill(0, count($ids), '?'));
-        $rows = $this->db->fetchAll(
-            'SELECT id, display_name FROM account WHERE disabled_at IS NULL AND display_name IS NOT NULL'
-            . ' AND id IN (' . $placeholders . ')',
-            $ids,
-        );
+        // Chunked placeholder lists: an over-eager caller passing a whole
+        // follow graph must not exceed driver parameter limits.
+        $rows = [];
+        foreach (array_chunk($ids, 200) as $chunk) {
+            $placeholders = implode(',', array_fill(0, count($chunk), '?'));
+            $rows = array_merge($rows, $this->db->fetchAll(
+                'SELECT id, display_name FROM account WHERE disabled_at IS NULL AND display_name IS NOT NULL'
+                . ' AND id IN (' . $placeholders . ')',
+                $chunk,
+            ));
+        }
 
         $names = [];
         foreach ($rows as $row) {
@@ -265,8 +300,13 @@ final class AccountRepository
         if ($query !== '') {
             // Never match the private registration email here. Admin account
             // search has its own authorized query in AdminService::users().
-            $sql .= ' AND (handle LIKE :query OR display_name LIKE :query)';
-            $parameters['query'] = '%' . $query . '%';
+            // Wildcards in the user input are escaped (a query of "%" must
+            // not return every account) and both sides are lowered in SQL:
+            // SQLite LIKE folds ASCII case but PostgreSQL LIKE does not, so
+            // the bare form searched differently per dialect.
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $query);
+            $sql .= " AND (LOWER(handle) LIKE :query ESCAPE '\\' OR LOWER(display_name) LIKE :query ESCAPE '\\')";
+            $parameters['query'] = '%' . mb_strtolower($escaped) . '%';
         }
 
         if ($allowedIds !== null) {

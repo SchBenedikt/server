@@ -295,9 +295,64 @@ final readonly class AccountErasureCleanup
                     . ' (SELECT event_sequence FROM mastodon_stream_event_recipient WHERE account_id = :recipient_account_id)',
                 ['actor_id' => $accountId, 'recipient_account_id' => $accountId],
             );
+            // Notifications about the erased account — received by them,
+            // caused by them, or pointing at their posts — are private
+            // account data and must not survive on other members' rows
+            // either. (Stream copies were removed above, which this
+            // subquery-free delete now follows.)
+            $delete(
+                'notifications',
+                'DELETE FROM social_notification WHERE recipient_id = :account_id OR actor_id = :account_id'
+                    . ' OR post_id IN (SELECT id FROM social_post WHERE author_id = :post_author_id)',
+                ['account_id' => $accountId, 'post_author_id' => $accountId],
+            );
+            // Scheduled posts are account-owned future publications: if they
+            // survived, the publish job would post on behalf of the erased
+            // (tombstoned) account after deletion.
+            $delete(
+                'scheduled_posts',
+                'DELETE FROM social_scheduled_post WHERE author_id = :account_id',
+                $user,
+            );
+            $delete(
+                'user_preferences',
+                'DELETE FROM social_user_preference WHERE user_id = :account_id',
+                $user,
+            );
+            $delete(
+                'atproto_follows',
+                'DELETE FROM social_atproto_follow WHERE local_user_id = :account_id',
+                $user,
+            );
+            $delete(
+                'atproto_interactions',
+                'DELETE FROM social_atproto_interaction WHERE local_user_id = :account_id',
+                $user,
+            );
+            // Follow graph edges in both directions (the erased account as
+            // follower local_user_id, or as followed remote actor_id).
+            $delete(
+                'following_edges',
+                'DELETE FROM social_following WHERE local_user_id = :account_id OR actor_id = :actor_id',
+                ['account_id' => $accountId, 'actor_id' => $actorId],
+            );
+            // Invitations the erased account issued stay redeemable, but
+            // must no longer point at a real person: re-attribute them to
+            // the tombstone handle (column is NOT NULL).
+            $delete(
+                'invitations_reattributed',
+                'UPDATE account_invitation SET created_by = :tombstone WHERE created_by = :account_id',
+                ['tombstone' => $deletedHandle, 'account_id' => $accountId],
+            );
 
+            // Scrub every credential/PII column the tombstone row can still
+            // carry: the sealed TOTP secret (and its replay guard), the
+            // enabled marker, and any reserved pending email address.
+            // Leaving them would keep live auth material and a plaintext
+            // address on a row the system reports as anonymized.
             $db->execute(
                 'UPDATE account SET handle = :handle, email = :email, display_name = NULL, password_hash = :password_hash,'
+                    . ' totp_secret = NULL, totp_enabled_at = NULL, totp_last_step = NULL, pending_email = NULL,'
                     . ' credential_version = credential_version + 1,'
                     . ' disabled_at = COALESCE(disabled_at, :disabled_at)'
                     . ' WHERE id = :account_id',

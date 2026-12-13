@@ -205,6 +205,40 @@ final class EmailChangeTest extends TestCase
         ));
     }
 
+    /**
+     * Regression: an administrator-initiated password reset is the response
+     * to a compromised account — it must cancel a pending email change
+     * exactly like the emailed reset does. Previously the pending change
+     * (and its already-mailed link) survived, giving the attacker a full
+     * takeover path after the "lock-out".
+     */
+    public function testAdminPasswordResetCancelsThePendingChange(): void
+    {
+        $server = $this->server();
+        $server->createAccount('admin', 'admin@example.test', TestServer::PASSWORD, true);
+        $server->createAccount();
+        $auth = $server->signIn();
+
+        $response = $server->json('POST', '/api/v1/host/email-change', [
+            'email' => 'attacker@evil.example',
+            'password' => TestServer::PASSWORD,
+        ], $auth['cookies'], $auth['csrf']);
+        self::assertSame(200, $response->status, $response->body);
+        $token = $this->changeToken($server);
+
+        $server->runtime->admin->resetPassword('admin', 'alice', 'a-brand-new-password-1');
+
+        self::assertNull($server->runtime->database->fetchValue(
+            'SELECT pending_email FROM account WHERE id = :id',
+            ['id' => 'alice'],
+        ));
+        self::assertSame(0, (int) $server->runtime->database->fetchValue(
+            'SELECT COUNT(*) FROM email_change',
+        ));
+        self::assertFalse($server->runtime->emailChange->confirm($token));
+        self::assertSame('alice@example.test', $server->runtime->accounts->find('alice')?->email);
+    }
+
     public function testUnauthenticatedRequestsAreRefused(): void
     {
         $server = $this->server();

@@ -49,6 +49,17 @@ final class MfaTest extends TestCase
     }
 
     /**
+     * The code of the next 30-second step. Enrollment (confirm) claims the
+     * current step, and the replay guard rejects any already-claimed step,
+     * so successive flows must present a fresh step's code — exactly like
+     * an authenticator app rolling over.
+     */
+    private function nextStepCode(string $secret): string
+    {
+        return Totp::code($secret, time() + 30);
+    }
+
+    /**
      * Runs the password step of login and returns the MFA challenge page.
      *
      * @return array{cookies: array<string, string>, token: string, csrf: string}
@@ -152,7 +163,7 @@ final class MfaTest extends TestCase
         [$secret] = $this->enroll($server, $auth);
 
         $challenge = $this->passwordStep($server);
-        $response = $this->mfaSubmit($server, $challenge, Totp::code($secret));
+        $response = $this->mfaSubmit($server, $challenge, $this->nextStepCode($secret));
 
         self::assertSame(303, $response->status, $response->body);
         $cookies = array_merge($challenge['cookies'], $server->cookiesFrom($response));
@@ -196,7 +207,7 @@ final class MfaTest extends TestCase
         self::assertSame(200, $stale->status);
         self::assertStringContainsString('incorrect', $stale->body);
 
-        $fresh = $this->mfaSubmit($server, $second, Totp::code($secret));
+        $fresh = $this->mfaSubmit($server, $second, $this->nextStepCode($secret));
         self::assertSame(303, $fresh->status, $fresh->body);
     }
 
@@ -244,7 +255,7 @@ final class MfaTest extends TestCase
         $wrong = $server->json('POST', '/api/v1/host/mfa/totp/disable', ['code' => '000000'], $auth['cookies'], $auth['csrf']);
         self::assertSame(403, $wrong->status, $wrong->body);
 
-        $right = $server->json('POST', '/api/v1/host/mfa/totp/disable', ['code' => Totp::code($secret)], $auth['cookies'], $auth['csrf']);
+        $right = $server->json('POST', '/api/v1/host/mfa/totp/disable', ['code' => $this->nextStepCode($secret)], $auth['cookies'], $auth['csrf']);
         self::assertSame(200, $right->status, $right->body);
 
         $status = $server->send('GET', '/api/v1/host/mfa', ['cookies' => $auth['cookies']]);
@@ -253,6 +264,27 @@ final class MfaTest extends TestCase
         // Password alone signs in again.
         $login = $server->login('alice');
         self::assertSame(303, $login['response']->status);
+    }
+
+    public function testTotpCodeCannotBeReplayedOnAFreshChallenge(): void
+    {
+        $server = new TestServer();
+        $server->createAccount('alice');
+        $auth = $server->signIn('alice');
+        [$secret] = $this->enroll($server, $auth);
+
+        // One fresh-step code completes a login...
+        $code = $this->nextStepCode($secret);
+        $challenge = $this->passwordStep($server);
+        $login = $this->mfaSubmit($server, $challenge, $code);
+        self::assertSame(303, $login->status, $login->body);
+
+        // ...and the very same code is dead on a brand-new challenge, even
+        // though it is still inside its validity window.
+        $challenge2 = $this->passwordStep($server);
+        $replay = $this->mfaSubmit($server, $challenge2, $code);
+        self::assertSame(200, $replay->status);
+        self::assertStringContainsString('incorrect', $replay->body);
     }
 
     public function testMfaEndpointsRequireSignIn(): void

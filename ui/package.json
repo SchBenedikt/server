@@ -7,6 +7,7 @@
 	"scripts": {
 		"build": "node scripts/prepare-shared.mjs && vite build",
 		"build:shared": "node scripts/prepare-shared.mjs",
+		"typecheck": "vue-tsc --noEmit",
 		"test": "vitest run"
 	},
 	"dependencies": {
@@ -15,7 +16,9 @@
 	},
 	"devDependencies": {
 		"@vitejs/plugin-vue": "^5.2.1",
+		"typescript": "^6.0.3",
 		"vite": "^6.0.0",
-		"vitest": "^3.2.7"
+		"vitest": "^3.2.7",
+		"vue-tsc": "^3.4.1"
 	}
 }

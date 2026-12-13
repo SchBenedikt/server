@@ -228,11 +228,19 @@ final class RemoteActorProfiles
             return;
         }
 
+        // First failure: fetched_at must NOT be stamped "now". The stale
+        // selection requires fetched_at older than the 7-day TTL *and*
+        // failed_at older than the 6-hour backoff; stamping fetched_at=now
+        // here would block the intended 6-hour retry for a full week. The
+        // epoch value keeps the row immediately eligible on the TTL axis,
+        // leaving failed_at (6 h) as the only gate — exactly the designed
+        // backoff. (Rows written by older code with fetched_at=now simply
+        // wait out their week; new failures are correct from here on.)
         $this->db->execute(
             'INSERT INTO social_remote_actor_profile'
             . ' (actor_id, handle, display_name, avatar_url, fetched_at, failed_at, failures)'
             . ' VALUES (:actor_id, NULL, NULL, NULL, :fetched_at, :failed_at, 1)',
-            ['actor_id' => $actorId, 'fetched_at' => $now, 'failed_at' => $now],
+            ['actor_id' => $actorId, 'fetched_at' => '1970-01-01T00:00:00Z', 'failed_at' => $now],
         );
     }
 

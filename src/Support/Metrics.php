@@ -59,6 +59,14 @@ final class Metrics
         if (!array_key_exists($name, $this->observations)) {
             $this->observations[$name] = [];
         }
+        // Same cardinality guard as counters/gauges: unknown label
+        // combinations collapse into the overflow series instead of growing
+        // the registry without bound.
+        if (!array_key_exists($key, $this->observations[$name])
+            && count($this->observations[$name]) >= self::MAX_SERIES
+        ) {
+            $key = $this->seriesKey(['overflow' => 'true']);
+        }
         $series = $this->observations[$name][$key] ?? ['sum' => 0.0, 'count' => 0];
         $series['sum'] += $value;
         $series['count']++;
@@ -136,11 +144,18 @@ final class Metrics
             if ($segment === '') {
                 continue;
             }
+            // Id-*shaped* segments collapse. A bare length threshold is not
+            // enough: legitimate route words like `activitypub-delivery`
+            // (20 chars) must keep their own series instead of merging into
+            // `{id}`. The generic token pattern therefore requires a digit
+            // (real ids — hex, ULID, snowflake, TIDs — contain digits with
+            // overwhelming probability, route words do not).
             $looksLikeId = strlen($segment) > 24
                 || preg_match('/^\d+$/', $segment) === 1
                 || preg_match('/^[0-9a-f]{8}-[0-9a-f-]{8,}$/i', $segment) === 1
                 || str_contains($segment, '@')
-                || preg_match('/^[A-Za-z0-9_-]{20,}$/', $segment) === 1;
+                || (strlen($segment) >= 20 && preg_match('/\d/', $segment) === 1
+                    && preg_match('/^[A-Za-z0-9_-]+$/', $segment) === 1);
             if ($looksLikeId) {
                 $segments[$index] = '{id}';
             }

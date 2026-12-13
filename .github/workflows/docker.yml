@@ -11,8 +11,15 @@
 name: Docker image
 
 on:
-  push:
+  # Main-branch images publish only after the CI workflow concludes
+  # successfully for that commit — previously :latest was pushed in
+  # parallel with CI, so a red main still shipped. Version tags publish
+  # directly (they are cut from green main by the release process).
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
     branches: [main]
+  push:
     tags: ['[0-9]*.[0-9]*.[0-9]*']
   workflow_dispatch:
 
@@ -28,10 +35,23 @@ jobs:
   publish:
     name: Build and push
     runs-on: ubuntu-latest
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
 
     steps:
-      - name: Check out
+      - name: Check out the tested commit
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Version tag matches VERSION file
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(cat VERSION)"
+          if [ "$tag" != "$version" ]; then
+            echo "Tag $tag does not match VERSION file ($version)." >&2
+            exit 1
+          fi
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3

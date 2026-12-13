@@ -51,6 +51,12 @@ function decode(value: string): string {
 
 export function parseHash(hash: string): Route {
 	const path = hash.replace(/^#/, '').replace(/\?.*$/, '');
+	// In-page anchors (the skip link's `#a-main`) are not routes: every app
+	// route starts with `/`. Treating them as paths routed keyboard users
+	// activating "skip to content" straight to the 404 view.
+	if (path !== '' && !path.startsWith('/')) {
+		return { name: 'home' };
+	}
 	const parts = path.split('/').filter(Boolean);
 
 	if (parts.length === 0) {
@@ -214,6 +220,13 @@ export function hrefFor(path: string): string {
 
 export function initRouter(): () => void {
 	const update = (): void => {
+		// Skip-link activation: move focus to <main> without changing the
+		// current route (the hash is an anchor, not a navigation).
+		if (window.location.hash === '#a-main') {
+			document.getElementById('a-main')?.focus();
+			return;
+		}
+
 		// `/admin` serves the app shell directly. Without a hash the SPA would
 		// otherwise land on the home feed instead of the admin console.
 		if (window.location.hash === '' && window.location.pathname.replace(/\/+$/, '') === '/admin') {
@@ -257,6 +270,7 @@ export function routeTitle(current: Route): string {
 const ROUTE_TITLE_KEYS: Partial<Record<Route['name'], string>> = {
 	home: 'nav.home',
 	explore: 'nav.explore',
+	media: 'nav.media',
 	notifications: 'nav.notifications',
 	about: 'nav.about',
 	page: 'route.page',

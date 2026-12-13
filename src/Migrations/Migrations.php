@@ -115,6 +115,8 @@ final class Migrations
             new Version202611300001CoreRecommendationSnapshots(),
             new Version202611300002CoreRecommendationConsent(),
             new Version202611300003ModerationMediaBlocks(),
+            new Version202612010001TotpReplayGuard(),
+            new Version202612010002ImportJobSingleActive(),
         ];
     }
 }
