@@ -511,24 +511,6 @@ parameters:
 			path: src/Http/FrontController.php
 
 		-
-			message: '#^Call to function is_array\(\) with array\<string, mixed\> will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: src/Http/FrontController.php
-
-		-
-			message: '#^Offset ''post'' on array\{network\: string, post\: array\<string, mixed\>, parent\: array\<string, mixed\>\|null, replies\: list\<array\<string, mixed\>\>, profile\: array\<string, mixed\>\|null\} in isset\(\) always exists and is not nullable\.$#'
-			identifier: isset.offset
-			count: 1
-			path: src/Http/FrontController.php
-
-		-
-			message: '#^Offset ''post'' on array\{network\: string, post\: array\<string, mixed\>, parent\: array\<string, mixed\>\|null, replies\: list\<array\<string, mixed\>\>, profile\: array\<string, mixed\>\|null\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Http/FrontController.php
-
-		-
 			message: '#^Offset ''show_boosts'' on array\{account_id\: string, default_visibility\: string, default_quote_policy\: string, dm_policy\: string, show_boosts\: bool, show_replies\: bool, grouped_conversations\: bool, discoverable\: bool, \.\.\.\} on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
 			count: 1
@@ -537,24 +519,6 @@ parameters:
 		-
 			message: '#^Offset 0 on non\-empty\-list\<string\> on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Http/FrontController.php
-
-		-
-			message: '#^Right side of && is always true\.$#'
-			identifier: booleanAnd.rightAlwaysTrue
-			count: 1
-			path: src/Http/FrontController.php
-
-		-
-			message: '#^Strict comparison using \!\=\= between ''image''\|''video'' and '''' will always evaluate to true\.$#'
-			identifier: notIdentical.alwaysTrue
-			count: 1
-			path: src/Http/FrontController.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>objectId" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
 			count: 1
 			path: src/Http/FrontController.php
 
