@@ -48,7 +48,7 @@ final class PushDeliveryTest extends TestCase
         $server = new TestServer();
         $server->createAccount('alice', 'alice@example.test', TestServer::PASSWORD, true);
 
-        $push = $server->runtime->pushSubscriptions;
+        $push = $server->runtime->mail->pushSubscriptions;
         $sink = new NotificationPushSink($push, $server->runtime->community->preferences, 'Test Instance');
         $sink->emit(new Notification(
             'n1',
@@ -80,7 +80,7 @@ final class PushDeliveryTest extends TestCase
             'notify_mentions' => false,
         ]);
 
-        $sink = new NotificationPushSink($server->runtime->pushSubscriptions, $server->runtime->community->preferences, 'Test Instance');
+        $sink = new NotificationPushSink($server->runtime->mail->pushSubscriptions, $server->runtime->community->preferences, 'Test Instance');
 
         foreach ([NotificationType::Follow, NotificationType::Mention] as $type) {
             $sink->emit(new Notification(
@@ -92,7 +92,7 @@ final class PushDeliveryTest extends TestCase
                 $server->runtime->clock->now(),
             ));
         }
-        self::assertCount(0, $server->runtime->pushSubscriptions->dueDeliveries(10));
+        self::assertCount(0, $server->runtime->mail->pushSubscriptions->dueDeliveries(10));
 
         // Types the reader did not mute still queue.
         $sink->emit(new Notification(
@@ -103,7 +103,7 @@ final class PushDeliveryTest extends TestCase
             'post-1',
             $server->runtime->clock->now(),
         ));
-        self::assertCount(1, $server->runtime->pushSubscriptions->dueDeliveries(10));
+        self::assertCount(1, $server->runtime->mail->pushSubscriptions->dueDeliveries(10));
     }
 
     public function testQueueBackoffAndDropAfterFiveAttempts(): void
@@ -151,7 +151,7 @@ final class PushDeliveryTest extends TestCase
         $server->createAccount('alice', 'alice@example.test', TestServer::PASSWORD, true);
         $server->createAccount('bob', 'bob@example.test', TestServer::PASSWORD, true);
 
-        $push = $server->runtime->pushSubscriptions;
+        $push = $server->runtime->mail->pushSubscriptions;
         $ua = self::uaKeyPair();
         $push->subscribe('alice', 'https://push.example.test/alice', $ua['public_key_b64'], WebPush::base64Url(random_bytes(16)));
         $push->subscribe('bob', 'https://push.example.test/bob', $ua['public_key_b64'], WebPush::base64Url(random_bytes(16)));

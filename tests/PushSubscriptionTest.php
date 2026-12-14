@@ -100,7 +100,7 @@ final class PushSubscriptionTest extends TestCase
             ],
         );
 
-        $key = $this->server->runtime->pushSubscriptions->vapidPublicKey();
+        $key = $this->server->runtime->mail->pushSubscriptions->vapidPublicKey();
         $decoded = base64_decode(strtr($key, '-_', '+/') . str_repeat('=', (4 - strlen($key) % 4) % 4), true);
         self::assertSame(65, strlen((string) $decoded));
         self::assertSame("\x04", $decoded[0]);
@@ -114,7 +114,7 @@ final class PushSubscriptionTest extends TestCase
 
     public function testMalformedPublicKeyIsRepairedFromStoredPrivateIdentity(): void
     {
-        $original = $this->server->runtime->pushSubscriptions->vapidPublicKey();
+        $original = $this->server->runtime->mail->pushSubscriptions->vapidPublicKey();
 
         // A public half stored unpadded is unusable, but the sealed private
         // half still opens — repair must derive the same public point so the
@@ -127,10 +127,10 @@ final class PushSubscriptionTest extends TestCase
             ],
         );
 
-        self::assertSame($original, $this->server->runtime->pushSubscriptions->vapidPublicKey());
+        self::assertSame($original, $this->server->runtime->mail->pushSubscriptions->vapidPublicKey());
         self::assertSame(
             $original,
-            $this->server->runtime->pushSubscriptions->vapidKeyPair()['public_key'],
+            $this->server->runtime->mail->pushSubscriptions->vapidKeyPair()['public_key'],
         );
     }
 
@@ -157,7 +157,7 @@ final class PushSubscriptionTest extends TestCase
         self::assertSame($winnerKey, $loserKey);
         self::assertSame(
             $winnerKey,
-            $this->server->runtime->pushSubscriptions->vapidPublicKey(),
+            $this->server->runtime->mail->pushSubscriptions->vapidPublicKey(),
         );
         self::assertSame(1, (int) $this->server->runtime->database->fetchValue(
             'SELECT COUNT(*) FROM push_vapid',
@@ -197,12 +197,12 @@ final class PushSubscriptionTest extends TestCase
         self::assertSame($winnerKey, $loserKey);
         self::assertSame(
             $winnerKey,
-            $this->server->runtime->pushSubscriptions->vapidPublicKey(),
+            $this->server->runtime->mail->pushSubscriptions->vapidPublicKey(),
         );
 
         // The winning pair is coherent: the stored public point is the one
         // the sealed private key derives, so worker signing stays valid.
-        $pair = $this->server->runtime->pushSubscriptions->vapidKeyPair();
+        $pair = $this->server->runtime->mail->pushSubscriptions->vapidKeyPair();
         self::assertSame($winnerKey, $pair['public_key']);
         self::assertStringContainsString('PRIVATE KEY', $pair['private_pem']);
     }

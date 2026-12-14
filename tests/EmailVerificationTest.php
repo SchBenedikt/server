@@ -46,7 +46,7 @@ final class EmailVerificationTest extends TestCase
         // Disabled until the mailed link is consumed; no session can start.
         self::assertNotSame(303, $server->login('newbie', 'correct-horse')['response']->status);
 
-        $server->runtime->mailOutbox->dispatch(10);
+        $server->runtime->mail->mailOutbox->dispatch(10);
         $mails = glob($server->config->mailLogDirectory . '/*.eml');
         self::assertCount(1, $mails);
         $message = (string) file_get_contents($mails[0]);
@@ -90,7 +90,7 @@ final class EmailVerificationTest extends TestCase
         self::assertTrue($account->isDisabled());
         self::assertSame('verification', $account->disabledReason);
 
-        $server->runtime->mailOutbox->dispatch(10);
+        $server->runtime->mail->mailOutbox->dispatch(10);
         $mails = glob($server->config->mailLogDirectory . '/*.eml');
         self::assertCount(1, $mails);
         self::assertSame(1, preg_match('/token=([A-Za-z0-9_-]+)/', (string) file_get_contents($mails[0]), $match));
@@ -120,7 +120,7 @@ final class EmailVerificationTest extends TestCase
         );
         self::assertSame('verification', $account->disabledReason);
 
-        $server->runtime->mailOutbox->dispatch(10);
+        $server->runtime->mail->mailOutbox->dispatch(10);
         $mails = glob($server->config->mailLogDirectory . '/*.eml');
         self::assertCount(1, $mails);
         self::assertSame(1, preg_match('/token=([A-Za-z0-9_-]+)/', (string) file_get_contents($mails[0]), $match));
@@ -166,7 +166,7 @@ final class EmailVerificationTest extends TestCase
         self::assertTrue($account->isDisabled());
         self::assertSame('invite_verification', $account->disabledReason);
 
-        $server->runtime->mailOutbox->dispatch(10);
+        $server->runtime->mail->mailOutbox->dispatch(10);
         $mails = glob($server->config->mailLogDirectory . '/*.eml');
         self::assertCount(1, $mails);
         self::assertSame(1, preg_match('/token=([A-Za-z0-9_-]+)/', (string) file_get_contents($mails[0]), $match));
@@ -186,7 +186,7 @@ final class EmailVerificationTest extends TestCase
         $server = $this->server();
         $server->runtime->accountsAuth->registration->register('newbie', 'newbie@example.test', 'correct-horse');
 
-        $server->runtime->mailOutbox->dispatch(10);
+        $server->runtime->mail->mailOutbox->dispatch(10);
         $mails = glob($server->config->mailLogDirectory . '/*.eml');
         self::assertCount(1, $mails);
         self::assertSame(1, preg_match('/token=([A-Za-z0-9_-]+)/', (string) file_get_contents($mails[0]), $match));
@@ -202,7 +202,7 @@ final class EmailVerificationTest extends TestCase
 
         // Resend replaces the dead token and the fresh link verifies.
         $server->runtime->accountsAuth->emailVerification->resend('newbie@example.test');
-        $server->runtime->mailOutbox->dispatch(10);
+        $server->runtime->mail->mailOutbox->dispatch(10);
         $mails = glob($server->config->mailLogDirectory . '/*.eml');
         self::assertCount(2, $mails);
         $tokens = [];

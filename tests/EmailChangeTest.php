@@ -35,7 +35,7 @@ final class EmailChangeTest extends TestCase
 
     private function changeToken(TestServer $server): string
     {
-        $server->runtime->mailOutbox->dispatch(25);
+        $server->runtime->mail->mailOutbox->dispatch(25);
         foreach ($this->mails($server) as $message) {
             if (str_contains($message, 'verify-email-change?token=')) {
                 self::assertSame(1, preg_match('/token=([A-Za-z0-9_-]+)/', $message, $match));
@@ -147,7 +147,7 @@ final class EmailChangeTest extends TestCase
             self::assertSame(200, $response->status, $response->body);
         }
 
-        $server->runtime->mailOutbox->dispatch(25);
+        $server->runtime->mail->mailOutbox->dispatch(25);
         // The first request's mails were cancelled before the second was
         // queued, so only the newest pair is delivered.
         self::assertCount(2, $this->mails($server));
@@ -185,7 +185,7 @@ final class EmailChangeTest extends TestCase
         // A credential reset invalidates the candidate reserved under the
         // old password.
         self::assertTrue($server->runtime->accountsAuth->passwordReset->request('alice'));
-        $server->runtime->mailOutbox->dispatch(25);
+        $server->runtime->mail->mailOutbox->dispatch(25);
         $resetToken = null;
         foreach ($this->mails($server) as $message) {
             if (str_contains($message, 'reset-password?token=')) {
