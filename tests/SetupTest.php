@@ -115,7 +115,7 @@ final class SetupTest extends TestCase
         self::assertSame('https://social.example/login?setup=1', $response->header('Location'));
         self::assertFalse($setupToken->exists());
 
-        $account = $server->runtime->accounts->findByHandle('admin');
+        $account = $server->runtime->accountsAuth->accounts->findByHandle('admin');
         self::assertNotNull($account);
         self::assertSame(Account::ROLE_ADMIN, $account->role);
         self::assertSame('Administrator', $account->name());
@@ -151,7 +151,7 @@ final class SetupTest extends TestCase
 
         self::assertSame(422, $response->status);
         self::assertStringContainsString('Public URL', $response->body);
-        self::assertNull($server->runtime->accounts->findByHandle('a'));
+        self::assertNull($server->runtime->accountsAuth->accounts->findByHandle('a'));
         self::assertTrue((new SetupToken($server->config->varDirectory . '/setup.token'))->exists());
     }
 
@@ -334,7 +334,7 @@ final class SetupTest extends TestCase
             self::assertStringContainsString('already has accounts or content', $exception->getMessage());
         }
 
-        self::assertNotNull($server->runtime->accounts->findByHandle('alice'));
+        self::assertNotNull($server->runtime->accountsAuth->accounts->findByHandle('alice'));
         self::assertSame(
             1,
             (int) $server->runtime->database->fetchValue('SELECT COUNT(*) FROM account'),

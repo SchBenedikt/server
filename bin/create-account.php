@@ -94,7 +94,7 @@ try {
     $config = HostConfig::load($root);
     $runtime = (new ApplicationFactory($config, $root))->boot();
 
-    if ($runtime->accounts->exists($handle, $email)) {
+    if ($runtime->accountsAuth->accounts->exists($handle, $email)) {
         if ($ifNotExists) {
             fwrite(STDOUT, 'Account @' . $handle . " already exists; nothing to do.\n");
             exit(0);
@@ -104,7 +104,7 @@ try {
         exit(1);
     }
 
-    $account = $runtime->accounts->create(
+    $account = $runtime->accountsAuth->accounts->create(
         $handle,
         $email,
         (new PasswordHasher())->hash($password),

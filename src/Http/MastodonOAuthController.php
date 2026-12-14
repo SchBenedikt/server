@@ -89,7 +89,7 @@ final class MastodonOAuthController
         if ($grant === null) {
             return $request;
         }
-        $account = $this->runtime->accounts->find($grant['account_id']);
+        $account = $this->runtime->accountsAuth->accounts->find($grant['account_id']);
         if ($account === null || $account->isDisabled()) {
             return $request;
         }
@@ -300,7 +300,7 @@ final class MastodonOAuthController
 
     private function issueToken(string $clientId, string $accountId, array $scopes): Response
     {
-        $account = $this->runtime->accounts->find($accountId);
+        $account = $this->runtime->accountsAuth->accounts->find($accountId);
         if ($account === null || $account->isDisabled()
             || $this->runtime->app->accountData?->deletionStatus($accountId)->blockedStatus() !== null
         ) {

@@ -644,7 +644,7 @@ final class AdminTest extends TestCase
 
         self::assertSame(409, $enable->status);
         self::assertStringContainsString('cannot be reactivated', $enable->body);
-        self::assertTrue($server->runtime->accounts->find('bob')?->isDisabled());
+        self::assertTrue($server->runtime->accountsAuth->accounts->find('bob')?->isDisabled());
         self::assertSame('erased', $server->runtime->app->accountData?->deletionStatus('bob')->state);
     }
 

@@ -348,12 +348,12 @@ final class BlueskyAccountTest extends TestCase
         $this->bluesky->connect('alice', 'alice.bsky.social', 'abcd-efgh-ijkl-mnop');
         self::assertNotNull($this->bluesky->resolve('alice'));
 
-        $this->server->runtime->accounts->disable('alice');
+        $this->server->runtime->accountsAuth->accounts->disable('alice');
 
         self::assertNull($this->bluesky->resolve('alice'));
         self::assertSame(['connected' => false], $this->bluesky->status('alice'));
 
-        $this->server->runtime->accounts->enable('alice');
+        $this->server->runtime->accountsAuth->accounts->enable('alice');
         self::assertNotNull($this->bluesky->resolve('alice'));
     }
 

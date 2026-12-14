@@ -19,9 +19,9 @@ final class InvitationsTest extends TestCase
     {
         $server = new TestServer(['registrations' => false]);
         $server->createAccount('alice', 'alice@example.test', TestServer::PASSWORD, true);
-        $created = $server->runtime->invitations->create('alice', 1, null, null);
+        $created = $server->runtime->accountsAuth->invitations->create('alice', 1, null, null);
 
-        $account = $server->runtime->registration->register(
+        $account = $server->runtime->accountsAuth->registration->register(
             'newbie',
             'new@example.test',
             'correct-horse',
@@ -37,7 +37,7 @@ final class InvitationsTest extends TestCase
     {
         $server = new TestServer(['registrations' => false]);
         $server->createAccount('alice', 'alice@example.test', TestServer::PASSWORD, true);
-        $created = $server->runtime->invitations->create('alice', 1, null, null);
+        $created = $server->runtime->accountsAuth->invitations->create('alice', 1, null, null);
 
         // The route must not bounce invitees to /login: the form is the only
         // place the code can be entered.
@@ -63,7 +63,7 @@ final class InvitationsTest extends TestCase
 
         $accepted = $server->form('/signup', $fields + ['invite' => $created['code']], $cookies);
         self::assertSame(303, $accepted->status);
-        self::assertNotNull($server->runtime->accounts->find('newbie'));
+        self::assertNotNull($server->runtime->accountsAuth->accounts->find('newbie'));
     }
 
     public function testInvitationBypassesTheApprovalQueue(): void
@@ -73,9 +73,9 @@ final class InvitationsTest extends TestCase
             'registration_approval' => true,
         ]);
         $server->createAccount('alice', 'alice@example.test', TestServer::PASSWORD, true);
-        $created = $server->runtime->invitations->create('alice', 1, null, null);
+        $created = $server->runtime->accountsAuth->invitations->create('alice', 1, null, null);
 
-        $account = $server->runtime->registration->register(
+        $account = $server->runtime->accountsAuth->registration->register(
             'newbie',
             'new@example.test',
             'correct-horse',
@@ -93,19 +93,19 @@ final class InvitationsTest extends TestCase
     {
         $server = new TestServer(['registrations' => true, 'registration_approval' => false]);
         $server->createAccount('alice', 'alice@example.test', TestServer::PASSWORD, true);
-        $created = $server->runtime->invitations->create('alice', 5, null, null);
+        $created = $server->runtime->accountsAuth->invitations->create('alice', 5, null, null);
 
         try {
-            $server->runtime->registration->register('one', 'one@example.test', 'correct-horse', null, 'inv_bogus');
+            $server->runtime->accountsAuth->registration->register('one', 'one@example.test', 'correct-horse', null, 'inv_bogus');
             self::fail('An unknown code must be refused.');
         } catch (RegistrationException $exception) {
             self::assertSame(['invite' => 'Check the invitation code and try again.'], $exception->fields);
         }
 
-        self::assertTrue($server->runtime->invitations->revoke($created['invitation']['id']));
+        self::assertTrue($server->runtime->accountsAuth->invitations->revoke($created['invitation']['id']));
 
         try {
-            $server->runtime->registration->register('two', 'two@example.test', 'correct-horse', null, $created['code']);
+            $server->runtime->accountsAuth->registration->register('two', 'two@example.test', 'correct-horse', null, $created['code']);
             self::fail('A revoked code must be refused.');
         } catch (RegistrationException $exception) {
             self::assertArrayHasKey('invite', $exception->fields);
@@ -117,24 +117,24 @@ final class InvitationsTest extends TestCase
         $server = new TestServer(['registrations' => true, 'registration_approval' => false]);
         $server->createAccount('alice', 'alice@example.test', TestServer::PASSWORD, true);
 
-        $expired = $server->runtime->invitations->create('alice', 5, null, null);
+        $expired = $server->runtime->accountsAuth->invitations->create('alice', 5, null, null);
         $server->runtime->database->execute(
             "UPDATE account_invitation SET expires_at = '2000-01-01T00:00:00Z' WHERE id = :id",
             ['id' => $expired['invitation']['id']],
         );
 
         try {
-            $server->runtime->registration->register('one', 'one@example.test', 'correct-horse', null, $expired['code']);
+            $server->runtime->accountsAuth->registration->register('one', 'one@example.test', 'correct-horse', null, $expired['code']);
             self::fail('An expired code must be refused.');
         } catch (RegistrationException $exception) {
             self::assertArrayHasKey('invite', $exception->fields);
         }
 
-        $single = $server->runtime->invitations->create('alice', 1, null, null);
-        $server->runtime->registration->register('two', 'two@example.test', 'correct-horse', null, $single['code']);
+        $single = $server->runtime->accountsAuth->invitations->create('alice', 1, null, null);
+        $server->runtime->accountsAuth->registration->register('two', 'two@example.test', 'correct-horse', null, $single['code']);
 
         try {
-            $server->runtime->registration->register('three', 'three@example.test', 'correct-horse', null, $single['code']);
+            $server->runtime->accountsAuth->registration->register('three', 'three@example.test', 'correct-horse', null, $single['code']);
             self::fail('An exhausted code must be refused.');
         } catch (RegistrationException $exception) {
             self::assertArrayHasKey('invite', $exception->fields);
@@ -145,11 +145,11 @@ final class InvitationsTest extends TestCase
     {
         $server = new TestServer(['registrations' => true, 'registration_approval' => false]);
         $server->createAccount('alice', 'alice@example.test', TestServer::PASSWORD, true);
-        $server->runtime->registration->register('taken', 'taken@example.test', 'correct-horse');
-        $created = $server->runtime->invitations->create('alice', 1, null, null);
+        $server->runtime->accountsAuth->registration->register('taken', 'taken@example.test', 'correct-horse');
+        $created = $server->runtime->accountsAuth->invitations->create('alice', 1, null, null);
 
         try {
-            $server->runtime->registration->register('taken', 'other@example.test', 'correct-horse', null, $created['code']);
+            $server->runtime->accountsAuth->registration->register('taken', 'other@example.test', 'correct-horse', null, $created['code']);
             self::fail('The duplicate handle must still be a conflict.');
         } catch (RegistrationException $exception) {
             self::assertSame(409, $exception->status);
@@ -160,7 +160,7 @@ final class InvitationsTest extends TestCase
             ['id' => $created['invitation']['id']],
         ));
 
-        $account = $server->runtime->registration->register(
+        $account = $server->runtime->accountsAuth->registration->register(
             'fresh',
             'fresh@example.test',
             'correct-horse',
@@ -179,7 +179,7 @@ final class InvitationsTest extends TestCase
     {
         $server = new TestServer();
         $server->createAccount('alice', 'alice@example.test', TestServer::PASSWORD, true);
-        $created = $server->runtime->invitations->create('alice', 1, 30, 'meetup group');
+        $created = $server->runtime->accountsAuth->invitations->create('alice', 1, 30, 'meetup group');
 
         self::assertStringStartsWith('inv_', $created['code']);
         self::assertStringNotContainsString($created['code'], (string) json_encode(
@@ -190,7 +190,7 @@ final class InvitationsTest extends TestCase
             $server->runtime->database->fetchValue('SELECT code_hash FROM account_invitation'),
         );
 
-        $listed = $server->runtime->invitations->all();
+        $listed = $server->runtime->accountsAuth->invitations->all();
         self::assertCount(1, $listed);
         self::assertSame('active', $listed[0]['state']);
         self::assertSame('inv_' . mb_substr($created['code'], 4, 8), $listed[0]['code_prefix']);

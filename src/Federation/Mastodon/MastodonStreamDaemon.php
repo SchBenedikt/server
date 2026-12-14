@@ -320,7 +320,7 @@ final class MastodonStreamDaemon
             Time::format($this->runtime->clock->now()),
         );
         $userId = is_array($grant) ? (string) $grant['account_id'] : '';
-        $account = $userId === '' ? null : $this->runtime->accounts->find($userId);
+        $account = $userId === '' ? null : $this->runtime->accountsAuth->accounts->find($userId);
         if ($grant === null || $account === null || $account->isDisabled()
             || $this->runtime->app->accountData?->deletionStatus($userId)->blockedStatus() !== null) {
             $this->refuse($client['stream'], 401, 'Unauthorized');
@@ -743,7 +743,7 @@ final class MastodonStreamDaemon
         if ($grant === null || $grant['account_id'] !== $userId) {
             return false;
         }
-        $account = $this->runtime->accounts->find($userId);
+        $account = $this->runtime->accountsAuth->accounts->find($userId);
 
         return $account !== null
             && !$account->isDisabled()

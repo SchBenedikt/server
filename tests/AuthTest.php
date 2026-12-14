@@ -69,7 +69,7 @@ final class AuthTest extends TestCase
 
     public function testSuspendedAccountWithCorrectPasswordLearnsTheReason(): void
     {
-        $this->server->runtime->accounts->disable('alice', 'admin');
+        $this->server->runtime->accountsAuth->accounts->disable('alice', 'admin');
 
         $form = $this->server->send('GET', '/login');
         $cookies = $this->server->cookiesFrom($form);
@@ -88,7 +88,7 @@ final class AuthTest extends TestCase
 
     public function testPendingApprovalAccountWithCorrectPasswordLearnsTheReason(): void
     {
-        $this->server->runtime->accounts->disable('alice', 'approval');
+        $this->server->runtime->accountsAuth->accounts->disable('alice', 'approval');
 
         $form = $this->server->send('GET', '/login');
         $cookies = $this->server->cookiesFrom($form);
@@ -106,7 +106,7 @@ final class AuthTest extends TestCase
 
     public function testDisabledAccountWithWrongPasswordGetsTheGenericError(): void
     {
-        $this->server->runtime->accounts->disable('alice', 'admin');
+        $this->server->runtime->accountsAuth->accounts->disable('alice', 'admin');
 
         $form = $this->server->send('GET', '/login');
         $cookies = $this->server->cookiesFrom($form);
@@ -177,7 +177,7 @@ final class AuthTest extends TestCase
     public function testDisabledAccountCannotSignIn(): void
     {
         $this->server->createAccount('bob');
-        $this->server->runtime->accounts->disable('bob');
+        $this->server->runtime->accountsAuth->accounts->disable('bob');
 
         $login = $this->server->login('bob', TestServer::PASSWORD);
 
@@ -188,7 +188,7 @@ final class AuthTest extends TestCase
     public function testLoginIsThrottledAfterRepeatedFailures(): void
     {
         for ($attempt = 0; $attempt < 5; $attempt++) {
-            $this->server->runtime->throttle->recordFailure('alice', '127.0.0.1');
+            $this->server->runtime->accountsAuth->throttle->recordFailure('alice', '127.0.0.1');
         }
 
         $login = $this->server->login('alice', TestServer::PASSWORD);

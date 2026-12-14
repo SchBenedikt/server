@@ -161,7 +161,7 @@ final class MastodonEventBrokerTest extends TestCase
         self::assertSame(2, (int) $server->runtime->database->fetchValue('SELECT COUNT(*) FROM mastodon_stream_event'));
         self::assertSame(3, (int) $server->runtime->database->fetchValue('SELECT COUNT(*) FROM mastodon_stream_event_recipient'));
 
-        $server->runtime->accountErasureCleanup->erase('alice');
+        $server->runtime->accountsAuth->accountErasureCleanup->erase('alice');
 
         self::assertSame(0, (int) $server->runtime->database->fetchValue('SELECT COUNT(*) FROM mastodon_stream_event'));
         self::assertSame(0, (int) $server->runtime->database->fetchValue('SELECT COUNT(*) FROM mastodon_stream_event_recipient'));
@@ -185,7 +185,7 @@ final class MastodonEventBrokerTest extends TestCase
             . " WHERE event_name = 'notification.created' AND notification_id IS NOT NULL",
         ));
 
-        $server->runtime->accountErasureCleanup->erase('alice');
+        $server->runtime->accountsAuth->accountErasureCleanup->erase('alice');
 
         self::assertSame(0, (int) $server->runtime->database->fetchValue(
             "SELECT COUNT(*) FROM mastodon_stream_event WHERE event_name = 'notification.created'",

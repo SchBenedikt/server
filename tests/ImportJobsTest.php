@@ -302,7 +302,7 @@ final class ImportJobsTest extends TestCase
         // Suspending the account mid-import fails the job instead of
         // writing into a disabled account. A disabled session cannot read
         // the job back over HTTP, so the row itself is the evidence.
-        $this->server->runtime->accounts->disable('bob', 'admin');
+        $this->server->runtime->accountsAuth->accounts->disable('bob', 'admin');
         self::assertSame(1, $this->server->runtime->importJobs->runBatch());
 
         $row = $this->server->runtime->database->fetchOne(
@@ -314,7 +314,7 @@ final class ImportJobsTest extends TestCase
 
         // The service itself refuses a disabled account even if a stale
         // session or a caller reaches it directly.
-        $bob = $this->server->runtime->accounts->find('bob');
+        $bob = $this->server->runtime->accountsAuth->accounts->find('bob');
         self::assertNotNull($bob);
         try {
             $this->server->runtime->importJobs->create($bob, $this->importDocument());

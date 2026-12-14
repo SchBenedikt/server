@@ -83,7 +83,7 @@ final class NativePdsTest extends TestCase
             null,
         );
         $pds->createIdentity('alice');
-        $server->runtime->accounts->disable('alice');
+        $server->runtime->accountsAuth->accounts->disable('alice');
 
         $disabled = $server->send('GET', '/.well-known/atproto-did', [
             'headers' => ['Host' => 'alice.social.example'],
@@ -420,7 +420,7 @@ final class NativePdsTest extends TestCase
         );
 
         self::assertCount(1, $resolver->resolveAll('alice'));
-        $server->runtime->accounts->disable('alice');
+        $server->runtime->accountsAuth->accounts->disable('alice');
         self::assertNull($resolver->resolve('alice'));
     }
 }

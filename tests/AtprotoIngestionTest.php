@@ -389,7 +389,7 @@ final class AtprotoIngestionTest extends TestCase
 
     public function testActiveAtprotoFollowProjectsPostsIntoTheHomeFeed(): void
     {
-        $alice = $this->server->runtime->accounts->findByHandle('alice');
+        $alice = $this->server->runtime->accountsAuth->accounts->findByHandle('alice');
         self::assertNotNull($alice);
         $now = Time::format($this->server->runtime->clock->now());
         $this->db->execute(

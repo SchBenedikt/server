@@ -23,7 +23,7 @@ final class ProtectedRemoteFollowTest extends TestCase
     {
         $server = new TestServer();
         $server->createAccount('alice');
-        $server->runtime->accounts->updateDisplayName('alice', 'Alice Example');
+        $server->runtime->accountsAuth->accounts->updateDisplayName('alice', 'Alice Example');
 
         $session = $server->signIn('alice');
         $update = $server->json(

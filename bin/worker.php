@@ -96,9 +96,9 @@ function refreshRemoteActorProfiles(Runtime $runtime, int $limit = 8): void
 function dispatchMailOutbox(Runtime $runtime): void
 {
     try {
-        $runtime->passwordReset->prune();
-        $runtime->emailVerification->prune();
-        $runtime->emailChange->prune();
+        $runtime->accountsAuth->passwordReset->prune();
+        $runtime->accountsAuth->emailVerification->prune();
+        $runtime->accountsAuth->emailChange->prune();
         $runtime->mailOutbox->prune();
         $result = $runtime->mailOutbox->dispatch(10);
         $runtime->admin->taskSuccess('mail');
@@ -201,7 +201,7 @@ function runImportJobs(Runtime $runtime): void
 function finalizeAccountErasures(Runtime $runtime): void
 {
     try {
-        $result = $runtime->accountErasureCleanup->finalizeCompleted();
+        $result = $runtime->accountsAuth->accountErasureCleanup->finalizeCompleted();
         $runtime->admin->taskSuccess('erasure');
         if ($result['failed'] > 0) {
             fwrite(

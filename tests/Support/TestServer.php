@@ -102,7 +102,7 @@ final class TestServer
         bool $admin = false,
         ?string $role = null,
     ): Account {
-        return $this->runtime->accounts->create(
+        return $this->runtime->accountsAuth->accounts->create(
             $handle,
             $email ?? $handle . '@example.test',
             (new PasswordHasher())->hash($password),

@@ -82,7 +82,7 @@ final class EmailVerificationTest extends TestCase
             'registration_email_verify' => true,
         ]);
 
-        $account = $server->runtime->registration->register(
+        $account = $server->runtime->accountsAuth->registration->register(
             'pending',
             'pending@example.test',
             'correct-horse',
@@ -95,8 +95,8 @@ final class EmailVerificationTest extends TestCase
         self::assertCount(1, $mails);
         self::assertSame(1, preg_match('/token=([A-Za-z0-9_-]+)/', (string) file_get_contents($mails[0]), $match));
 
-        self::assertTrue($server->runtime->emailVerification->verify($match[1], false));
-        $verified = $server->runtime->accounts->find('pending');
+        self::assertTrue($server->runtime->accountsAuth->emailVerification->verify($match[1], false));
+        $verified = $server->runtime->accountsAuth->accounts->find('pending');
         self::assertNotNull($verified);
         self::assertNotNull($verified->emailVerifiedAt);
         self::assertTrue($verified->isDisabled(), 'Approval must still gate sign-in after verification.');
@@ -113,7 +113,7 @@ final class EmailVerificationTest extends TestCase
     {
         $server = $this->server();
 
-        $account = $server->runtime->registration->register(
+        $account = $server->runtime->accountsAuth->registration->register(
             'suspended',
             'suspended@example.test',
             'correct-horse',
@@ -127,19 +127,19 @@ final class EmailVerificationTest extends TestCase
         $token = $match[1];
 
         // Administrator enables pending review, then suspends for abuse.
-        $server->runtime->accounts->enable('suspended');
-        $server->runtime->accounts->disable('suspended', 'admin');
+        $server->runtime->accountsAuth->accounts->enable('suspended');
+        $server->runtime->accountsAuth->accounts->disable('suspended', 'admin');
 
-        self::assertTrue($server->runtime->emailVerification->verify($token, true));
+        self::assertTrue($server->runtime->accountsAuth->emailVerification->verify($token, true));
 
-        $after = $server->runtime->accounts->find('suspended');
+        $after = $server->runtime->accountsAuth->accounts->find('suspended');
         self::assertNotNull($after);
         self::assertNotNull($after->emailVerifiedAt, 'Mailbox proof is recorded.');
         self::assertTrue($after->isDisabled(), 'Suspension must survive the verification click.');
         self::assertSame('admin', $after->disabledReason);
 
         // Resend must not mint fresh links for a suspended account either.
-        $server->runtime->emailVerification->resend('suspended');
+        $server->runtime->accountsAuth->emailVerification->resend('suspended');
         self::assertSame(0, (int) $server->runtime->database->fetchValue(
             'SELECT COUNT(*) FROM email_verification WHERE account_id = :id',
             ['id' => 'suspended'],
@@ -154,9 +154,9 @@ final class EmailVerificationTest extends TestCase
             'registration_email_verify' => true,
         ]);
         $server->createAccount('alice', 'alice@example.test', TestServer::PASSWORD, true);
-        $invite = $server->runtime->invitations->create('alice', 1, null, null);
+        $invite = $server->runtime->accountsAuth->invitations->create('alice', 1, null, null);
 
-        $account = $server->runtime->registration->register(
+        $account = $server->runtime->accountsAuth->registration->register(
             'invited',
             'invited@example.test',
             'correct-horse',
@@ -173,8 +173,8 @@ final class EmailVerificationTest extends TestCase
 
         // The host requires approval, but the invite already pre-approved
         // this registration: mailbox proof must activate the account.
-        self::assertTrue($server->runtime->emailVerification->verify($match[1], false));
-        $verified = $server->runtime->accounts->find('invited');
+        self::assertTrue($server->runtime->accountsAuth->emailVerification->verify($match[1], false));
+        $verified = $server->runtime->accountsAuth->accounts->find('invited');
         self::assertNotNull($verified);
         self::assertNotNull($verified->emailVerifiedAt);
         self::assertFalse($verified->isDisabled());
@@ -184,7 +184,7 @@ final class EmailVerificationTest extends TestCase
     public function testExpiredVerificationLinkIsRejectedAndResendStillWorks(): void
     {
         $server = $this->server();
-        $server->runtime->registration->register('newbie', 'newbie@example.test', 'correct-horse');
+        $server->runtime->accountsAuth->registration->register('newbie', 'newbie@example.test', 'correct-horse');
 
         $server->runtime->mailOutbox->dispatch(10);
         $mails = glob($server->config->mailLogDirectory . '/*.eml');
@@ -197,11 +197,11 @@ final class EmailVerificationTest extends TestCase
         $server->runtime->database->execute(
             "UPDATE email_verification SET expires_at = '2000-01-01T00:00:00Z'",
         );
-        self::assertFalse($server->runtime->emailVerification->verify($staleToken, false));
-        self::assertTrue($server->runtime->accounts->find('newbie')?->isDisabled());
+        self::assertFalse($server->runtime->accountsAuth->emailVerification->verify($staleToken, false));
+        self::assertTrue($server->runtime->accountsAuth->accounts->find('newbie')?->isDisabled());
 
         // Resend replaces the dead token and the fresh link verifies.
-        $server->runtime->emailVerification->resend('newbie@example.test');
+        $server->runtime->accountsAuth->emailVerification->resend('newbie@example.test');
         $server->runtime->mailOutbox->dispatch(10);
         $mails = glob($server->config->mailLogDirectory . '/*.eml');
         self::assertCount(2, $mails);
@@ -213,23 +213,23 @@ final class EmailVerificationTest extends TestCase
         $freshToken = array_values(array_diff($tokens, [$staleToken]))[0] ?? null;
         self::assertNotNull($freshToken, 'resend issued a fresh verification link');
 
-        self::assertTrue($server->runtime->emailVerification->verify($freshToken, true));
-        self::assertFalse($server->runtime->accounts->find('newbie')?->isDisabled() ?? true);
+        self::assertTrue($server->runtime->accountsAuth->emailVerification->verify($freshToken, true));
+        self::assertFalse($server->runtime->accountsAuth->accounts->find('newbie')?->isDisabled() ?? true);
     }
 
     public function testResendIsGenericAndIssuesFreshLink(): void
     {
         $server = $this->server();
-        $server->runtime->registration->register('newbie', 'newbie@example.test', 'correct-horse');
+        $server->runtime->accountsAuth->registration->register('newbie', 'newbie@example.test', 'correct-horse');
 
         $before = (int) $server->runtime->database->fetchValue('SELECT COUNT(*) FROM email_verification');
         self::assertSame(1, $before);
 
-        $server->runtime->emailVerification->resend('newbie');
+        $server->runtime->accountsAuth->emailVerification->resend('newbie');
         self::assertSame(1, (int) $server->runtime->database->fetchValue('SELECT COUNT(*) FROM email_verification'));
 
         // Unknown identifiers change nothing and reveal nothing.
-        $server->runtime->emailVerification->resend('nobody');
+        $server->runtime->accountsAuth->emailVerification->resend('nobody');
         self::assertSame(1, (int) $server->runtime->database->fetchValue('SELECT COUNT(*) FROM email_verification'));
     }
 }

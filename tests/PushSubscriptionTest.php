@@ -297,7 +297,7 @@ final class PushSubscriptionTest extends TestCase
             'keys' => ['p256dh' => 'k', 'auth' => 'a'],
         ], $this->aliceCookies, $this->aliceCsrf);
 
-        $this->server->runtime->accountErasureCleanup->erase('alice');
+        $this->server->runtime->accountsAuth->accountErasureCleanup->erase('alice');
 
         self::assertSame(0, (int) $this->server->runtime->database->fetchValue(
             'SELECT COUNT(*) FROM push_subscription WHERE account_id = :account',

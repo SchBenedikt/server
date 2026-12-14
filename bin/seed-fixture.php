@@ -122,7 +122,7 @@ $actors = [];
 for ($i = 1; $i <= $accountsWanted; ++$i) {
     $handle = sprintf('fx-actor-%04d', $i);
     $email = $handle . '@fixture.invalid';
-    $existing = $runtime->accounts->findByHandle($handle);
+    $existing = $runtime->accountsAuth->accounts->findByHandle($handle);
     if ($existing !== null) {
         $actors[] = $existing;
 
@@ -134,7 +134,7 @@ for ($i = 1; $i <= $accountsWanted; ++$i) {
 
         continue;
     }
-    $actors[] = $runtime->accounts->create(
+    $actors[] = $runtime->accountsAuth->accounts->create(
         $handle,
         $email,
         $hasher->hash($password),
