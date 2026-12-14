@@ -680,6 +680,15 @@ function removeImage(key: number): void {
 	images.value.splice(index, 1);
 }
 
+// The alt field stays collapsed until focused (CSS :focus-within); the
+// toggle only moves focus into it, so alt wiring is otherwise unchanged.
+function expandAlt(event: MouseEvent): void {
+	const input = (event.currentTarget as HTMLElement)
+		.closest('.a-composer__image')
+		?.querySelector<HTMLInputElement>('input');
+	input?.focus();
+}
+
 function moveExisting(index: number, delta: number): void {
 	const target = index + delta;
 	if (target < 0 || target >= existing.value.length) {
@@ -1216,7 +1225,12 @@ async function submit(): Promise<void> {
 						</button>
 						<span class="a-composer__image-note">{{ t('composer.existingAttachment') }}</span>
 					</figure>
-					<figure v-for="(image, index) in images" :key="image.key" class="a-composer__image">
+					<figure
+						v-for="(image, index) in images"
+						:key="image.key"
+						class="a-composer__image"
+						:class="{ 'a-composer__image--alt-filled': image.alt.trim() !== '' }"
+					>
 						<span v-if="images.length > 1" class="a-composer__image-order">
 							<button
 								type="button"
@@ -1252,6 +1266,17 @@ async function submit(): Promise<void> {
 						<button type="button" class="a-composer__image-remove" :aria-label="t('composer.removeAttachment')" @click="removeImage(image.key)">
 							<AppIcon name="x" :size="15" />
 						</button>
+						<button
+							type="button"
+							class="a-btn a-btn--ghost a-btn--small a-composer__alt-toggle"
+							:aria-label="t(image.kind === 'image' ? 'composer.altImage' : 'composer.descAttachment', { n: index + 1 })"
+							@click="expandAlt"
+						>
+							{{ t('composer.addAltText') }}
+						</button>
+						<span v-if="image.kind === 'image' && image.alt.trim() === ''" class="a-composer__alt-hint">
+							{{ t('composer.altImage', { n: index + 1 }) }}
+						</span>
 						<label>
 							<span>{{ t(image.kind === 'image' ? 'composer.altImage' : 'composer.descAttachment', { n: index + 1 }) }}</span>
 							<input
@@ -1267,120 +1292,128 @@ async function submit(): Promise<void> {
 				<p v-if="error" class="a-form-error" role="alert">{{ error }}</p>
 
 				<div class="a-composer__tools">
-					<input
-						ref="fileInput"
-						class="a-visually-hidden"
-						type="file"
-						:aria-label="t('composer.addMedia')"
-						accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,audio/mpeg,audio/mp4,audio/ogg,audio/wav"
-						multiple
-						:disabled="!canUploadMedia"
-						@change="addFiles"
-					/>
-					<button
-						type="button"
-						class="a-icon-btn"
-						:disabled="!canUploadMedia || images.length + existing.length >= MAX_FILES || submitting"
-						:aria-label="t(canUploadMedia ? 'composer.addMediaAria' : 'composer.mediaUnavailableAria')"
-						:title="t(canUploadMedia ? 'composer.addMedia' : 'composer.addMediaUnavailable')"
-						@click="fileInput?.click()"
-					>
-						<AppIcon name="image" :size="20" />
-					</button>
-					<p v-if="!canUploadMedia" class="a-composer__hint">
-						Media uploads are not configured on this instance.
-					</p>
-					<button
-						type="button"
-						class="a-icon-btn"
-						:class="{ 'a-icon-btn--active': showWarning }"
-						:aria-label="t('composer.addCw')"
-						:title="t('composer.cwLabel')"
-						@click="showWarning = !showWarning"
-					>
-						<AppIcon name="info" :size="20" />
-					</button>
-					<button
-						type="button"
-						class="a-icon-btn"
-						:class="{ 'a-icon-btn--active': showPreview }"
-						:aria-label="t('composer.previewPost')"
-						:title="t('composer.preview')"
-						@click="showPreview = !showPreview"
-					>
-						<AppIcon name="eye" :size="20" />
-					</button>
-					<button
-						v-if="!isEdit && !isQuote && !isDirect && !isRemoteReply"
-						type="button"
-						class="a-icon-btn"
-						:class="{ 'a-icon-btn--active': showPoll }"
-						:aria-label="t('composer.addPoll')"
-						:title="t('composer.pollTitle')"
-						@click="togglePoll"
-					>
-						<AppIcon name="hash" :size="20" />
-					</button>
-					<button
-						v-if="!isEdit && !isQuote && !isDirect && !isRemoteReply"
-						type="button"
-						class="a-icon-btn"
-						:class="{ 'a-icon-btn--active': scheduleOpen }"
-						:aria-label="t('composer.scheduleAria')"
-						:title="t('composer.scheduleTitle')"
-						@click="toggleSchedule"
-					>
-						<AppIcon name="calendar" :size="20" />
-					</button>
-					<label v-if="isDirect" class="a-composer__visibility">
-						<AppIcon name="lock" :size="16" />
-						<span>{{ t('composer.directMessage') }}</span>
-					</label>
-					<label v-else class="a-composer__visibility">
-						<AppIcon name="globe" :size="16" />
-						<select v-model="visibility" :aria-label="t('composer.visibilityAria')">
-							<option value="public">{{ t('visibility.public') }}</option>
-							<option value="unlisted">{{ t('visibility.unlisted') }}</option>
-							<option value="followers">{{ t('visibility.followers') }}</option>
-						</select>
-					</label>
-					<label v-if="languageOptions.length > 0 && !isDirect" class="a-composer__visibility">
-						<span>{{ t('composer.language') }}</span>
-						<select v-model="postLanguage" :aria-label="t('composer.language')">
-							<option value="">{{ t('composer.auto') }}</option>
-							<option v-for="language in languageOptions" :key="language" :value="language">{{ language }}</option>
-						</select>
-					</label>
-					<label v-if="showBlueskyCrossPost" class="a-composer__visibility a-composer__cross-post">
-						<input v-model="crossPostBluesky" type="checkbox" :disabled="submitting" />
-						<span>{{ t('composer.alsoBsky') }}</span>
-					</label>
-			<label v-if="showBlueskyCrossPost && blueskyAccounts.length > 1" class="a-composer__visibility">
-				<span>{{ t('composer.bskyAccount') }}</span>
-				<select v-model="selectedBlueskyDid" :disabled="submitting" :aria-label="t('composer.bskyAccount')">
-					<option v-for="account in blueskyAccounts" :key="account.did" :value="account.did">{{ account.handle }}</option>
-				</select>
-			</label>
-					<p v-else-if="showBlueskyConnectionHint" class="a-composer__hint" role="status">
-						Connect a Bluesky account in Settings to publish to both networks.
-					</p>
-					<span class="a-composer__count" :class="{ 'a-count--over': overLimit }">
-						{{ length }} / {{ MAX_LENGTH }}
-					</span>
-					<button
-						v-if="!isEdit && !isDirect && !isRemoteReply"
-						type="button"
-						class="a-btn a-btn--ghost a-btn--small"
-						:disabled="savingDraft || submitting"
-						@click="saveAsDraft"
-					>
-						<AppIcon name="pen" :size="15" />
-						{{ savingDraft ? t('common.saving') : t('composer.draftButton') }}
-					</button>
-					<button type="submit" class="a-btn a-btn--primary" :disabled="!canSubmit">
-						<AppIcon v-if="submitting" name="refresh" :size="16" class="a-spin" />
-						{{ submitLabel }}
-					</button>
+					<div class="a-composer__tools-row a-composer__tools-row--icons">
+						<input
+							ref="fileInput"
+							class="a-visually-hidden"
+							type="file"
+							:aria-label="t('composer.addMedia')"
+							accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,audio/mpeg,audio/mp4,audio/ogg,audio/wav"
+							multiple
+							:disabled="!canUploadMedia"
+							@change="addFiles"
+							/>
+						<button
+							type="button"
+							class="a-icon-btn"
+							:disabled="!canUploadMedia || images.length + existing.length >= MAX_FILES || submitting"
+							:aria-label="t(canUploadMedia ? 'composer.addMediaAria' : 'composer.mediaUnavailableAria')"
+							:title="t(canUploadMedia ? 'composer.addMedia' : 'composer.addMediaUnavailable')"
+							@click="fileInput?.click()"
+							>
+							<AppIcon name="image" :size="20" />
+						</button>
+						<p v-if="!canUploadMedia" class="a-composer__hint">
+							Media uploads are not configured on this instance.
+						</p>
+						<button
+							type="button"
+							class="a-icon-btn"
+							:class="{ 'a-icon-btn--active': showWarning }"
+							:aria-label="t('composer.addCw')"
+							:title="t('composer.cwLabel')"
+							@click="showWarning = !showWarning"
+							>
+							<AppIcon name="info" :size="20" />
+						</button>
+						<button
+							v-if="!isEdit && !isQuote && !isDirect && !isRemoteReply"
+							type="button"
+							class="a-icon-btn"
+							:class="{ 'a-icon-btn--active': showPoll }"
+							:aria-label="t('composer.addPoll')"
+							:title="t('composer.pollTitle')"
+							@click="togglePoll"
+							>
+							<AppIcon name="hash" :size="20" />
+						</button>
+						<button
+							v-if="!isEdit && !isQuote && !isDirect && !isRemoteReply"
+							type="button"
+							class="a-icon-btn"
+							:class="{ 'a-icon-btn--active': scheduleOpen }"
+							:aria-label="t('composer.scheduleAria')"
+							:title="t('composer.scheduleTitle')"
+							@click="toggleSchedule"
+							>
+							<AppIcon name="calendar" :size="20" />
+						</button>
+						<button
+							type="button"
+							class="a-icon-btn"
+							:class="{ 'a-icon-btn--active': showPreview }"
+							:aria-label="t('composer.previewPost')"
+							:title="t('composer.preview')"
+							@click="showPreview = !showPreview"
+							>
+							<AppIcon name="eye" :size="20" />
+						</button>
+					</div>
+					<div class="a-composer__tools-row a-composer__tools-row--footer">
+						<div class="a-composer__tools-left">
+							<label v-if="isDirect" class="a-composer__visibility">
+								<AppIcon name="lock" :size="16" />
+								<span>{{ t('composer.directMessage') }}</span>
+							</label>
+							<label v-else class="a-composer__visibility">
+								<AppIcon name="globe" :size="16" />
+								<select v-model="visibility" :aria-label="t('composer.visibilityAria')">
+									<option value="public">{{ t('visibility.public') }}</option>
+									<option value="unlisted">{{ t('visibility.unlisted') }}</option>
+									<option value="followers">{{ t('visibility.followers') }}</option>
+								</select>
+							</label>
+							<label v-if="languageOptions.length > 0 && !isDirect" class="a-composer__visibility">
+								<span>{{ t('composer.language') }}</span>
+								<select v-model="postLanguage" :aria-label="t('composer.language')">
+									<option value="">{{ t('composer.auto') }}</option>
+									<option v-for="language in languageOptions" :key="language" :value="language">{{ language }}</option>
+								</select>
+							</label>
+							<label v-if="showBlueskyCrossPost" class="a-composer__visibility a-composer__cross-post">
+								<input v-model="crossPostBluesky" type="checkbox" :disabled="submitting" />
+								<span>{{ t('composer.alsoBsky') }}</span>
+							</label>
+							<label v-if="showBlueskyCrossPost && blueskyAccounts.length > 1" class="a-composer__visibility">
+								<span>{{ t('composer.bskyAccount') }}</span>
+								<select v-model="selectedBlueskyDid" :disabled="submitting" :aria-label="t('composer.bskyAccount')">
+									<option v-for="account in blueskyAccounts" :key="account.did" :value="account.did">{{ account.handle }}</option>
+								</select>
+							</label>
+							<p v-else-if="showBlueskyConnectionHint" class="a-composer__hint" role="status">
+								Connect a Bluesky account in Settings to publish to both networks.
+							</p>
+						</div>
+						<div class="a-composer__tools-right">
+							<span class="a-composer__count" :class="{ 'a-count--over': overLimit }">
+								{{ length }} / {{ MAX_LENGTH }}
+							</span>
+							<button
+								v-if="!isEdit && !isDirect && !isRemoteReply"
+								type="button"
+								class="a-btn a-btn--ghost a-btn--small"
+								:disabled="savingDraft || submitting"
+								@click="saveAsDraft"
+								>
+								<AppIcon name="pen" :size="15" />
+								{{ savingDraft ? t('common.saving') : t('composer.draftButton') }}
+							</button>
+							<button type="submit" class="a-btn a-btn--primary" :disabled="!canSubmit">
+								<AppIcon v-if="submitting" name="refresh" :size="16" class="a-spin" />
+								{{ submitLabel }}
+							</button>
+						</div>
+					</div>
 				</div>
 			</form>
 		</div>

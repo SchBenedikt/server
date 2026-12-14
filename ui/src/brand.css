@@ -1050,8 +1050,6 @@ body.app-shell {
 }
 
 .a-composer__textarea {
-	border-radius: 12px;
-	background: var(--a-bg-soft);
 	font-family: var(--a-font-sans);
 	font-size: 15.5px;
 }
