@@ -298,8 +298,8 @@ ask_yes_no() {
 
 log "checking PHP"
 command -v php >/dev/null 2>&1 || fail "php is not installed"
-php -r 'exit(PHP_VERSION_ID >= 80300 ? 0 : 1);' \
-    || fail "PHP 8.3 or newer is required (found $(php -r 'echo PHP_VERSION;'))"
+php -r 'exit(PHP_VERSION_ID >= 80400 ? 0 : 1);' \
+    || fail "PHP 8.4 or newer is required (found $(php -r 'echo PHP_VERSION;'))"
 
 missing_extensions="$(php -r '
 $required = ["pdo", "gd", "mbstring", "curl", "openssl", "json"];
