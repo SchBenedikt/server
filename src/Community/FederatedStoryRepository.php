@@ -55,6 +55,9 @@ final class FederatedStoryRepository implements StoryRepository
         return $this->inner->findByAttachmentId($attachmentId);
     }
 
+    /**
+     * @param list<string> $ownerIds
+     */
     public function activeForOwners(array $ownerIds, \DateTimeImmutable $now, int $limit): array
     {
         $stories = [];

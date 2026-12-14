@@ -260,6 +260,7 @@ final class MailOutbox
 
     /**
      * @return bool true when the message exhausted its retries
+     * @param array<string, mixed> $row
      */
     private function recordFailure(array $row, MailException $exception): bool
     {

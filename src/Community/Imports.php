@@ -515,6 +515,11 @@ final class Imports
         ];
     }
 
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return array<string, mixed>
+     */
     private function analyze(array $payload): array
     {
         $format = $payload['format'] ?? null;
@@ -534,7 +539,7 @@ final class Imports
         $sections = [];
         $totals = ['rows' => 0, 'local_rows' => 0, 'mapped_rows' => 0, 'deferred_rows' => 0, 'unknown_rows' => 0];
         foreach ($payload as $name => $value) {
-            if (!is_string($name) || in_array($name, self::META_KEYS, true) || isset(self::NOT_TRANSFERRED[$name])) {
+            if (in_array($name, self::META_KEYS, true) || isset(self::NOT_TRANSFERRED[$name])) {
                 continue;
             }
             if (!is_array($value)) {
@@ -689,6 +694,11 @@ final class Imports
         };
     }
 
+    /**
+     * @param array<mixed> $operations stored rows; malformed entries count as failed undos
+     *
+     * @return array{undone: int, failed: int}
+     */
     public function undo(Account $account, array $operations): array
     {
         $undone = 0;

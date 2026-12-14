@@ -393,6 +393,7 @@ final class ContractRunner
      * Canonical JSON for storage and comparison: the only field allowed to
      * differ between two runs of the same contract is
      * `provenance.created_at`.
+     * @param array<mixed> $document
      */
     public static function canonical(array $document): string
     {
@@ -406,6 +407,8 @@ final class ContractRunner
      *
      * @param list<string> $ignore dotted paths; `*` matches one segment
      * @return list<array{path: string, expected: mixed, actual: mixed}>
+     * @param array<mixed> $actual
+     * @param array<mixed> $expected
      */
     public static function diff(array $expected, array $actual, array $ignore = []): array
     {
@@ -523,6 +526,7 @@ final class ContractRunner
 
     /**
      * @param array<string, mixed>|null $body
+     * @param array<string, mixed>      $response
      */
     private function postIdFrom(?array $body, array $response): ?string
     {

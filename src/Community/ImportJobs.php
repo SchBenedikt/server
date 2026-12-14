@@ -607,6 +607,7 @@ final class ImportJobs
      * Checkpoint write guarded by the running claim (compare-and-swap on
      * status). Returns false when the job is no longer running under this
      * worker — the caller must stop rather than overwrite the winner.
+     * @param array<string, mixed> $checkpoint
      */
     private function saveCheckpoint(string $jobId, array $checkpoint): bool
     {
@@ -655,6 +656,7 @@ final class ImportJobs
 
     /**
      * @return array<string, mixed>
+     * @param array<string, mixed> $row
      */
     private function checkpoint(array $row): array
     {

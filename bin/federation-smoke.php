@@ -62,7 +62,11 @@ $cleanup = static function () use (&$servers, $work, $keep): void {
 };
 register_shutdown_function($cleanup);
 
-/** @return array{0: int, 1: string, 2: string} status, body, error */
+/**
+ * @param array<string, mixed> $options curl options merged over the defaults
+ *
+ * @return array{0: int, 1: string, 2: string} status, body, error
+ */
 function httpRequest(string $method, string $url, array $options = []): array
 {
     $handle = curl_init($url);
@@ -236,6 +240,10 @@ function instanceEnvironment(string $directory, int $port, string $host): array
     ];
 }
 
+/**
+ * @param list<string> $arguments
+ * @param array<string, string> $environment
+ */
 function runPhp(string $root, array $arguments, array $environment, ?string &$output = null): int
 {
     $descriptors = [1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
@@ -263,7 +271,11 @@ function runPhp(string $root, array $arguments, array $environment, ?string &$ou
     return proc_close($process);
 }
 
-/** @return array{process: resource, port: int, log: string} */
+/**
+ * @param array<string, string> $environment
+ *
+ * @return array{process: resource, port: int, log: string}
+ */
 function startServer(string $root, string $directory, int $port, string $host, array $environment): array
 {
     $log = $directory . '/server.log';

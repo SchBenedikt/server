@@ -53,6 +53,10 @@ final class MastodonStreamPump
 
     private ?string $failure = null;
 
+    /**
+     * @param list<string> $hashtags
+     * @param list<string> $scopes
+     */
     public function __construct(
         private readonly Runtime $runtime,
         private readonly string $userId,
@@ -97,14 +101,22 @@ final class MastodonStreamPump
         };
     }
 
-    /** Whether the granted scopes cover this channel (`read` covers all). */
+    /**
+     * Whether the granted scopes cover this channel (`read` covers all).
+     *
+     * @param list<string> $scopes
+     */
     public static function scopesAllow(array $scopes, string $stream): bool
     {
         return in_array('read', $scopes, true)
             || in_array(self::requiredScope($stream), $scopes, true);
     }
 
-    /** Normalize a `tag` query/message value into broker hashtags. */
+    /**
+     * Normalize a `tag` query/message value into broker hashtags.
+     *
+     * @return list<string>
+     */
     public static function hashtagsFor(string $raw): array
     {
         $tag = Hashtags::normalize($raw);

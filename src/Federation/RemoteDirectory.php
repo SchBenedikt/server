@@ -1690,6 +1690,7 @@ final class RemoteDirectory implements ActorInboxResolver
 
     /**
      * @return array<string, mixed>
+     * @param array<string, mixed> $actor
      */
     private function activityPubProfile(array $actor, string $actorUrl, bool $withCounts = true): array
     {
@@ -1847,6 +1848,7 @@ final class RemoteDirectory implements ActorInboxResolver
 
     /**
      * @return list<array<string, mixed>>
+     * @param array<string, mixed> $note
      */
     private function activityPubAttachments(array $note, string $published): array
     {
@@ -2010,6 +2012,7 @@ final class RemoteDirectory implements ActorInboxResolver
     /**
      * The reply parent is an AT URI in the record. Older AppView payloads
      * wrap it as `{uri: …, cid: …}`; both shapes are flattened.
+     * @param array<string, mixed> $record
      */
     private function blueskyReplyParent(array $record): ?string
     {

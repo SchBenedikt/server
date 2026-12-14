@@ -131,6 +131,9 @@ final class MfaService
         return is_array($row) && is_string($row['totp_enabled_at'] ?? null) && $row['totp_enabled_at'] !== '';
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function status(string $accountId): array
     {
         return [

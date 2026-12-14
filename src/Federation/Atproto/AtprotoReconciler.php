@@ -659,6 +659,7 @@ final class AtprotoReconciler
 
     /**
      * @param array<string, mixed> $row
+     * @param array<string, mixed> $body
      */
     private function record(array $row, array $body): AtprotoRemoteRecord
     {

@@ -18,7 +18,10 @@ final class MastodonOAuthRepository
     {
     }
 
-    /** @param list<string> $redirectUris @param list<string> $scopes */
+    /**
+     * @param list<string> $redirectUris
+     * @param list<string> $scopes
+     */
     public function createApp(
         string $clientId,
         string $secretHash,
@@ -99,7 +102,10 @@ final class MastodonOAuthRepository
         );
     }
 
-    /** Atomically consumes a valid, unexpired authorization code. @return array{client_id:string,account_id:string,redirect_uri:string,scopes:list<string>,code_challenge:string}|null */
+    /**
+     * Atomically consumes a valid, unexpired authorization code.
+     * @return array{client_id:string,account_id:string,redirect_uri:string,scopes:list<string>,code_challenge:string}|null
+     */
     public function consumeCode(string $codeHash, string $clientId, string $now): ?array
     {
         return $this->db->transaction(function () use ($codeHash, $clientId, $now): ?array {
@@ -207,7 +213,10 @@ final class MastodonOAuthRepository
         return ['account_id' => (string) $row['account_id'], 'scopes' => array_values(array_filter($scopes, 'is_string'))];
     }
 
-    /** Atomically consumes a refresh token so it cannot be replayed. @return array{client_id:string,account_id:string,scopes:list<string>}|null */
+    /**
+     * Atomically consumes a refresh token so it cannot be replayed.
+     * @return array{client_id:string,account_id:string,scopes:list<string>}|null
+     */
     public function consumeRefresh(string $refreshHash, string $clientId, string $now): ?array
     {
         return $this->db->transaction(function () use ($refreshHash, $clientId, $now): ?array {

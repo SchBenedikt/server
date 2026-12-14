@@ -161,6 +161,10 @@ final class HostPagesController
         ];
     }
 
+    /**
+     * @param array<string, string> $errors
+     * @param array<string, string> $values
+     */
     public function signupForm(
         ?AuthenticatedSession $session,
         ?string $rawCookie,
@@ -785,6 +789,7 @@ final class HostPagesController
 
     /**
      * @param array<string, mixed> $data
+     * @param array<string, mixed> $overrides
      */
     private function page(
         string $template,
