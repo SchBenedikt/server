@@ -168,7 +168,7 @@ body.app-shell main {
 }
 
 .a-main__inner {
-	padding: 0 26px 44px;
+	padding: 0 0 44px;
 }
 
 .a-page {
@@ -1087,8 +1087,8 @@ button.a-nav__item {
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	margin: 0 -26px 18px;
-	padding: 20px 26px 13px;
+	margin: 0 0 18px;
+	padding: 20px 0 13px;
 	border-bottom: 1px solid transparent;
 	background: linear-gradient(to bottom, var(--a-main) 72%, rgba(13, 16, 25, 0));
 }
@@ -4101,7 +4101,7 @@ dialog.a-modal::backdrop {
 	}
 
 	.a-main__inner {
-		padding: 0 13px 28px;
+		padding: 0 0 28px;
 	}
 
 	.a-page {
@@ -4110,9 +4110,9 @@ dialog.a-modal::backdrop {
 
 	.a-page-header {
 		position: sticky;
-		top: 62px;
-		margin: 0 -13px 14px;
-		padding: 13px 14px 10px;
+		top: var(--header-h);
+		margin: 0 0 14px;
+		padding: 13px 0 10px;
 		background: linear-gradient(to bottom, var(--a-bg) 78%, transparent);
 	}
 
@@ -4511,7 +4511,7 @@ dialog.a-modal::backdrop {
 
 @media (max-width: 600px) {
 	.a-main__inner {
-		padding: 0 16px 32px;
+		padding: 0 0 32px;
 	}
 
 	.a-page {
@@ -4519,19 +4519,19 @@ dialog.a-modal::backdrop {
 	}
 
 	.a-feed__list {
-		gap: 0;
-		border-top: 1px solid var(--a-border);
+		gap: var(--space-4);
+		border-top: 0;
 	}
 
 	.a-feed__list > li {
-		border-bottom: 1px solid var(--a-border);
+		border-bottom: 0;
 	}
 
 	.a-feed__list .a-post {
-		padding: 14px 2px;
-		border: 0;
-		border-radius: 0;
-		background: transparent;
+		padding: var(--space-4);
+		border: 1px solid var(--a-border-strong);
+		border-radius: var(--a-radius-lg);
+		background: var(--a-surface);
 	}
 
 	.a-feed__list .a-post:hover {
@@ -4539,8 +4539,8 @@ dialog.a-modal::backdrop {
 	}
 
 	.a-feed__list .a-post--detail {
-		padding: 16px 2px;
-		background: transparent;
+		padding: var(--space-4);
+		background: var(--a-surface);
 		box-shadow: none;
 	}
 
