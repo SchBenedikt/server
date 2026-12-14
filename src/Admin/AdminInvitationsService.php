@@ -63,6 +63,9 @@ final class AdminInvitationsService
         return $result;
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function revokeInvitation(string $adminId, string $id): array
     {
         if (!$this->requireInvitations()->revoke($id)) {

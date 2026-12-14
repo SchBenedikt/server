@@ -334,6 +334,9 @@ final class AdminService
         return $this->reportsService->reportCategories();
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function createReport(
         string $reporterId,
         string $targetType,
@@ -593,6 +596,9 @@ final class AdminService
         return $this->invitationsService->createInvitation($adminId, $maxUses, $expiresInDays, $note);
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function revokeInvitation(string $adminId, string $id): array
     {
         return $this->invitationsService->revokeInvitation($adminId, $id);

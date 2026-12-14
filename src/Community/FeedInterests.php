@@ -146,7 +146,10 @@ final class FeedInterests
         return $authors;
     }
 
-    /** @param list<string> $postIds @return array<string, string> */
+    /**
+     * @param list<string> $postIds
+     * @return array<string, string>
+     */
     private function postAuthors(array $postIds, string $table, string $idColumn, string $authorColumn): array
     {
         $parameters = [];

@@ -150,6 +150,7 @@ final class SmtpMailer implements Mailer
 
     /**
      * @param resource $socket
+     * @param list<int> $allowed
      */
     private function command($socket, string $line, array $allowed): void
     {

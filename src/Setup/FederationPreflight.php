@@ -117,6 +117,9 @@ final class FederationPreflight
         ];
     }
 
+    /**
+     * @return array{id: string, group: string, status: string, summary: string, detail: ?string, remediation: ?string}
+     */
     private function checkInstanceUrl(): array
     {
         $url = $this->config->instanceUrl;
@@ -134,6 +137,9 @@ final class FederationPreflight
         return $this->check('instance_url', 'local', 'ok', 'Instance origin configured', $url, null);
     }
 
+    /**
+     * @return array{id: string, group: string, status: string, summary: string, detail: ?string, remediation: ?string}
+     */
     private function checkDatabase(): array
     {
         try {
@@ -145,6 +151,9 @@ final class FederationPreflight
         return $this->check('database', 'local', 'ok', 'Database reachable', null, null);
     }
 
+    /**
+     * @return array{id: string, group: string, status: string, summary: string, detail: ?string, remediation: ?string}
+     */
     private function checkSchema(): array
     {
         try {
@@ -169,6 +178,9 @@ final class FederationPreflight
         return $this->check('schema', 'local', 'ok', 'Schema up to date', null, null);
     }
 
+    /**
+     * @return array{id: string, group: string, status: string, summary: string, detail: ?string, remediation: ?string}
+     */
     private function checkWorker(): array
     {
         try {
@@ -191,6 +203,9 @@ final class FederationPreflight
         return $this->check('worker', 'local', 'warn', 'Worker heartbeat is stale', 'last beat ' . $age . 's ago', 'Restart bin/worker.php; queued deliveries and mail will not drain while it is down.');
     }
 
+    /**
+     * @return array{id: string, group: string, status: string, summary: string, detail: ?string, remediation: ?string}
+     */
     private function checkMail(): array
     {
         if ($this->config->mailTransport === 'log') {
@@ -219,6 +234,9 @@ final class FederationPreflight
         return $this->check('mail', 'local', 'ok', 'SMTP server reachable', $host . ':' . $port, null);
     }
 
+    /**
+     * @return array{id: string, group: string, status: string, summary: string, detail: ?string, remediation: ?string}
+     */
     private function checkStorage(): array
     {
         if ($this->config->storageDriver === 's3') {
@@ -242,6 +260,7 @@ final class FederationPreflight
      * The request-context part only has data under PHP-FPM/Apache; under the
      * CLI (doctor, setup) there is no peer, so the check falls back to the
      * configured ranges alone.
+     * @return array{id: string, group: string, status: string, summary: string, detail: ?string, remediation: ?string}
      */
     private function checkTrustedProxies(): array
     {
@@ -313,6 +332,7 @@ final class FederationPreflight
     /**
      * DNS is verified separately from the HTTPS probe so an operator can tell
      * "the name does not resolve" apart from "the proxy refuses the request".
+     * @return array{id: string, group: string, status: string, summary: string, detail: ?string, remediation: ?string}
      */
     private function checkDns(): array
     {
@@ -341,6 +361,9 @@ final class FederationPreflight
         return $this->check('dns', 'external', 'ok', 'Hostname resolves', $host . ' (' . count($records) . ' record(s))', null);
     }
 
+    /**
+     * @return array{id: string, group: string, status: string, summary: string, detail: ?string, remediation: ?string}
+     */
     private function checkPublicOrigin(): array
     {
         $base = $this->config->instanceUrl;
@@ -359,6 +382,9 @@ final class FederationPreflight
         return $this->check('origin', 'external', 'ok', 'Public origin answers', 'HTTP ' . $status . ' from ' . $base, null);
     }
 
+    /**
+     * @return array{id: string, group: string, status: string, summary: string, detail: ?string, remediation: ?string}
+     */
     private function checkNodeInfo(): array
     {
         $base = $this->config->instanceUrl;
@@ -411,6 +437,9 @@ final class FederationPreflight
         return $this->check('nodeinfo', 'external', 'ok', 'NodeInfo published', $software, null);
     }
 
+    /**
+     * @return array{id: string, group: string, status: string, summary: string, detail: ?string, remediation: ?string}
+     */
     private function checkWebFinger(): array
     {
         $base = $this->config->instanceUrl;
@@ -459,6 +488,7 @@ final class FederationPreflight
      * When the native AT Protocol PDS is enabled, verify it actually answers
      * its unauthenticated describeServer endpoint. A configured-but-dead PDS
      * silently breaks every linked identity, so this is a hard failure.
+     * @return array{id: string, group: string, status: string, summary: string, detail: ?string, remediation: ?string}
      */
     private function checkPds(): array
     {

@@ -97,6 +97,7 @@ final class AdminReportsService
     /**
      * A user-submitted report. The target must exist when it is reported, so
      * an admin never opens an empty case.
+     * @return array<string, mixed>
      */
     public function createReport(
         string $reporterId,

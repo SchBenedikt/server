@@ -1,9 +1,9 @@
 parameters:
-    level: 5
+    level: 6
     paths:
         - src
         - bin
     tmpDir: .phpstan-cache
-    reportUnmatchedIgnoredErrors: false
+    reportUnmatchedIgnoredErrors: true
 includes:
     - phpstan-baseline.neon

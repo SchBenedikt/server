@@ -553,6 +553,7 @@ final class ForYouFeed
 
     /**
      * @return list<array<string, mixed>>
+     * @param list<string> $postIds
      */
     private function postTagsForPosts(array $postIds): array
     {

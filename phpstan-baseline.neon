@@ -19,27 +19,9 @@ parameters:
 			path: bin/cleanup.php
 
 		-
-			message: '#^Cannot use array destructuring on string\.$#'
-			identifier: offsetAccess.nonArray
-			count: 2
-			path: bin/federation-smoke.php
-
-		-
 			message: '#^Empty array passed to foreach\.$#'
 			identifier: foreach.emptyArray
 			count: 1
-			path: bin/federation-smoke.php
-
-		-
-			message: '#^Function freePort invoked with 1 parameter, 0 required\.$#'
-			identifier: arguments.count
-			count: 2
-			path: bin/federation-smoke.php
-
-		-
-			message: '#^Function instanceEnvironment invoked with 3 parameters, 2 required\.$#'
-			identifier: arguments.count
-			count: 2
 			path: bin/federation-smoke.php
 
 		-
@@ -49,34 +31,10 @@ parameters:
 			path: bin/federation-smoke.php
 
 		-
-			message: '#^Parameter \#4 \$environment of function startServer expects array, string given\.$#'
-			identifier: argument.type
-			count: 2
-			path: bin/federation-smoke.php
-
-		-
-			message: '#^Parameter \#5 \$log of function startServer expects string, array\<string, string\> given\.$#'
-			identifier: argument.type
-			count: 2
-			path: bin/federation-smoke.php
-
-		-
-			message: '#^Strict comparison using \!\=\= between non\-empty\-string and '''' will always evaluate to true\.$#'
-			identifier: notIdentical.alwaysTrue
-			count: 2
-			path: bin/federation-smoke.php
-
-		-
 			message: '#^Strict comparison using \=\=\= between 0 and 0 will always evaluate to true\.$#'
 			identifier: identical.alwaysTrue
 			count: 2
 			path: bin/federation-smoke.php
-
-		-
-			message: '#^Parameter \#3 \$cursor of method AlohaSocial\\Server\\Recommendation\\ForYouAdapter\:\:page\(\) expects string\|null, int given\.$#'
-			identifier: argument.type
-			count: 1
-			path: bin/feed-debug.php
 
 		-
 			message: '#^Parameter \#1 \$array \(array\{seed_fixture\: true\}\) to function array_filter does not contain falsy values, the array will always stay the same\.$#'
@@ -93,12 +51,6 @@ parameters:
 		-
 			message: '#^Call to function is_array\(\) with null will always evaluate to false\.$#'
 			identifier: function.impossibleType
-			count: 1
-			path: bin/user-journey-smoke.php
-
-		-
-			message: '#^Function runPhp\(\) never assigns null to &\$output so it can be removed from the by\-ref type\.$#'
-			identifier: parameterByRef.unusedType
 			count: 1
 			path: bin/user-journey-smoke.php
 
@@ -257,18 +209,6 @@ parameters:
 			identifier: function.alreadyNarrowedType
 			count: 1
 			path: src/Community/ImportGraphSections.php
-
-		-
-			message: '#^Call to function is_array\(\) with array\<string, mixed\> will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: src/Community/Imports.php
-
-		-
-			message: '#^Call to function is_string\(\) with string will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: src/Community/Imports.php
 
 		-
 			message: '#^Offset ''tag'' on array\{tag\: string, position\: int\} on left side of \?\? always exists and is not nullable\.$#'

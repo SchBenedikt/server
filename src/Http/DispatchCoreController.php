@@ -385,6 +385,7 @@ final class DispatchCoreController
 
     /**
      * @param array<string, mixed> $data
+     * @param array<string, mixed> $overrides
      */
     private function page(
         string $template,

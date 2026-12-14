@@ -66,6 +66,9 @@ final class MastodonStreamDaemon
 
     private readonly MastodonOAuthRepository $oauth;
 
+    /**
+     * @param list<string> $allowedOrigins
+     */
     public function __construct(
         private readonly Runtime $runtime,
         string $bind = '127.0.0.1:2585',
@@ -372,7 +375,11 @@ final class MastodonStreamDaemon
         unset($client);
     }
 
-    /** @param array<string, string> $headers @param array<string, mixed> $query @return array{0: ?string, 1: string} */
+    /**
+     * @param array<string, string> $headers
+     * @param array<string, mixed> $query
+     * @return array{0: ?string, 1: string}
+     */
     private function requestToken(array $headers, array $query): array
     {
         $authorization = trim((string) ($headers['authorization'] ?? ''));
@@ -555,6 +562,9 @@ final class MastodonStreamDaemon
         unset($client);
     }
 
+    /**
+     * @param array<string, mixed> $spec
+     */
     private function subscriptionKey(array $spec): string
     {
         return match ($spec['stream']) {
@@ -913,6 +923,9 @@ final class MastodonStreamDaemon
         return filter_var($client, FILTER_VALIDATE_IP) !== false ? $client : $host;
     }
 
+    /**
+     * @param resource $stream
+     */
     private function refuse($stream, int $status, string $message): void
     {
         $reason = match ($status) {

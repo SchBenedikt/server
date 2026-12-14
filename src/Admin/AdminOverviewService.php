@@ -52,6 +52,9 @@ final class AdminOverviewService
     ) {
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function overview(): array
     {
         $now = $this->clock->now();

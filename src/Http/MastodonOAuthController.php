@@ -256,7 +256,10 @@ final class MastodonOAuthController
         return $this->oauthError(400, 'unsupported_grant_type', 'Only authorization_code and refresh_token grants are supported.');
     }
 
-    /** @param array<string, mixed> $input @param array{client_id:string,client_secret_hash:string,name:string,redirect_uris:list<string>,scopes:list<string>,website:?string} $app */
+    /**
+     * @param array<string, mixed> $input
+     * @param array{client_id:string,client_secret_hash:string,name:string,redirect_uris:list<string>,scopes:list<string>,website:?string} $app
+     */
     private function exchangeCode(array $input, array $app): Response
     {
         $code = $this->string($input['code'] ?? null);
@@ -283,7 +286,10 @@ final class MastodonOAuthController
         return $this->issueToken($app['client_id'], $grant['account_id'], $grant['scopes']);
     }
 
-    /** @param array<string, mixed> $input @param array{client_id:string,client_secret_hash:string,name:string,redirect_uris:list<string>,scopes:list<string>,website:?string} $app */
+    /**
+     * @param array<string, mixed> $input
+     * @param array{client_id:string,client_secret_hash:string,name:string,redirect_uris:list<string>,scopes:list<string>,website:?string} $app
+     */
     private function refresh(array $input, array $app): Response
     {
         $refreshToken = $this->string($input['refresh_token'] ?? null);
@@ -298,6 +304,9 @@ final class MastodonOAuthController
         return $this->issueToken($grant['client_id'], $grant['account_id'], $grant['scopes']);
     }
 
+    /**
+     * @param list<string> $scopes
+     */
     private function issueToken(string $clientId, string $accountId, array $scopes): Response
     {
         $account = $this->runtime->accountsAuth->accounts->find($accountId);
@@ -351,7 +360,10 @@ final class MastodonOAuthController
         return Response::json([], 200, ['Cache-Control' => 'no-store']);
     }
 
-    /** @param array<string, mixed> $params @return array{client_id:string,redirect_uri:string,scopes:list<string>,code_challenge:string,state:string}|null */
+    /**
+     * @param array<string, mixed> $params
+     * @return array{client_id:string,redirect_uri:string,scopes:list<string>,code_challenge:string,state:string}|null
+     */
     private function authorizationParams(array $params): ?array
     {
         $clientId = $this->string($params['client_id'] ?? null);

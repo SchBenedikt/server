@@ -204,7 +204,10 @@ final class PdoEventBroker implements EventBroker
         $this->lastPrunedAt = Time::format($now);
     }
 
-    /** @param list<int> $sequences @return array<int, list<string>> */
+    /**
+     * @param list<int> $sequences
+     * @return array<int, list<string>>
+     */
     private function recipients(array $sequences): array
     {
         if ($sequences === []) {

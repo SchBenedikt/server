@@ -407,6 +407,7 @@ final class PostInteractions
      * the PDS is down, the account has no ATProto identity or the post was
      * never published. The remote record is therefore best effort: a failure
      * is swallowed here and the next like attempt rewrites the same record key.
+     * @return array{state: string, retryable: bool, reason?: string}|null
      */
     private function mirrorLike(string $viewerId, string $postId, bool $liked, ?string $accountDid = null): ?array
     {
@@ -442,6 +443,7 @@ final class PostInteractions
 
     /**
      * Mirror a local boost only after the account has opted in.
+     * @return array{state: string, retryable: bool, reason?: string}|null
      */
     public function mirrorBoost(string $viewerId, string $postId, bool $boosted, ?string $accountDid = null): ?array
     {

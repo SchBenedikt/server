@@ -22,6 +22,9 @@ namespace AlohaSocial\Server\Federation\Mastodon;
  */
 final readonly class StreamMessage
 {
+    /**
+     * @param array<string, mixed>|string|null $data
+     */
     public function __construct(
         public string $eventId,
         public ?string $event,

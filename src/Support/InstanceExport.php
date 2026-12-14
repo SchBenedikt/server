@@ -209,7 +209,10 @@ final class InstanceExport
         }
     }
 
-    /** @param resource $state @param resource $out */
+    /**
+     * @param resource $state
+     * @param resource $out
+     */
     private static function push(&$state, $out, string $data): void
     {
         fwrite($out, sodium_crypto_secretstream_xchacha20poly1305_push(
@@ -220,7 +223,10 @@ final class InstanceExport
         ));
     }
 
-    /** @param resource $state @param resource $out */
+    /**
+     * @param resource $state
+     * @param resource $out
+     */
     private static function streamFile(&$state, $out, string $source): void
     {
         $in = fopen($source, 'rb');

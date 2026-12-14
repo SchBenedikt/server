@@ -127,6 +127,7 @@ final class KokuaBoard
 
     /**
      * @return array<string, mixed>
+     * @param array<string, mixed> $input
      */
     public function create(string $accountId, array $input): array
     {
