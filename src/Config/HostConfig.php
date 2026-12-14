@@ -472,6 +472,27 @@ final readonly class HostConfig
     /**
      * The configuration the core reads. Everything else belongs to the host.
      */
+    /**
+     * The session cookie name as actually emitted and read.
+     *
+     * With secure cookies on, the name carries the `__Host-` prefix:
+     * browsers then only accept the cookie over HTTPS, only for this
+     * host (no Domain attribute is ever sent), and only on Path=/ —
+     * which is exactly what cookie()/expiredCookie() emit. Readers
+     * fall back to the unprefixed name so sessions issued before the
+     * prefix keep working until they expire instead of logging every
+     * user out at deploy time. On plaintext development setups the
+     * prefix is not applied (browsers would reject the cookie).
+     */
+    public function effectiveSessionCookieName(): string
+    {
+        if (!$this->secureCookies || str_starts_with($this->sessionCookieName, '__Host-')) {
+            return $this->sessionCookieName;
+        }
+
+        return '__Host-' . $this->sessionCookieName;
+    }
+
     public function coreConfig(): Config
     {
         $social = [
