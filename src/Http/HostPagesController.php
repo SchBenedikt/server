@@ -842,7 +842,7 @@ final class HostPagesController
     private function cookie(SessionIssue $issue): string
     {
         $parts = [
-            $this->runtime->config->sessionCookieName . '=' . $issue->rawId,
+            $this->runtime->config->effectiveSessionCookieName() . '=' . $issue->rawId,
             'Path=/',
             'HttpOnly',
             'SameSite=Lax',
@@ -859,7 +859,7 @@ final class HostPagesController
     private function expiredCookie(): string
     {
         $parts = [
-            $this->runtime->config->sessionCookieName . '=',
+            $this->runtime->config->effectiveSessionCookieName() . '=',
             'Path=/',
             'HttpOnly',
             'SameSite=Lax',

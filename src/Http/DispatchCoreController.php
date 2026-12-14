@@ -86,8 +86,11 @@ final class DispatchCoreController
             return $instanceSubroute;
         }
 
-        $cookieName = $this->runtime->config->sessionCookieName;
-        $rawCookie = $cookies[$cookieName] ?? null;
+        $cookieName = $this->runtime->config->effectiveSessionCookieName();
+        $rawCookie = $cookies[$cookieName]
+            ?? ($cookieName !== $this->runtime->config->sessionCookieName
+                ? ($cookies[$this->runtime->config->sessionCookieName] ?? null)
+                : null);
         $rawCookie = is_string($rawCookie) && $rawCookie !== '' ? $rawCookie : null;
 
         $session = $this->runtime->accountsAuth->sessions->resolve($rawCookie);
@@ -438,7 +441,7 @@ final class DispatchCoreController
     private function cookie(SessionIssue $issue): string
     {
         $parts = [
-            $this->runtime->config->sessionCookieName . '=' . $issue->rawId,
+            $this->runtime->config->effectiveSessionCookieName() . '=' . $issue->rawId,
             'Path=/',
             'HttpOnly',
             'SameSite=Lax',
@@ -455,7 +458,7 @@ final class DispatchCoreController
     private function expiredCookie(): string
     {
         $parts = [
-            $this->runtime->config->sessionCookieName . '=',
+            $this->runtime->config->effectiveSessionCookieName() . '=',
             'Path=/',
             'HttpOnly',
             'SameSite=Lax',

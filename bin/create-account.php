@@ -12,6 +12,7 @@ use AlohaSocial\Server\Auth\PasswordHasher;
 use AlohaSocial\Server\Auth\PasswordPolicy;
 use AlohaSocial\Server\Bootstrap\ApplicationFactory;
 use AlohaSocial\Server\Config\HostConfig;
+use AlohaSocial\Server\Support\PasswordPrompt;
 
 $root = dirname(__DIR__);
 require $root . '/vendor/autoload.php';
@@ -76,15 +77,12 @@ if ($passwordStdin) {
         exit(2);
     }
 } elseif ($password === null) {
-    fwrite(STDERR, 'Password for ' . $handle . ': ');
-    $password = rtrim((string) fgets(STDIN), "\r\n");
+    $password = PasswordPrompt::read(STDIN, STDERR, 'Password for ' . $handle . ': ');
 
     if ($password === '') {
         fwrite(STDERR, "A password is required.\n");
         exit(2);
     }
-
-    fwrite(STDERR, "Note: the password was read from standard input without echo suppression.\n");
 }
 
 $passwordError = PasswordPolicy::error($password);

@@ -179,6 +179,39 @@ final class HostConfigTest extends TestCase
         ]);
     }
 
+    public function testEffectiveSessionCookieNameUsesHostPrefixWhenSecure(): void
+    {
+        $secure = HostConfig::load($this->root, [
+            'instance_url' => 'https://social.example',
+            'secure_cookies' => true,
+        ]);
+        self::assertSame('__Host-alohasocial_session', $secure->effectiveSessionCookieName());
+
+        $alreadyPrefixed = HostConfig::load($this->root, [
+            'instance_url' => 'https://social.example',
+            'secure_cookies' => true,
+            'session_cookie_name' => '__Host-custom',
+        ]);
+        self::assertSame('__Host-custom', $alreadyPrefixed->effectiveSessionCookieName());
+
+        $custom = HostConfig::load($this->root, [
+            'instance_url' => 'https://social.example',
+            'secure_cookies' => true,
+            'session_cookie_name' => 'custom',
+        ]);
+        self::assertSame('__Host-custom', $custom->effectiveSessionCookieName());
+    }
+
+    public function testEffectiveSessionCookieNameStaysUnprefixedWithoutSecureCookies(): void
+    {
+        $config = HostConfig::load($this->root, [
+            'instance_url' => 'http://localhost:3000',
+            'secure_cookies' => false,
+        ]);
+
+        self::assertSame('alohasocial_session', $config->effectiveSessionCookieName());
+    }
+
     public function testTrustedProxiesCanBeConfiguredByEnvironmentOrOverride(): void
     {
         $config = HostConfig::load($this->root, [
