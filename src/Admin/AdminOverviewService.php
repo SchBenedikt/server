@@ -46,6 +46,7 @@ final class AdminOverviewService
         private readonly AdminUsersService $usersService,
         private readonly AdminWorkerHealthService $workerHealthService,
         private readonly AdminPagesService $pagesService,
+        private readonly AdminInstanceService $instanceService,
         private readonly ?S3CompatibleClient $s3Client,
         private readonly Closure $audit,
     ) {
@@ -88,7 +89,7 @@ final class AdminOverviewService
                 'followers' => $this->intValue('SELECT COUNT(*) FROM social_follower'),
                 'following' => $this->intValue('SELECT COUNT(*) FROM social_following'),
                 'blocked_actors' => $this->intValue('SELECT COUNT(*) FROM social_block'),
-                'peer_domains' => count($this->peerDomains()),
+                'peer_domains' => count($this->instanceService->peerDomains()),
             ],
             'notifications' => [
                 'total' => $this->intValue('SELECT COUNT(*) FROM social_notification'),
@@ -397,44 +398,11 @@ final class AdminOverviewService
         ], $rows);
     }
 
-    /**
-     * @return list<array{domain: string, posts: int, actors: int}>
-     */
-    public function peerDomains(): array
-    {
-        $rows = $this->db->fetchAll(
-            'SELECT actor_id, COUNT(*) AS posts FROM social_remote_post WHERE deleted_at IS NULL GROUP BY actor_id LIMIT 20000',
-        );
-
-        $domains = [];
-        foreach ($rows as $row) {
-            $domain = $this->hostOf((string) $row['actor_id']);
-            if ($domain === '') {
-                continue;
-            }
-
-            $domains[$domain] ??= ['domain' => $domain, 'posts' => 0, 'actors' => 0];
-            $domains[$domain]['posts'] += (int) $row['posts'];
-            $domains[$domain]['actors']++;
-        }
-
-        $values = array_values($domains);
-        usort($values, static fn (array $left, array $right): int => $right['posts'] <=> $left['posts']);
-
-        return $values;
-    }
     private function localName(string $id): string
     {
         $account = $this->accounts->find($id);
 
         return $account?->name() ?? $id;
-    }
-
-    public function hostOf(string $actor): string
-    {
-        $host = parse_url($actor, PHP_URL_HOST);
-
-        return is_string($host) ? strtolower($host) : '';
     }
 
     private function excerpt(string $value, int $length): string
