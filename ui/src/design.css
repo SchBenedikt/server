@@ -9,112 +9,8 @@
  */
 
 /* ------------------------------------------------------------------ tokens */
-
-:root,
-:root[data-theme='light'] {
-	color-scheme: light;
-	--a-bg: #fbf4ea;
-	--a-bg-soft: #f7efe3;
-	--a-main: #fffdf9;
-	--a-surface: #ffffff;
-	--a-surface-raised: #fdf8f0;
-	--a-surface-hover: #f7efe3;
-	--a-hover: rgba(15, 76, 92, 0.05);
-	--a-border: #e9dfd1;
-	--a-border-strong: #d9cdba;
-	--a-text: #1c2f37;
-	--a-text-strong: #0f4c5c;
-	--a-muted: #57676d;
-	--a-faint: #4f5f66;
-	--a-primary: #b14330;
-	--a-primary-strong: #963a2b;
-	--a-primary-soft: #fbe3de;
-	--a-primary-ink: #ffffff;
-	--a-accent: #0f4c5c;
-	--a-accent-soft: #e2edf0;
-	--a-coral-brand: #e8604c;
-	--a-coral-on-dark: #ffc0b4;
-	--a-sea: #0f4c5c;
-	--a-sea-soft: #e2edf0;
-	--a-deepsea: #0f4c5c;
-	--a-sand: #fbf4ea;
-	--a-mint: #1d6b55;
-	--a-mint-soft: #e7f2ed;
-	--a-violet: #0f4c5c;
-	--a-violet-soft: #e2edf0;
-	--a-amber: #946018;
-	--a-amber-soft: #f8eedb;
-	--a-rose: #a84757;
-	--a-rose-soft: #f8e6e8;
-	--a-danger: #a53232;
-	--a-danger-soft: #f8e3df;
-	--a-success: #1d6b55;
-	--a-shadow: 0 1px 2px rgba(72, 48, 30, 0.04), 0 18px 44px -26px rgba(72, 48, 30, 0.18);
-	--a-shadow-soft: 0 1px 2px rgba(72, 48, 30, 0.035);
-	--a-glow-one: transparent;
-	--a-glow-two: transparent;
-	--a-cover-overlay: rgb(15 76 92 / 0.2);
-	--a-dialog-backdrop: rgb(15 32 38 / 0.55);
-	--a-font-sans: 'Public Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-	--a-font-brand: 'Fredoka', 'Public Sans', ui-sans-serif, system-ui, sans-serif;
-	--a-font-display: 'Fredoka', 'Public Sans', ui-sans-serif, system-ui, sans-serif;
-	--a-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-	--a-radius-sm: 8px;
-	--a-radius-md: 12px;
-	--a-radius-lg: 18px;
-	--a-radius-xl: 22px;
-	--a-post-gutter: 56px;
-}
-
-:root[data-theme='dark'] {
-	color-scheme: dark;
-	--a-bg: #0d2029;
-	--a-bg-soft: #0a1a21;
-	--a-main: #102630;
-	--a-surface: #132b35;
-	--a-surface-raised: #17323e;
-	--a-surface-hover: #1b3945;
-	--a-hover: rgba(255, 255, 255, 0.05);
-	--a-border: rgb(255 255 255 / 0.11);
-	--a-border-strong: rgb(255 255 255 / 0.22);
-	--a-text: #f4eee4;
-	--a-text-strong: #fdf8ef;
-	--a-muted: #a0b2b9;
-	--a-faint: #83979e;
-	--a-primary: #ef7a66;
-	--a-primary-strong: #f5917f;
-	--a-primary-soft: rgb(232 96 76 / 0.16);
-	--a-primary-ink: #0d2029;
-	--a-accent: #9ed4e6;
-	--a-accent-soft: rgb(158 212 230 / 0.14);
-	--a-coral-brand: #ef7a66;
-	--a-coral-on-dark: #ffc0b4;
-	--a-sea: #9ed4e6;
-	--a-sea-soft: rgb(158 212 230 / 0.14);
-	--a-deepsea: #0a1a21;
-	--a-sand: #fbf4ea;
-	--a-mint: #87cbb6;
-	--a-mint-soft: rgb(135 203 182 / 0.14);
-	--a-violet: #9ed4e6;
-	--a-violet-soft: rgb(158 212 230 / 0.14);
-	--a-amber: #f0c47a;
-	--a-amber-soft: rgb(240 196 122 / 0.14);
-	--a-rose: #f0a0ab;
-	--a-rose-soft: rgb(240 160 171 / 0.14);
-	--a-danger: #ff9b8c;
-	--a-danger-soft: rgb(255 155 140 / 0.14);
-	--a-success: #8ad5bd;
-	--a-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 18px 44px -26px rgba(0, 0, 0, 0.45);
-	--a-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.18);
-	--a-glow-one: transparent;
-	--a-glow-two: transparent;
-	--a-cover-overlay: rgb(13 32 41 / 0.3);
-	--a-dialog-backdrop: rgb(4 12 16 / 0.72);
-	--a-font-sans: 'Public Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-	--a-font-brand: 'Fredoka', 'Public Sans', ui-sans-serif, system-ui, sans-serif;
-	--a-font-display: 'Fredoka', 'Public Sans', ui-sans-serif, system-ui, sans-serif;
-	--a-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-}
+/* The light/dark :root token blocks moved to tokens.css, imported
+   immediately before this file in main.ts. */
 
 /* -------------------------------------------------------------------- base */
 
@@ -371,7 +267,7 @@ body.app-shell {
 	border: 2px solid var(--a-bg);
 	border-radius: 999px;
 	background: var(--a-accent);
-	color: #fff;
+	color: var(--a-primary-ink);
 	font-size: 9px;
 	font-weight: 750;
 	line-height: 12px;
@@ -933,7 +829,7 @@ body.app-shell {
 .a-feed__list > li .a-post:hover,
 .a-post:hover {
 	border-color: var(--a-border);
-	background: color-mix(in srgb, var(--a-surface) 55%, transparent);
+	background: color-mix(in srgb, var(--a-surface) 94%, var(--a-text) 6%);
 	box-shadow: none;
 }
 
