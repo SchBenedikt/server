@@ -12,12 +12,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/SchBenedikt/core",
-                "reference": "30fa1590889ccc838a5139f2adc593a6245d9419"
+                "reference": "df5cc17d17c9c2714600fe8b78f723b9462ba07a"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/SchBenedikt/core/zipball/30fa1590889ccc838a5139f2adc593a6245d9419",
-                "reference": "30fa1590889ccc838a5139f2adc593a6245d9419",
+                "url": "https://api.github.com/repos/SchBenedikt/core/zipball/df5cc17d17c9c2714600fe8b78f723b9462ba07a",
+                "reference": "df5cc17d17c9c2714600fe8b78f723b9462ba07a",
                 "shasum": ""
             },
             "require": {
@@ -128,7 +128,7 @@
                 "at-protocol",
                 "fediverse"
             ],
-            "time": "2026-12-14T20:21:30+00:00"
+            "time": "2026-12-14T20:40:29+00:00"
         },
         {
             "name": "aws/aws-crt-php",
