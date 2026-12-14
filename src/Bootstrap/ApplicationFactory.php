@@ -560,7 +560,7 @@ final class ApplicationFactory
             $this->config->instanceUrl,
         );
         $sessions = new SessionManager(new SessionRepository($database), $accountStack->accounts, $this->config, $clock);
-        $mfa = new MfaService($database, $accountStack->accounts, $this->secretBox(), $this->config, $clock);
+        $mfa = new MfaService($database, $accountStack->accounts, $this->secretBox(), $this->config, $clock, $passwordHasher);
         $interactions = new PostInteractions(
             $coreStack->app->posts,
             $database,

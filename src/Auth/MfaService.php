@@ -21,6 +21,7 @@ use RuntimeException;
 use function bin2hex;
 use function hash;
 use function hash_equals;
+use function preg_match;
 use function is_array;
 use function is_string;
 use function random_bytes;
@@ -36,8 +37,10 @@ use function trim;
  *
  * The base32 secret is SecretBox-sealed at rest; only its fingerprint of
  * knowledge matters — a database leak without the instance key reveals
- * nothing usable. Recovery codes and pending-login tokens are stored as
- * SHA-256 hashes and are single-use.
+ * nothing usable. Recovery codes are stored as slow password hashes
+ * (argon2id/bcrypt via PasswordHasher) and are single-use; rows written
+ * by older versions as unsalted SHA-256 still verify until consumed.
+ * Pending-login tokens are SHA-256 hashes of 256-bit random values.
  */
 final class MfaService
 {
@@ -53,6 +56,7 @@ final class MfaService
         private readonly SecretBox $box,
         private readonly HostConfig $config,
         private readonly Clock $clock,
+        private readonly PasswordHasher $passwords,
     ) {
     }
 
@@ -310,14 +314,12 @@ final class MfaService
         if ($normalized === '') {
             return false;
         }
-        $hash = $this->hashRecoveryCode($normalized);
-
         $rows = $this->db->fetchAll(
             'SELECT id, code_hash FROM mfa_recovery_code WHERE account_id = :account AND used_at IS NULL',
             ['account' => $accountId],
         );
         foreach ($rows as $row) {
-            if (is_string($row['code_hash'] ?? null) && hash_equals($row['code_hash'], $hash)) {
+            if (is_string($row['code_hash'] ?? null) && $this->recoveryCodeMatches($normalized, $row['code_hash'])) {
                 // Conditional consume: exactly one concurrent submission of
                 // the same recovery code wins; the loser affects zero rows.
                 $consumed = $this->db->execute(
@@ -381,17 +383,32 @@ final class MfaService
 
     private function hashRecoveryCode(string $code): string
     {
-        return hash('sha256', strtolower(str_replace([' ', '-'], '', $code)));
+        return $this->passwords->hash(strtolower(str_replace([' ', '-'], '', $code)));
+    }
+
+    /**
+     * New codes verify against their slow password hash. Rows issued
+     * before the hash widening hold an unsalted SHA-256 digest instead;
+     * those keep verifying (constant-time) until the code is consumed
+     * or a re-enrollment replaces the whole set.
+     */
+    private function recoveryCodeMatches(string $normalizedCode, string $storedHash): bool
+    {
+        if (preg_match('/^[0-9a-f]{64}$/', $storedHash) === 1) {
+            return hash_equals($storedHash, hash('sha256', $normalizedCode));
+        }
+
+        return $this->passwords->verify($normalizedCode, $storedHash);
     }
 
     private function newRecoveryCode(): string
     {
         // 12 symbols from a 31-symbol alphabet is ~59 bits — the previous
         // 8-symbol codes (~40 bits) were brute-forceable offline against
-        // the stored SHA-256 hashes if the table ever leaked. Codes are
+        // the stored SHA-256 hashes if the table ever leaked. Storage is
+        // now a slow password hash on top of that entropy, and codes are
         // single-use, account-bound and only accepted behind a verified
-        // password plus the pending-challenge attempt budget, so the
-        // online path stays hard even though the hash itself is fast.
+        // password plus the pending-challenge attempt budget.
         $alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
         $code = '';
         for ($i = 0; $i < 12; $i++) {
