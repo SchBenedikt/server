@@ -30,7 +30,7 @@ jobs:
   config:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Compose files parse for both profiles
         run: |
           docker compose -f docker-compose.yml config -q
@@ -49,7 +49,7 @@ jobs:
     env:
       COMPOSE_FILE: docker-compose.yml:docker-compose.e2e.yml
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Prepare the e2e instance settings
         # The stack doubles as the Playwright target (#198): registrations,
@@ -166,7 +166,7 @@ jobs:
         # the real image rather than the CI checkout.
         run: docker compose exec -T app php bin/user-journey-smoke.php
 
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.4'
           extensions: curl, intl, mbstring, pcntl, pdo_pgsql, pdo_sqlite, sqlite3
@@ -174,7 +174,7 @@ jobs:
 
       - run: composer install --no-interaction --no-progress --prefer-dist
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
           cache: npm
@@ -214,7 +214,7 @@ jobs:
         working-directory: e2e
         run: node scripts/release-context.mjs test-results/release-context-image.json
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: e2e-release-context-image
@@ -222,14 +222,14 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
           name: playwright-report-image
           path: e2e/playwright-report
           retention-days: 7
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
           name: playwright-test-results-image

@@ -1,0 +1,37 @@
+version: 2
+updates:
+  # Workflow actions are pinned to commit SHAs with the version kept as a
+  # trailing comment (`uses: actions/checkout@<sha> # v4`); Dependabot
+  # understands that comment form and proposes SHA bumps with the version
+  # note preserved.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+
+  # Dockerfile base images are pinned by index digest; Dependabot bumps
+  # the digest (and tag) in place.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+
+  - package-ecosystem: composer
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+
+  - package-ecosystem: npm
+    directory: /ui
+    schedule:
+      interval: weekly
+      day: monday
+
+  - package-ecosystem: npm
+    directory: /e2e
+    schedule:
+      interval: weekly
+      day: monday

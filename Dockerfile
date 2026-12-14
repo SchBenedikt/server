@@ -5,8 +5,11 @@
 # The committed UI bundle in public/ui/ is copied as-is, so the runtime image
 # never needs Node.js. Composer runs in a separate stage and only its vendor/
 # directory and the generated autoloader reach the final image.
+#
+# Base images are pinned by index digest (Dependabot proposes bumps);
+# PHP 8.4 matches CI and composer.json's platform target exactly.
 
-FROM composer:2 AS vendor
+FROM composer:2@sha256:7300b1d7254fa3d1db0d6b30f006f7898fc768f28db6720607cb66e59566032f AS vendor
 
 WORKDIR /app
 
@@ -28,20 +31,26 @@ COPY . .
 RUN composer dump-autoload --no-dev --classmap-authoritative --no-interaction
 
 
-FROM php:8.3-apache AS runtime
+FROM php:8.4-apache@sha256:95c1a1dfaaffef4bcfee563838c50620457a3c00196c4bf5ddb66934d707fea2 AS runtime
 
 # pdo_sqlite ships with the official image; PostgreSQL and GD need the
 # matching headers. Both database drivers are installed so the same image can
 # run the SQLite default and the PostgreSQL compose profile.
+# postgresql-client-17 provides pg_dump, which the backup path requires —
+# without it, Docker+PostgreSQL updates silently ran unbacked migrations.
+# intl ships here too so production matches the CI extension set exactly
+# (IDN handling previously degraded silently via a function_exists guard).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         libcurl4-openssl-dev \
         libfreetype6-dev \
+        libicu-dev \
         libjpeg62-turbo-dev \
         libpng-dev \
         libpq-dev \
+        postgresql-client-17 \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install -j"$(nproc)" curl gd pdo_pgsql opcache \
+    && docker-php-ext-install -j"$(nproc)" curl gd intl pdo_pgsql opcache \
     && a2enmod expires headers rewrite proxy proxy_wstunnel \
     && rm -rf /var/lib/apt/lists/*
 
@@ -55,7 +64,7 @@ ENV APACHE_DOCUMENT_ROOT=/var/www/html/public \
 WORKDIR /var/www/html
 
 COPY --from=vendor /app/vendor ./vendor
-COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
+COPY --from=composer:2@sha256:7300b1d7254fa3d1db0d6b30f006f7898fc768f28db6720607cb66e59566032f /usr/bin/composer /usr/local/bin/composer
 COPY . .
 
 COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
