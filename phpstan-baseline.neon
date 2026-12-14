@@ -517,12 +517,6 @@ parameters:
 			path: src/Http/FrontController.php
 
 		-
-			message: '#^Offset ''connected'' on array\{connected\: bool, kind\?\: string, did\?\: string, handle\?\: string, pds_url\?\: string, connected_at\?\: string, updated_at\?\: string, auth_method\?\: string, \.\.\.\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: src/Http/FrontController.php
-
-		-
 			message: '#^Offset ''post'' on array\{network\: string, post\: array\<string, mixed\>, parent\: array\<string, mixed\>\|null, replies\: list\<array\<string, mixed\>\>, profile\: array\<string, mixed\>\|null\} in isset\(\) always exists and is not nullable\.$#'
 			identifier: isset.offset
 			count: 1
@@ -547,12 +541,6 @@ parameters:
 			path: src/Http/FrontController.php
 
 		-
-			message: '#^Property AlohaSocial\\Server\\Auth\\SessionRecord\:\:\$csrfToken \(string\) on left side of \?\? is not nullable\.$#'
-			identifier: nullCoalesce.property
-			count: 1
-			path: src/Http/FrontController.php
-
-		-
 			message: '#^Right side of && is always true\.$#'
 			identifier: booleanAnd.rightAlwaysTrue
 			count: 1
@@ -565,7 +553,7 @@ parameters:
 			path: src/Http/FrontController.php
 
 		-
-			message: '#^Using nullsafe method call on non\-nullable type AlohaSocial\\Server\\Accounts\\Account\. Use \-\> instead\.$#'
+			message: '#^Using nullsafe property access "\?\-\>objectId" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
 			path: src/Http/FrontController.php
@@ -573,14 +561,8 @@ parameters:
 		-
 			message: '#^Using nullsafe property access "\?\-\>handle" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
-			count: 2
-			path: src/Http/FrontController.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>objectId" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
 			count: 1
-			path: src/Http/FrontController.php
+			path: src/Http/HostPagesController.php
 
 		-
 			message: '#^Call to function is_array\(\) with array\<int\|string, array\<mixed\>\|string\> will always evaluate to true\.$#'
