@@ -57,7 +57,7 @@ try {
             : 'No account with handle ' . $handle . '.';
     } else {
         $accountId = (string) $account['id'];
-        $feed = $runtime->forYou->page($accountId, 20, 0);
+        $feed = $runtime->recommendation->forYou->page($accountId, 20, 0);
         $report['feed'] = [
             'account' => (string) $account['handle'],
             'total' => $feed['total'],

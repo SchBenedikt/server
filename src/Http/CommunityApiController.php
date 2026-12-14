@@ -1238,7 +1238,7 @@ final class CommunityApiController
                 $body = $this->jsonBody($request);
 
                 return Response::json([
-                    'feedback' => $this->runtime->forYou->setFeedback(
+                    'feedback' => $this->runtime->recommendation->forYou->setFeedback(
                         $userId,
                         is_string($body['post_id'] ?? null) ? $body['post_id'] : '',
                         is_string($body['kind'] ?? null) ? $body['kind'] : '',
@@ -1258,7 +1258,7 @@ final class CommunityApiController
                 $impressions = is_array($body['impressions'] ?? null) ? $body['impressions'] : [];
 
                 return Response::json([
-                    'recorded' => $this->runtime->forYou->recordImpressions(
+                    'recorded' => $this->runtime->recommendation->forYou->recordImpressions(
                         $userId,
                         array_values($impressions),
                     ),
@@ -1270,7 +1270,7 @@ final class CommunityApiController
                     return $limited;
                 }
 
-                return Response::json($this->runtime->forYou->trending(
+                return Response::json($this->runtime->recommendation->forYou->trending(
                     $this->intParam($request, 'limit', 20, 1, 40),
                     $this->intParam($request, 'offset', 0, 0, 10_000),
                     $this->cursorParam($request),
@@ -1283,7 +1283,7 @@ final class CommunityApiController
                 }
 
                 return Response::json(
-                    $this->runtime->forYou->page(
+                    $this->runtime->recommendation->forYou->page(
                         $userId,
                         $this->intParam($request, 'limit', 20, 1, 40),
                         $this->cursorParam($request),
