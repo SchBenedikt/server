@@ -187,7 +187,7 @@ final class StarterPacksTest extends TestCase
         self::assertSame('Alice pack', $exported['starter_packs'][0]['title']);
         self::assertSame('bob', $exported['starter_packs'][0]['members'][0]['member_id']);
 
-        $server->runtime->accountErasureCleanup->erase('alice');
+        $server->runtime->accountsAuth->accountErasureCleanup->erase('alice');
         self::assertSame(0, (int) $server->runtime->database->fetchValue(
             'SELECT COUNT(*) FROM social_starter_pack WHERE title = :title',
             ['title' => 'Alice pack'],

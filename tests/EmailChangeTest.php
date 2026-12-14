@@ -63,9 +63,9 @@ final class EmailChangeTest extends TestCase
         );
 
         // The verified address is untouched until the link is consumed.
-        self::assertSame('alice@example.test', $server->runtime->accounts->find('alice')?->email);
+        self::assertSame('alice@example.test', $server->runtime->accountsAuth->accounts->find('alice')?->email);
         // An unconfirmed address must not be usable for recovery.
-        self::assertFalse($server->runtime->passwordReset->request('alice.new@example.test'));
+        self::assertFalse($server->runtime->accountsAuth->passwordReset->request('alice.new@example.test'));
 
         $token = $this->changeToken($server);
         $mails = $this->mails($server);
@@ -75,7 +75,7 @@ final class EmailChangeTest extends TestCase
         $confirm = $server->send('GET', '/verify-email-change', ['query' => ['token' => $token]]);
         self::assertSame(200, $confirm->status, $confirm->body);
 
-        $account = $server->runtime->accounts->find('alice');
+        $account = $server->runtime->accountsAuth->accounts->find('alice');
         self::assertSame('alice.new@example.test', $account?->email);
         self::assertNotNull($account?->emailVerifiedAt);
         self::assertNull($server->runtime->database->fetchValue(
@@ -87,8 +87,8 @@ final class EmailChangeTest extends TestCase
         self::assertSame(400, $server->send('GET', '/verify-email-change', ['query' => ['token' => $token]])->status);
 
         // Recovery now targets the new address only.
-        self::assertTrue($server->runtime->passwordReset->request('alice.new@example.test'));
-        self::assertFalse($server->runtime->passwordReset->request('alice@example.test'));
+        self::assertTrue($server->runtime->accountsAuth->passwordReset->request('alice.new@example.test'));
+        self::assertFalse($server->runtime->accountsAuth->passwordReset->request('alice@example.test'));
     }
 
     public function testRequestRequiresTheAccountPassword(): void
@@ -167,7 +167,7 @@ final class EmailChangeTest extends TestCase
         self::assertSame('second@example.test', $rows[0]['new_email']);
 
         self::assertSame(200, $server->send('GET', '/verify-email-change', ['query' => ['token' => $tokens[0]]])->status);
-        self::assertSame('second@example.test', $server->runtime->accounts->find('alice')?->email);
+        self::assertSame('second@example.test', $server->runtime->accountsAuth->accounts->find('alice')?->email);
     }
 
     public function testPasswordResetCancelsThePendingChange(): void
@@ -184,7 +184,7 @@ final class EmailChangeTest extends TestCase
 
         // A credential reset invalidates the candidate reserved under the
         // old password.
-        self::assertTrue($server->runtime->passwordReset->request('alice'));
+        self::assertTrue($server->runtime->accountsAuth->passwordReset->request('alice'));
         $server->runtime->mailOutbox->dispatch(25);
         $resetToken = null;
         foreach ($this->mails($server) as $message) {
@@ -194,7 +194,7 @@ final class EmailChangeTest extends TestCase
             }
         }
         self::assertNotNull($resetToken);
-        $server->runtime->passwordReset->reset($resetToken, 'a-brand-new-password-1');
+        $server->runtime->accountsAuth->passwordReset->reset($resetToken, 'a-brand-new-password-1');
 
         self::assertNull($server->runtime->database->fetchValue(
             'SELECT pending_email FROM account WHERE id = :id',
@@ -235,8 +235,8 @@ final class EmailChangeTest extends TestCase
         self::assertSame(0, (int) $server->runtime->database->fetchValue(
             'SELECT COUNT(*) FROM email_change',
         ));
-        self::assertFalse($server->runtime->emailChange->confirm($token));
-        self::assertSame('alice@example.test', $server->runtime->accounts->find('alice')?->email);
+        self::assertFalse($server->runtime->accountsAuth->emailChange->confirm($token));
+        self::assertSame('alice@example.test', $server->runtime->accountsAuth->accounts->find('alice')?->email);
     }
 
     public function testUnauthenticatedRequestsAreRefused(): void
@@ -282,6 +282,6 @@ final class EmailChangeTest extends TestCase
         self::assertSame(0, (int) $server->runtime->database->fetchValue(
             'SELECT COUNT(*) FROM email_change',
         ));
-        self::assertSame('alice@example.test', $server->runtime->accounts->find('alice')?->email);
+        self::assertSame('alice@example.test', $server->runtime->accountsAuth->accounts->find('alice')?->email);
     }
 }

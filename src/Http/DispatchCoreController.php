@@ -90,7 +90,7 @@ final class DispatchCoreController
         $rawCookie = $cookies[$cookieName] ?? null;
         $rawCookie = is_string($rawCookie) && $rawCookie !== '' ? $rawCookie : null;
 
-        $session = $this->runtime->sessions->resolve($rawCookie);
+        $session = $this->runtime->accountsAuth->sessions->resolve($rawCookie);
         $sessionUserId = $session?->userId();
 
         if ($request->method === 'GET' && $request->path === '/metrics') {
@@ -275,7 +275,7 @@ final class DispatchCoreController
         $protocolEndpoint = in_array($request->path, ['/api/v1/apps', '/oauth/token', '/oauth/revoke'], true);
         if (!$protocolEndpoint && $sessionUserId !== null && in_array($request->method, self::MUTATING_METHODS, true)) {
             $token = $this->csrfToken($request);
-            if (!$this->runtime->sessions->csrfMatches($session, $token)) {
+            if (!$this->runtime->accountsAuth->sessions->csrfMatches($session, $token)) {
                 return Response::json(
                     [
                         'error' => [

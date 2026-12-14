@@ -802,7 +802,7 @@ final class ImportsTest extends TestCase
             }
         }
 
-        $account = $this->server->runtime->accounts->find('alice');
+        $account = $this->server->runtime->accountsAuth->accounts->find('alice');
         self::assertNotNull($account);
         $outcome = $this->server->runtime->imports->undo($account, $operations);
         self::assertSame(0, $outcome['failed']);
@@ -1044,7 +1044,7 @@ final class ImportsTest extends TestCase
                 $operations[] = $op;
             }
         }
-        $account = $this->server->runtime->accounts->find('alice');
+        $account = $this->server->runtime->accountsAuth->accounts->find('alice');
         self::assertNotNull($account);
         $outcome = $this->server->runtime->imports->undo($account, $operations);
         self::assertSame(0, $outcome['failed']);

@@ -105,7 +105,7 @@ final class AtprotoSessionController
             return $request;
         }
 
-        $account = $this->runtime->accounts->find($accountId);
+        $account = $this->runtime->accountsAuth->accounts->find($accountId);
         if ($account === null || $this->accountIsUnavailable($account)) {
             return $request;
         }
@@ -133,17 +133,17 @@ final class AtprotoSessionController
             return $this->error(429, 'RateLimitExceeded', 'Too many sign-in attempts. Try again later.');
         }
 
-        if ($this->runtime->throttle->isLimited($identifier, $request->remoteAddress)) {
+        if ($this->runtime->accountsAuth->throttle->isLimited($identifier, $request->remoteAddress)) {
             return $this->error(429, 'RateLimitExceeded', 'Too many sign-in attempts. Try again later.');
         }
 
-        $account = $this->runtime->accounts->findByHandle($identifier)
-            ?? $this->runtime->accounts->findByEmail($identifier);
+        $account = $this->runtime->accountsAuth->accounts->findByHandle($identifier)
+            ?? $this->runtime->accountsAuth->accounts->findByEmail($identifier);
         if ($account === null
             || $this->accountIsUnavailable($account)
             || !$this->hasher->verify($password, $account->passwordHash)
         ) {
-            $this->runtime->throttle->recordFailure($identifier, $request->remoteAddress);
+            $this->runtime->accountsAuth->throttle->recordFailure($identifier, $request->remoteAddress);
 
             return $this->error(401, 'AuthenticationRequired', 'Invalid identifier or password.');
         }
@@ -152,7 +152,7 @@ final class AtprotoSessionController
         // a password-only XRPC session must not become the side door around
         // the second factor. ATProto clients cannot answer a TOTP challenge,
         // so MFA accounts are refused here until a web session exists.
-        if ($this->runtime->mfa->isEnabled($account->id)) {
+        if ($this->runtime->accountsAuth->mfa->isEnabled($account->id)) {
             return $this->error(
                 403,
                 'MfaRequired',
@@ -169,7 +169,7 @@ final class AtprotoSessionController
             );
         }
 
-        $this->runtime->throttle->clear($identifier, $request->remoteAddress);
+        $this->runtime->accountsAuth->throttle->clear($identifier, $request->remoteAddress);
         $tokens = $this->issue($account, $identity->did, $identity->handle);
 
         return Response::json($this->sessionPayload($account, $identity->did, $identity->handle, $tokens));
@@ -188,7 +188,7 @@ final class AtprotoSessionController
             return $this->error(401, 'AuthenticationRequired', 'The access token is invalid or expired.');
         }
 
-        $account = $this->runtime->accounts->find($accountId);
+        $account = $this->runtime->accountsAuth->accounts->find($accountId);
         if ($account === null || $this->accountIsUnavailable($account)) {
             return $this->error(401, 'AuthenticationRequired', 'The account is not active.');
         }
@@ -232,7 +232,7 @@ final class AtprotoSessionController
             return $this->error(401, 'AuthenticationRequired', 'The refresh token is invalid or expired.');
         }
 
-        $account = $this->runtime->accounts->find($accountId);
+        $account = $this->runtime->accountsAuth->accounts->find($accountId);
         if ($account === null || $this->accountIsUnavailable($account)) {
             return $this->error(401, 'AuthenticationRequired', 'The account is not active.');
         }

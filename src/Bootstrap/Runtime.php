@@ -15,19 +15,7 @@ use AlohaSocial\Core\Http\Router;
 use AlohaSocial\Core\Platform\Clock\Clock;
 use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Service\Recommendation\RecommendationService;
-use AlohaSocial\Server\Accounts\AccountErasureCleanup;
-use AlohaSocial\Server\Accounts\AccountDirectory;
-use AlohaSocial\Server\Accounts\AccountRepository;
-use AlohaSocial\Server\Accounts\EmailChangeService;
-use AlohaSocial\Server\Accounts\EmailVerificationService;
-use AlohaSocial\Server\Accounts\Invitations;
-use AlohaSocial\Server\Accounts\RegistrationService;
 use AlohaSocial\Server\Admin\AdminService;
-use AlohaSocial\Server\Auth\LoginThrottle;
-use AlohaSocial\Server\Auth\MfaService;
-use AlohaSocial\Server\Auth\PasswordHasher;
-use AlohaSocial\Server\Auth\PasswordResetService;
-use AlohaSocial\Server\Auth\SessionManager;
 use AlohaSocial\Server\Community\Announcements;
 use AlohaSocial\Server\Community\Archives;
 use AlohaSocial\Server\Community\Collections;
@@ -76,18 +64,7 @@ final readonly class Runtime
         public Application $app,
         public Router $router,
         public RateLimiter $rateLimiter,
-        public AccountRepository $accounts,
-        public AccountErasureCleanup $accountErasureCleanup,
-        public AccountDirectory $directory,
-        public RegistrationService $registration,
-        public Invitations $invitations,
-        public EmailVerificationService $emailVerification,
-        public EmailChangeService $emailChange,
-        public SessionManager $sessions,
-        public MfaService $mfa,
-        public LoginThrottle $throttle,
-        public PasswordHasher $passwordHasher,
-        public PasswordResetService $passwordReset,
+        public AccountsRuntime $accountsAuth,
         public Mailer $mailer,
         public MailOutbox $mailOutbox,
         public View $view,

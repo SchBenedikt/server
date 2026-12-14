@@ -325,7 +325,7 @@ final class MastodonStreamPump
         if ($grant === null || $grant['account_id'] !== $this->userId) {
             return false;
         }
-        $account = $this->runtime->accounts->find($this->userId);
+        $account = $this->runtime->accountsAuth->accounts->find($this->userId);
 
         return $account !== null
             && !$account->isDisabled()

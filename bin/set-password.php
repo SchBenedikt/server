@@ -59,13 +59,13 @@ if ($passwordError !== null) {
 try {
     $runtime = (new ApplicationFactory(HostConfig::load($root), $root))->boot();
 
-    $account = $runtime->accounts->findByHandle($handle);
+    $account = $runtime->accountsAuth->accounts->findByHandle($handle);
     if ($account === null) {
         fwrite(STDERR, "No account with the handle @" . $handle . ".\n");
         exit(1);
     }
 
-    $runtime->accounts->updatePasswordHash($account->id, (new PasswordHasher())->hash($password));
+    $runtime->accountsAuth->accounts->updatePasswordHash($account->id, (new PasswordHasher())->hash($password));
 
     // A CLI password change is the operator's lock-out tool for a
     // compromised account, so it must revoke exactly like an emailed or
@@ -85,7 +85,7 @@ try {
         ['now' => $now, 'account_id' => $account->id],
     );
     $runtime->database->execute('DELETE FROM mfa_pending WHERE account_id = :account_id', ['account_id' => $account->id]);
-    $runtime->emailChange->cancelForAccount($account->id);
+    $runtime->accountsAuth->emailChange->cancelForAccount($account->id);
 
     fwrite(STDOUT, 'Password updated for @' . $account->id . "; all credentials revoked.\n");
 } catch (Throwable $exception) {

@@ -195,8 +195,8 @@ final class PasswordResetTest extends TestCase
         $server = new TestServer();
         $server->createAccount();
 
-        self::assertTrue($server->runtime->passwordReset->request('alice'));
-        self::assertTrue($server->runtime->passwordReset->request('alice'));
+        self::assertTrue($server->runtime->accountsAuth->passwordReset->request('alice'));
+        self::assertTrue($server->runtime->accountsAuth->passwordReset->request('alice'));
 
         // Both requests committed their token rows; the first mail was
         // cancelled before the worker could deliver it.
@@ -335,7 +335,7 @@ final class PasswordResetTest extends TestCase
         $server->createAccount();
         $token = $this->requestToken($server);
 
-        $server->runtime->accounts->disable('alice');
+        $server->runtime->accountsAuth->accounts->disable('alice');
         $service = $this->service($server->runtime->database, $server);
 
         self::assertSame('invalid_token', $this->attemptReset($service, $token, 'disabled-account-password'));
@@ -343,7 +343,7 @@ final class PasswordResetTest extends TestCase
         self::assertFalse($service->isValid($token));
         self::assertNotSame(303, $server->login('alice', TestServer::PASSWORD)['response']->status);
 
-        $server->runtime->accounts->enable('alice');
+        $server->runtime->accountsAuth->accounts->enable('alice');
         self::assertSame('success', $this->attemptReset($service, $token, 'enabled-again-password'));
         self::assertSame(303, $server->login('alice', 'enabled-again-password')['response']->status);
     }
@@ -356,7 +356,7 @@ final class PasswordResetTest extends TestCase
 
         // An administrator resets the password without going through email.
         // The outstanding link must not undo that newer credential.
-        $server->runtime->accounts->updatePasswordHash(
+        $server->runtime->accountsAuth->accounts->updatePasswordHash(
             'alice',
             (new PasswordHasher())->hash('administrator-set-password'),
         );
@@ -481,7 +481,7 @@ final class PasswordResetTest extends TestCase
 
     private function insertToken(TestServer $server, string $token): void
     {
-        $account = $server->runtime->accounts->find('alice');
+        $account = $server->runtime->accountsAuth->accounts->find('alice');
         self::assertNotNull($account);
         $now = $server->runtime->clock->now();
 
@@ -504,7 +504,7 @@ final class PasswordResetTest extends TestCase
      */
     private function requestToken(TestServer $server, array $exclude = []): string
     {
-        self::assertTrue($server->runtime->passwordReset->request('alice'));
+        self::assertTrue($server->runtime->accountsAuth->passwordReset->request('alice'));
         $token = $this->mailedToken($server, $exclude);
         if ($token !== null) {
             return $token;

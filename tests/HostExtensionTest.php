@@ -331,8 +331,8 @@ final class HostExtensionTest extends TestCase
 
     public function testHostProfilesAcceptsABoundedExplicitIdList(): void
     {
-        $this->server->runtime->accounts->create('zoe', 'zoe@example.test', 'hash', 'user', 'Zoe Z');
-        $this->server->runtime->accounts->create('yan', 'yan@example.test', 'hash', 'user', 'Yan Y');
+        $this->server->runtime->accountsAuth->accounts->create('zoe', 'zoe@example.test', 'hash', 'user', 'Zoe Z');
+        $this->server->runtime->accountsAuth->accounts->create('yan', 'yan@example.test', 'hash', 'user', 'Yan Y');
 
         $response = $this->server->send('GET', '/api/v1/host/profiles', [
             'query' => ['ids' => 'zoe,yan,missing,nobody@else'],

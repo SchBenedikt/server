@@ -25,7 +25,7 @@ final class RegistrationTest extends TestCase
         $server = new TestServer(['registrations' => false]);
 
         $this->expectException(RegistrationException::class);
-        $server->runtime->registration->register('newbie', 'new@example.test', 'correct-horse');
+        $server->runtime->accountsAuth->registration->register('newbie', 'new@example.test', 'correct-horse');
     }
 
     public function testApprovalCreatesADisabledAccount(): void
@@ -35,7 +35,7 @@ final class RegistrationTest extends TestCase
             'registration_approval' => true,
         ]);
 
-        $account = $server->runtime->registration->register('newbie', 'new@example.test', 'correct-horse');
+        $account = $server->runtime->accountsAuth->registration->register('newbie', 'new@example.test', 'correct-horse');
 
         self::assertTrue($account->isDisabled());
         self::assertSame('approval', $account->disabledReason);
@@ -52,11 +52,11 @@ final class RegistrationTest extends TestCase
             'registrations' => true,
             'registration_approval' => true,
         ]);
-        $server->runtime->registration->register('newbie', 'new@example.test', 'correct-horse');
+        $server->runtime->accountsAuth->registration->register('newbie', 'new@example.test', 'correct-horse');
 
         $server->runtime->admin->enableUser('admin', 'newbie');
 
-        $account = $server->runtime->accounts->find('newbie');
+        $account = $server->runtime->accountsAuth->accounts->find('newbie');
         self::assertNotNull($account);
         self::assertFalse($account->isDisabled());
         self::assertNull($account->disabledReason);
@@ -85,11 +85,11 @@ final class RegistrationTest extends TestCase
             'registrations' => true,
             'registration_approval' => false,
         ]);
-        $server->runtime->registration->register('newbie', 'new@example.test', 'correct-horse');
+        $server->runtime->accountsAuth->registration->register('newbie', 'new@example.test', 'correct-horse');
 
         $this->expectException(RegistrationException::class);
         $this->expectExceptionMessage('already in use');
-        $server->runtime->registration->register('newbie', 'other@example.test', 'correct-horse');
+        $server->runtime->accountsAuth->registration->register('newbie', 'other@example.test', 'correct-horse');
     }
 
     public function testPostgresUniqueViolationStillMapsToAConflict(): void
@@ -121,8 +121,8 @@ final class RegistrationTest extends TestCase
         $server = new TestServer();
         $server->createAccount('alice', 'private-alice@example.test');
 
-        self::assertSame([], $server->runtime->directory->search('private-alice@example.test', 20, 0));
-        self::assertSame(['alice'], $server->runtime->directory->search('ali', 20, 0));
+        self::assertSame([], $server->runtime->accountsAuth->directory->search('private-alice@example.test', 20, 0));
+        self::assertSame(['alice'], $server->runtime->accountsAuth->directory->search('ali', 20, 0));
     }
 
     public function testWithoutApprovalTheAccountCanSignInImmediately(): void
@@ -132,7 +132,7 @@ final class RegistrationTest extends TestCase
             'registration_approval' => false,
         ]);
 
-        $account = $server->runtime->registration->register('newbie', 'new@example.test', 'correct-horse');
+        $account = $server->runtime->accountsAuth->registration->register('newbie', 'new@example.test', 'correct-horse');
 
         self::assertFalse($account->isDisabled());
         $login = $server->login('newbie', 'correct-horse');
@@ -147,7 +147,7 @@ final class RegistrationTest extends TestCase
         ]);
         $password = '  spaced password  ';
 
-        $server->runtime->registration->register('newbie', 'new@example.test', $password);
+        $server->runtime->accountsAuth->registration->register('newbie', 'new@example.test', $password);
 
         self::assertSame(303, $server->login('newbie', $password)['response']->status);
         self::assertSame(401, $server->login('newbie', trim($password))['response']->status);

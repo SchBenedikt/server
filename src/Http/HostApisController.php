@@ -63,12 +63,12 @@ final class HostApisController
                 }
 
                 return Response::json([
-                    'profiles' => $this->runtime->accounts->displayNamesFor($ids),
+                    'profiles' => $this->runtime->accountsAuth->accounts->displayNamesFor($ids),
                 ]);
             }
 
             return Response::json([
-                'profiles' => $this->runtime->accounts->displayNames(),
+                'profiles' => $this->runtime->accountsAuth->accounts->displayNames(),
             ]);
         }
 

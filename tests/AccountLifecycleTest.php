@@ -52,8 +52,8 @@ final class AccountLifecycleTest extends TestCase
             ],
         );
 
-        $first = $server->runtime->accountErasureCleanup->finalizeCompleted();
-        $second = $server->runtime->accountErasureCleanup->finalizeCompleted();
+        $first = $server->runtime->accountsAuth->accountErasureCleanup->finalizeCompleted();
+        $second = $server->runtime->accountsAuth->accountErasureCleanup->finalizeCompleted();
 
         self::assertSame(['processed' => 1, 'failed' => 0], $first);
         self::assertSame(['processed' => 0, 'failed' => 0], $second);
@@ -108,7 +108,7 @@ final class AccountLifecycleTest extends TestCase
             'account_deletion_in_progress',
             json_decode($profile->body, true, 512, JSON_THROW_ON_ERROR)['error']['code'],
         );
-        self::assertNull($server->runtime->accounts->find('alice')?->displayName);
+        self::assertNull($server->runtime->accountsAuth->accounts->find('alice')?->displayName);
         self::assertSame(403, $server->send(
             'GET',
             '/api/v1/host/preferences',
@@ -200,7 +200,7 @@ final class AccountLifecycleTest extends TestCase
         );
         self::assertNotEmpty($body['deletion']['deleted']);
 
-        $account = $server->runtime->accounts->find('alice');
+        $account = $server->runtime->accountsAuth->accounts->find('alice');
         self::assertNotNull($account);
         self::assertTrue($account->isDisabled());
         self::assertSame(0, (int) $server->runtime->database->fetchValue(
@@ -477,7 +477,7 @@ final class AccountLifecycleTest extends TestCase
         self::assertSame(0, (int) $db->fetchValue('SELECT COUNT(*) FROM atproto_oauth_account'));
         self::assertSame(0, (int) $db->fetchValue('SELECT COUNT(*) FROM mastodon_oauth_token'));
 
-        $tombstone = $server->runtime->accounts->find('alice');
+        $tombstone = $server->runtime->accountsAuth->accounts->find('alice');
         self::assertNotNull($tombstone);
         self::assertTrue($tombstone->isDisabled());
         self::assertMatchesRegularExpression('/^deleted-[a-f0-9]{64}$/', $tombstone->handle);
@@ -486,12 +486,12 @@ final class AccountLifecycleTest extends TestCase
             $tombstone->email,
         );
         self::assertNull($tombstone->displayName);
-        self::assertFalse($server->runtime->passwordHasher->verify(TestServer::PASSWORD, $tombstone->passwordHash));
+        self::assertFalse($server->runtime->accountsAuth->passwordHasher->verify(TestServer::PASSWORD, $tombstone->passwordHash));
         self::assertSame('erased', $server->runtime->app->accountData?->deletionStatus('alice')->state);
 
-        $repeat = $server->runtime->accountErasureCleanup->erase('alice');
+        $repeat = $server->runtime->accountsAuth->accountErasureCleanup->erase('alice');
         self::assertSame(0, array_sum($repeat), 'Cleanup retries are idempotent.');
-        self::assertSame($tombstone->handle, $server->runtime->accounts->find('alice')?->handle);
+        self::assertSame($tombstone->handle, $server->runtime->accountsAuth->accounts->find('alice')?->handle);
     }
 
     public function testLastAdministratorCannotDeleteTheirOwnAccount(): void
@@ -509,7 +509,7 @@ final class AccountLifecycleTest extends TestCase
         );
 
         self::assertSame(409, $response->status);
-        self::assertFalse($server->runtime->accounts->find('admin')?->isDisabled());
+        self::assertFalse($server->runtime->accountsAuth->accounts->find('admin')?->isDisabled());
         self::assertSame('active', $server->runtime->app->accountData?->deletionStatus('admin')->state);
     }
 

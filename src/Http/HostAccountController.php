@@ -47,8 +47,8 @@ final class HostAccountController
             }
 
             $targetId = rawurldecode($matches[1]);
-            $target = $this->runtime->accounts->find($targetId)
-                ?? $this->runtime->accounts->findByHandle($targetId);
+            $target = $this->runtime->accountsAuth->accounts->find($targetId)
+                ?? $this->runtime->accountsAuth->accounts->findByHandle($targetId);
 
             if ($target !== null) {
                 if ($request->method === 'DELETE') {
@@ -89,14 +89,14 @@ final class HostAccountController
                 return $this->apiError(422, 'invalid_profile', 'The display name is too long.', ['display_name' => 'At most 80 characters.']);
             }
 
-            $this->runtime->accounts->updateDisplayName($userId, $displayName === '' ? null : $displayName);
+            $this->runtime->accountsAuth->accounts->updateDisplayName($userId, $displayName === '' ? null : $displayName);
             try {
                 $this->runtime->app->profileUpdates?->publish($userId);
             } catch (Throwable) {
                 // The local edit stays; a peer update is retried on the next
                 // profile change instead of failing the member's request.
             }
-            $account = $this->runtime->accounts->find($userId);
+            $account = $this->runtime->accountsAuth->accounts->find($userId);
 
             return Response::json([
                 'account' => [
@@ -120,7 +120,7 @@ final class HostAccountController
             $email = is_array($body) && is_string($body['email'] ?? null) ? $body['email'] : '';
             $password = is_array($body) && is_string($body['password'] ?? null) ? $body['password'] : '';
 
-            $error = $this->runtime->emailChange->request($userId, $email, $password);
+            $error = $this->runtime->accountsAuth->emailChange->request($userId, $email, $password);
             if ($error !== null) {
                 return match ($error) {
                     'invalid_password' => $this->apiError(403, 'invalid_password', 'The password is incorrect.'),
@@ -138,14 +138,14 @@ final class HostAccountController
                 return $this->apiError(401, 'not_authenticated', 'You must be signed in for this action.');
             }
 
-            $account = $this->runtime->accounts->find($userId);
+            $account = $this->runtime->accountsAuth->accounts->find($userId);
             if ($account === null) {
                 return $this->apiError(404, 'not_found', 'The account was not found.');
             }
 
             return Response::json([
                 'email' => $account->email,
-                'pending' => $this->runtime->emailChange->pendingFor($userId),
+                'pending' => $this->runtime->accountsAuth->emailChange->pendingFor($userId),
             ]);
         }
 
@@ -154,7 +154,7 @@ final class HostAccountController
                 return $this->apiError(401, 'not_authenticated', 'You must be signed in for this action.');
             }
 
-            $this->runtime->emailChange->cancelForAccount($userId);
+            $this->runtime->accountsAuth->emailChange->cancelForAccount($userId);
 
             return Response::json(['cancelled' => true]);
         }
@@ -166,7 +166,7 @@ final class HostAccountController
 
             $current = $session->session->idHash;
             $sessions = [];
-            foreach ($this->runtime->sessions->listForAccount((string) $session->userId()) as $row) {
+            foreach ($this->runtime->accountsAuth->sessions->listForAccount((string) $session->userId()) as $row) {
                 $sessions[] = [
                     'id' => $row['id_hash'],
                     'created_at' => $row['created_at'],
@@ -185,7 +185,7 @@ final class HostAccountController
                 return $this->apiError(401, 'not_authenticated', 'You must be signed in for this action.');
             }
 
-            $revoked = $this->runtime->sessions->revokeOtherSessions(
+            $revoked = $this->runtime->accountsAuth->sessions->revokeOtherSessions(
                 (string) $session->userId(),
                 $session->session->idHash,
             );
@@ -200,7 +200,7 @@ final class HostAccountController
                 return $this->apiError(401, 'not_authenticated', 'You must be signed in for this action.');
             }
 
-            $revoked = $this->runtime->sessions->revokeSession((string) $session->userId(), $matches[1]);
+            $revoked = $this->runtime->accountsAuth->sessions->revokeSession((string) $session->userId(), $matches[1]);
             if (!$revoked) {
                 return $this->apiError(404, 'session_not_found', 'No such session.');
             }
@@ -213,7 +213,7 @@ final class HostAccountController
                 return $this->apiError(401, 'not_authenticated', 'You must be signed in for this action.');
             }
 
-            return Response::json(['mfa' => $this->runtime->mfa->status((string) $session->userId())]);
+            return Response::json(['mfa' => $this->runtime->accountsAuth->mfa->status((string) $session->userId())]);
         }
 
         if ($request->method === 'POST' && $request->path === '/api/v1/host/mfa/totp/begin') {
@@ -221,7 +221,7 @@ final class HostAccountController
                 return $this->apiError(401, 'not_authenticated', 'You must be signed in for this action.');
             }
 
-            $enrollment = $this->runtime->mfa->begin((string) $session->userId());
+            $enrollment = $this->runtime->accountsAuth->mfa->begin((string) $session->userId());
             if ($enrollment === null) {
                 return $this->apiError(409, 'mfa_already_enabled', 'Two-factor sign-in is already enabled. Disable it first to enroll a new authenticator.');
             }
@@ -243,7 +243,7 @@ final class HostAccountController
             $code = is_array($body) && is_string($body['code'] ?? null) ? $body['code'] : '';
 
             try {
-                $result = $this->runtime->mfa->confirm((string) $session->userId(), $code);
+                $result = $this->runtime->accountsAuth->mfa->confirm((string) $session->userId(), $code);
             } catch (Throwable) {
                 return $this->apiError(409, 'no_pending_enrollment', 'No two-factor enrollment is in progress.');
             }
@@ -267,7 +267,7 @@ final class HostAccountController
             $body = json_decode($request->body, true);
             $code = is_array($body) && is_string($body['code'] ?? null) ? $body['code'] : '';
 
-            if (!$this->runtime->mfa->disable((string) $session->userId(), $code)) {
+            if (!$this->runtime->accountsAuth->mfa->disable((string) $session->userId(), $code)) {
                 return $this->apiError(403, 'invalid_code', 'A current authenticator code is required to disable two-factor sign-in.');
             }
 

@@ -1077,7 +1077,7 @@ final class CommunityApiController
                     return $this->error(401, 'not_authenticated', 'Sign in to export your data.');
                 }
 
-                $account = $this->runtime->accounts->find($userId);
+                $account = $this->runtime->accountsAuth->accounts->find($userId);
                 if ($account === null) {
                     return $this->error(404, 'not_found', 'This account no longer exists.');
                 }
@@ -1114,7 +1114,7 @@ final class CommunityApiController
                     return $this->error(401, 'not_authenticated', 'Sign in to import data.');
                 }
 
-                $account = $this->runtime->accounts->find($userId);
+                $account = $this->runtime->accountsAuth->accounts->find($userId);
                 if ($account === null) {
                     return $this->error(404, 'not_found', 'This account no longer exists.');
                 }
@@ -1138,7 +1138,7 @@ final class CommunityApiController
                     return $this->error(401, 'not_authenticated', 'Sign in to import data.');
                 }
 
-                $account = $this->runtime->accounts->find($userId);
+                $account = $this->runtime->accountsAuth->accounts->find($userId);
                 if ($account === null) {
                     return $this->error(404, 'not_found', 'This account no longer exists.');
                 }
@@ -1199,12 +1199,12 @@ final class CommunityApiController
                     return $this->error(401, 'not_authenticated', 'Sign in to delete your account.');
                 }
 
-                $account = $this->runtime->accounts->find($userId);
+                $account = $this->runtime->accountsAuth->accounts->find($userId);
                 if ($account === null) {
                     return $this->error(404, 'not_found', 'This account no longer exists.');
                 }
 
-                if ($account->isAdmin() && $this->runtime->accounts->activeAdminCount() <= 1) {
+                if ($account->isAdmin() && $this->runtime->accountsAuth->accounts->activeAdminCount() <= 1) {
                     return $this->error(409, 'last_active_administrator', 'Promote another administrator before deleting this account.');
                 }
 
@@ -1215,7 +1215,7 @@ final class CommunityApiController
                 $report = $this->runtime->app->accountData->erase($userId);
                 $hostDataDeleted = $report->inProgress()
                     ? []
-                    : $this->runtime->accountErasureCleanup->erase($userId);
+                    : $this->runtime->accountsAuth->accountErasureCleanup->erase($userId);
                 // Core freezes access first. Keep the host session available
                 // only for retrying a frozen deletion; the access guard blocks
                 // every other request until the durable Core erase completes.
@@ -1305,14 +1305,14 @@ final class CommunityApiController
     {
         $handle = trim((string) ($request->queryParam($parameter) ?? ''));
         if ($handle !== '') {
-            $account = $this->runtime->accounts->findByHandle($handle);
+            $account = $this->runtime->accountsAuth->accounts->findByHandle($handle);
 
-            return $account ?? $this->runtime->accounts->find($handle);
+            return $account ?? $this->runtime->accountsAuth->accounts->find($handle);
         }
 
         $userId = $session?->userId();
 
-        return $userId === null ? null : $this->runtime->accounts->find($userId);
+        return $userId === null ? null : $this->runtime->accountsAuth->accounts->find($userId);
     }
 
     /**
