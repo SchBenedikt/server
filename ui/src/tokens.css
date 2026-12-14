@@ -6,8 +6,8 @@
  * design.css (only the light --a-border-strong value changed, for
  * contrast); imported immediately before design.css in main.ts so the
  * final layer in design.css still wins on equal specificity. The
- * spacing, text, stacking and header scales are new and not yet
- * consumed by existing rules, so they change no rendered output.
+ * spacing, text, stacking and header scales below are consumed by
+ * design.css (page padding, sticky offsets, post-card spacing).
  */
 
 :root,
@@ -118,6 +118,11 @@
 
 /* ---------------------------------------------------------- new scales */
 
+/* Page padding is owned by the view (.a-page in design.css), not by
+   .a-main__inner: 24px desktop, 16px at ≤900px. Sticky stack, measured
+   from design.css: mobile head is --header-h tall, the page header is
+   --page-header-h tall (min-height), tabs stick below both. */
+
 :root,
 :root[data-theme='light'],
 :root[data-theme='dark'] {
@@ -140,6 +145,18 @@
 	--z-nav: 20;
 	--z-modal: 120;
 	--z-toast: 150;
-	/* Mobile sticky header offset used by the page header and tabs. */
+	/* Mobile head height; the ≤900px page header sticks at this offset
+	   and tabs stick below the page header (header-h + page-header-h). */
 	--header-h: 58px;
+	--page-header-h: 64px;
+	--page-pad: 24px;
+}
+
+@media (max-width: 900px) {
+	:root,
+	:root[data-theme='light'],
+	:root[data-theme='dark'] {
+		--page-header-h: 56px;
+		--page-pad: 16px;
+	}
 }

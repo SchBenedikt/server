@@ -118,7 +118,7 @@ body.app-shell {
 }
 
 .a-main__inner {
-	padding: 0 26px 44px;
+	padding: 0 0 44px;
 }
 
 .a-shell__glow {
@@ -365,8 +365,8 @@ body.app-shell {
 /* ------------------------------------------------------------- page header */
 
 .a-page-header {
-	margin: 0 -26px 16px;
-	padding: 22px 26px 14px;
+	margin: 0 0 16px;
+	padding: 22px 0 14px;
 	border-bottom: 1px solid var(--a-border);
 	background: var(--a-main);
 	backdrop-filter: blur(14px);
@@ -1124,13 +1124,13 @@ body.app-shell {
 	}
 
 	.a-main__inner {
-		padding: 0 14px 30px;
+		padding: 0 0 30px;
 	}
 
 	.a-page-header {
-		top: 62px;
-		margin: 0 -14px 14px;
-		padding: 14px;
+		top: var(--header-h);
+		margin: 0 0 14px;
+		padding: 14px 0;
 		border-bottom-color: var(--a-border);
 		background: color-mix(in srgb, var(--a-main) 94%, transparent);
 	}
@@ -1202,8 +1202,10 @@ body.app-shell {
 	color: var(--a-primary);
 }
 
-.a-post__action--liked:hover {
-	background: var(--a-primary-soft);
+@media (hover: hover) {
+	.a-post__action--liked:hover {
+		background: var(--a-primary-soft);
+	}
 }
 
 .a-post__action--liked .a-icon {

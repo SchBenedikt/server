@@ -180,7 +180,7 @@ body.app-shell {
 
 .a-main__inner {
 	min-height: calc(100dvh - 28px);
-	padding: 0 16px 96px;
+	padding: 0 0 96px;
 }
 
 .a-page {
@@ -496,8 +496,8 @@ body.app-shell {
 	align-items: center;
 	gap: 14px;
 	min-height: 55px;
-	margin: 0 -16px;
-	padding: 8px 16px;
+	margin: 0;
+	padding: 8px 0;
 	border-bottom: 1px solid var(--a-border);
 	border-radius: 25px 25px 0 0;
 	background:
@@ -1110,9 +1110,9 @@ body.app-shell {
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	width: calc(100% + 32px);
-	margin: 0 -16px;
-	padding: 12px 16px;
+	width: auto;
+	margin: 0;
+	padding: 12px 0;
 	border: 0;
 	border-bottom: 1px solid var(--a-border);
 	border-radius: 0;
@@ -1161,7 +1161,7 @@ body.app-shell {
 	flex-wrap: nowrap;
 	width: auto;
 	max-width: none;
-	margin: 0 -16px;
+	margin: 0;
 	padding: 0;
 	border: 0;
 	border-bottom: 1px solid var(--a-border);
@@ -1225,8 +1225,8 @@ body.app-shell {
 /* ------------------------------------------------------------------ stories */
 
 .a-stories {
-	margin: 0 -16px;
-	padding: 10px 16px 11px;
+	margin: 0;
+	padding: 10px 0 11px;
 	border: 0;
 	border-bottom: 1px solid var(--a-border);
 	border-radius: 0;
@@ -1322,7 +1322,7 @@ body.app-shell {
 .a-feed {
 	display: grid;
 	gap: 0;
-	margin: 0 -16px;
+	margin: 0;
 }
 
 .a-feed__list {
@@ -1372,7 +1372,7 @@ body.app-shell {
 /* --------------------------------------------------------------------- post */
 
 .a-post {
-	--a-post-gutter: 52px;
+	--a-post-gutter: 0;
 	position: relative;
 	padding: 12px 16px;
 	border: 0;
@@ -1521,7 +1521,7 @@ body.app-shell {
 
 .a-post__reply-context {
 	gap: 5px;
-	margin: 8px 0 0 var(--a-post-gutter) !important;
+	margin: 8px 0 0 0 !important;
 	color: var(--a-muted);
 	font-size: 12.5px;
 }
@@ -1538,7 +1538,7 @@ body.app-shell {
 .a-post .a-rich-text,
 .a-rich-text.a-post__content {
 	margin-top: 4px !important;
-	margin-left: var(--a-post-gutter);
+	margin-left: 0;
 	color: var(--a-text);
 	font-size: 15px;
 	font-weight: 400;
@@ -1574,7 +1574,7 @@ body.app-shell {
 }
 
 .a-post__cw {
-	margin: 8px 0 0 var(--a-post-gutter);
+	margin: 8px 0 0 0;
 }
 
 .a-post__cw summary {
@@ -1583,7 +1583,7 @@ body.app-shell {
 }
 
 .a-post__confirm {
-	margin: 8px 0 0 var(--a-post-gutter);
+	margin: 8px 0 0 0;
 	padding: 10px 12px;
 	border: 1px solid var(--a-danger);
 	border-radius: 12px;
@@ -1607,7 +1607,7 @@ body.app-shell {
 .a-post__poll,
 .a-post__reactions,
 .a-post__mirror-status {
-	margin-left: var(--a-post-gutter);
+	margin-left: 0;
 }
 
 .a-media {
@@ -1675,7 +1675,7 @@ body.app-shell {
 	justify-content: space-between;
 	gap: 2px;
 	max-width: 430px;
-	margin: 8px 0 0 var(--a-post-gutter);
+	margin: 8px 0 0 0;
 	padding: 0;
 	border-top: 0;
 }
@@ -1762,7 +1762,7 @@ body.app-shell {
 
 /* Detail is a reading column, not a card. */
 .a-post--detail {
-	margin: 0 -16px;
+	margin: 0;
 	padding: 16px;
 	border: 0;
 	border-bottom: 1px solid var(--a-border);
@@ -1782,7 +1782,8 @@ body.app-shell {
 }
 
 .a-post--detail .a-post__action {
-	height: 38px;
+	min-height: 44px;
+	height: 44px;
 }
 
 /* -------------------------------------------------------------- notification */
@@ -1790,7 +1791,7 @@ body.app-shell {
 .aloha-root .a-notifications {
 	display: grid;
 	gap: 0;
-	margin: 0 -16px;
+	margin: 0;
 }
 
 .a-notification {
@@ -1962,7 +1963,7 @@ body.app-shell {
 }
 
 .a-notification-requests {
-	margin: 0 -16px 12px;
+	margin: 0 0 12px;
 	padding: 14px 16px;
 	border-bottom: 1px solid var(--a-border);
 	background: var(--a-surface);
@@ -2103,7 +2104,7 @@ body.app-shell {
 /* ------------------------------------------------------------------ profile */
 
 .a-profile {
-	margin: 0 -16px;
+	margin: 0;
 	border: 0;
 	border-bottom: 1px solid var(--a-border);
 	border-radius: 0;
@@ -2233,14 +2234,14 @@ body.app-shell {
 }
 
 .a-profile__tabs {
-	margin: 0 -16px;
+	margin: 0;
 }
 
 /* --------------------------------------------------------------- thread bits */
 
 .a-parent {
-	margin: 0 -16px;
-	padding: 12px 16px;
+	margin: 0;
+	padding: 12px 0;
 	border-bottom: 1px solid var(--a-border);
 }
 
@@ -2256,8 +2257,8 @@ body.app-shell {
 .a-replies,
 .a-engagement,
 .a-remote-detail {
-	margin: 12px -16px;
-	padding: 16px;
+	margin: 12px 0;
+	padding: 16px 0;
 	border-right: 0;
 	border-left: 0;
 	border-radius: 0;
@@ -2478,14 +2479,14 @@ body.app-shell {
 	}
 
 	.a-main__inner {
-		padding: 0 16px 76px;
+		padding: 0 0 76px;
 	}
 
 	.a-page-header {
-		top: 53px;
+		top: var(--header-h);
 		min-height: 50px;
-		margin: 0 -16px;
-		padding: 7px 16px;
+		margin: 0;
+		padding: 7px 0;
 		border-radius: 0;
 		background: color-mix(in srgb, var(--a-main) 90%, transparent);
 	}
@@ -2505,13 +2506,13 @@ body.app-shell {
 	.a-replies,
 	.a-engagement,
 	.a-remote-detail {
-		margin-right: -16px;
-		margin-left: -16px;
+		margin-right: 0;
+		margin-left: 0;
 	}
 
 	.a-inline-compose {
-		width: calc(100% + 32px);
-		padding: 11px 16px;
+		width: auto;
+		padding: 11px 0;
 	}
 
 	.a-inline-compose__placeholder {
@@ -2541,12 +2542,11 @@ body.app-shell {
 
 	.a-feed__list .a-post,
 	.a-post {
-		--a-post-gutter: 48px;
-		padding: 12px 16px;
-		border: 0;
-		border-bottom: 1px solid var(--a-border);
-		border-radius: 0;
-		background: transparent;
+		--a-post-gutter: 0;
+		padding: var(--space-4);
+		border: 1px solid var(--a-border-strong);
+		border-radius: var(--a-radius-lg);
+		background: var(--a-surface);
 	}
 
 	.a-feed__list .a-post:hover,
@@ -2557,10 +2557,10 @@ body.app-shell {
 	.a-feed__list .a-post--detail,
 	.a-post--detail {
 		margin: 0;
-		padding: 12px 16px;
-		border: 0;
-		border-bottom: 1px solid var(--a-border);
-		background: transparent;
+		padding: var(--space-4);
+		border: 1px solid var(--a-border-strong);
+		border-radius: var(--a-radius-lg);
+		background: var(--a-surface);
 	}
 
 	.a-post__name {
@@ -2645,8 +2645,8 @@ body.app-shell {
 	}
 
 	.a-welcome {
-		margin: 0 -16px;
-		padding: 18px 16px;
+		margin: 0;
+		padding: 18px 0;
 		border-radius: 0;
 	}
 
@@ -2783,8 +2783,8 @@ body.app-shell {
 
 @media (max-width: 560px) {
 	.a-main__inner {
-		padding-right: 14px;
-		padding-left: 14px;
+		padding-right: 0;
+		padding-left: 0;
 	}
 
 	.a-page-header,
@@ -2799,26 +2799,26 @@ body.app-shell {
 	.a-replies,
 	.a-engagement,
 	.a-remote-detail {
-		margin-right: -14px;
-		margin-left: -14px;
+		margin-right: 0;
+		margin-left: 0;
 	}
 
 	.a-page-header {
-		padding-right: 14px;
-		padding-left: 14px;
+		padding-right: 0;
+		padding-left: 0;
 	}
 
 	.a-inline-compose {
-		width: calc(100% + 28px);
-		padding-right: 14px;
-		padding-left: 14px;
+		width: auto;
+		padding-right: 0;
+		padding-left: 0;
 	}
 
 	.a-post,
 	.a-feed__list .a-post {
-		--a-post-gutter: 46px;
-		padding-right: 14px;
-		padding-left: 14px;
+		--a-post-gutter: 0;
+		padding-right: var(--space-4);
+		padding-left: var(--space-4);
 	}
 
 	.a-post__handle {
@@ -2844,8 +2844,8 @@ body.app-shell {
 	}
 
 	.a-welcome {
-		margin-right: -14px;
-		margin-left: -14px;
+		margin-right: 0;
+		margin-left: 0;
 		padding-right: 14px;
 		padding-left: 14px;
 	}
@@ -2997,8 +2997,8 @@ dialog.a-modal,
 }
 
 .a-home .a-feed {
-	margin: 0 -16px;
-	padding: 12px 16px 0;
+	margin: 0;
+	padding: 12px 0 0;
 	border-top: 1px solid var(--a-border);
 	background: linear-gradient(180deg, var(--a-bg-soft), var(--a-bg) 260px);
 }
@@ -3063,8 +3063,8 @@ dialog.a-modal,
 	}
 
 	.a-home .a-feed {
-		margin: 0 -16px;
-		padding: 10px 16px 0;
+		margin: 0;
+		padding: 10px 0 0;
 	}
 
 	.a-feed--cards .a-post {
@@ -3079,7 +3079,9 @@ dialog.a-modal,
 	}
 
 	.a-feed--cards .a-post__action {
-		min-width: 0;
+		min-width: 44px;
+		min-height: 44px;
+		height: 44px;
 		padding-right: 3px;
 		padding-left: 3px;
 	}
@@ -3112,8 +3114,8 @@ dialog.a-modal,
 	}
 
 	.a-home .a-feed {
-		margin: 0 -14px;
-		padding: 9px 14px 0;
+		margin: 0;
+		padding: 9px 0 0;
 	}
 
 	.a-feed--cards .a-post {
@@ -3127,8 +3129,8 @@ dialog.a-modal,
 .aloha-root .a-notifications {
 	display: grid;
 	gap: 12px;
-	margin: 0 -16px;
-	padding: 12px 16px;
+	margin: 0;
+	padding: 12px 0;
 	border-top: 1px solid var(--a-border);
 	background: linear-gradient(180deg, var(--a-bg-soft), var(--a-bg) 260px);
 }
@@ -3225,8 +3227,8 @@ dialog.a-modal,
 
 @media (max-width: 900px) {
 	.aloha-root .a-notifications {
-		margin: 0 -16px;
-		padding: 10px 16px;
+		margin: 0;
+		padding: 10px 0;
 	}
 
 	.a-notification {
@@ -3242,8 +3244,8 @@ dialog.a-modal,
 
 @media (max-width: 560px) {
 	.aloha-root .a-notifications {
-		margin: 0 -14px;
-		padding: 9px 14px;
+		margin: 0;
+		padding: 9px 0;
 	}
 
 	.a-notification {

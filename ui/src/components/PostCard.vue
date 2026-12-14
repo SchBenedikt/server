@@ -1322,7 +1322,7 @@ onUnmounted(() => {
 				@click="reply"
 			>
 				<AppIcon name="reply" :size="18" />
-				<b v-if="replyCount > 0" class="a-post__action-count">{{ replyCount }}</b>
+				<b class="a-post__action-count" :class="{ 'a-post__action-count--zero': replyCount === 0 }">{{ replyCount }}</b>
 			</button>
 			<a
 				v-else-if="external"
@@ -1334,11 +1334,11 @@ onUnmounted(() => {
 				:title="replyCount > 0 ? `${t('card.replyOriginal')} (${replyCount})` : t('card.replyOriginal')"
 			>
 				<AppIcon name="reply" :size="18" />
-				<b v-if="replyCount > 0" class="a-post__action-count">{{ replyCount }}</b>
+				<b class="a-post__action-count" :class="{ 'a-post__action-count--zero': replyCount === 0 }">{{ replyCount }}</b>
 			</a>
 			<span v-else class="a-post__action a-post__action--static" :title="t('card.repliesCount', { count: replyCount })">
 				<AppIcon name="reply" :size="18" />
-				<b v-if="replyCount > 0" class="a-post__action-count">{{ replyCount }}</b>
+				<b class="a-post__action-count" :class="{ 'a-post__action-count--zero': replyCount === 0 }">{{ replyCount }}</b>
 			</span>
 
 			<button
@@ -1352,7 +1352,7 @@ onUnmounted(() => {
 				@click="toggleBoost"
 			>
 				<AppIcon name="repeat" :size="18" />
-				<b v-if="boostCount > 0" class="a-post__action-count">{{ boostCount }}</b>
+				<b class="a-post__action-count" :class="{ 'a-post__action-count--zero': boostCount === 0 }">{{ boostCount }}</b>
 			</button>
 			<span
 				v-else
@@ -1360,7 +1360,7 @@ onUnmounted(() => {
 				:title="t('card.boostsOn', { count: boostCount, handle })"
 			>
 				<AppIcon name="repeat" :size="18" />
-				<b v-if="boostCount > 0" class="a-post__action-count">{{ boostCount }}</b>
+				<b class="a-post__action-count" :class="{ 'a-post__action-count--zero': boostCount === 0 }">{{ boostCount }}</b>
 			</span>
 
 			<button
@@ -1386,7 +1386,7 @@ onUnmounted(() => {
 				@click="toggleLike"
 			>
 				<AppIcon name="heart" :size="18" />
-				<b v-if="likeCount > 0" class="a-post__action-count">{{ likeCount }}</b>
+				<b class="a-post__action-count" :class="{ 'a-post__action-count--zero': likeCount === 0 }">{{ likeCount }}</b>
 			</button>
 			<span
 				v-else
@@ -1394,7 +1394,7 @@ onUnmounted(() => {
 				:title="t('card.likesOn', { count: likeCount, handle })"
 			>
 				<AppIcon name="heart" :size="18" />
-				<b v-if="likeCount > 0" class="a-post__action-count">{{ likeCount }}</b>
+				<b class="a-post__action-count" :class="{ 'a-post__action-count--zero': likeCount === 0 }">{{ likeCount }}</b>
 			</span>
 
 			<button
