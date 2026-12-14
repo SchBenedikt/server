@@ -111,7 +111,7 @@ final class AtprotoOAuthService
 
     private function client(Es256DpopProofProvider $dpop): XrpcAtprotoOAuthClient
     {
-        return new XrpcAtprotoOAuthClient($this->http, $dpop, $this->clock, $this->clientId, $this->redirectUri);
+        return new XrpcAtprotoOAuthClient($this->http, $dpop, $this->clock, $this->clientId, $this->redirectUri, 'atproto', $this->guard);
     }
 
     private function boundedHttp(): BoundedHttpClient

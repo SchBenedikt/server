@@ -787,6 +787,8 @@ final class BlueskyAccounts implements AtprotoAccountCollectionResolver
                 $this->clock,
                 $clientId,
                 $redirectUri,
+                'atproto',
+                $this->guard,
             ))->revoke($server, $session);
         } catch (\Throwable) {
             // Revocation is best-effort; local state is authoritative here.

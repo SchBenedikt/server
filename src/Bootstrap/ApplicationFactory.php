@@ -255,7 +255,7 @@ final class ApplicationFactory
         $blueskyAccounts = new BlueskyAccounts($database, $httpClient, $this->secretBox(), $clock, $targetGuard);
         $pdsRepository = new PdoPdsRepository($database);
         $pdsDirectory = $this->config->atprotoPds
-            ? new PlcDirectoryClient($httpClient, $this->config->atprotoPlcUrl)
+            ? new PlcDirectoryClient($httpClient, $this->config->atprotoPlcUrl, 10, $targetGuard)
             : null;
         $nativePds = $this->config->atprotoPds
             ? new NativePdsService(

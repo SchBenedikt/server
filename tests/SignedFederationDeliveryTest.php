@@ -196,7 +196,7 @@ final class SignedFederationDeliveryTest extends TestCase
     public function testDeliveryHandlerSignsThePostAndReportsAPeerRefusal(): void
     {
         $key = RsaKeyPair::generate();
-        $peer = new class ($key->publicKeyPem()) implements HttpClient {
+        $peer = new class ($key->publicKeyPem()) implements BoundedHttpClient {
             /** @var array<string, string> */
             public array $headers = [];
 
@@ -236,9 +236,26 @@ final class SignedFederationDeliveryTest extends TestCase
 
                 return new HttpResponse(202);
             }
+
+            public function requestBounded(
+                string $method,
+                string $url,
+                array $headers = [],
+                string $body = '',
+                int $timeoutSeconds = 10,
+                int $maxBytes = 1_048_576,
+                array $resolvedIps = [],
+            ): HttpResponse {
+                return $this->request($method, $url, $headers, $body, $timeoutSeconds);
+            }
         };
 
-        $handler = new FederationDeliveryHandler($peer, $key, new SystemClock());
+        $handler = new FederationDeliveryHandler($peer, $key, new SystemClock(), new FederationTargetGuard(new class implements HostResolver {
+                public function resolve(string $host): array
+                {
+                    return $host === 'peer.test' ? ['93.184.216.34'] : [];
+                }
+        }));
         $job = new Job(
             'job-1',
             'federation.deliver',
@@ -263,7 +280,7 @@ final class SignedFederationDeliveryTest extends TestCase
         self::assertArrayHasKey('Signature', $peer->headers);
         self::assertArrayHasKey('Digest', $peer->headers);
 
-        $refusingPeer = new class () implements HttpClient {
+        $refusingPeer = new class () implements BoundedHttpClient {
             public function request(
                 string $method,
                 string $url,
@@ -273,10 +290,27 @@ final class SignedFederationDeliveryTest extends TestCase
             ): HttpResponse {
                 return new HttpResponse(422, [], '{"error":"invalid_object","message":"The Like does not target the note."}');
             }
+
+            public function requestBounded(
+                string $method,
+                string $url,
+                array $headers = [],
+                string $body = '',
+                int $timeoutSeconds = 10,
+                int $maxBytes = 1_048_576,
+                array $resolvedIps = [],
+            ): HttpResponse {
+                return $this->request($method, $url, $headers, $body, $timeoutSeconds);
+            }
         };
 
         try {
-            (new FederationDeliveryHandler($refusingPeer, $key, new SystemClock()))->handle($job);
+            (new FederationDeliveryHandler($refusingPeer, $key, new SystemClock(), new FederationTargetGuard(new class implements HostResolver {
+                public function resolve(string $host): array
+                {
+                    return $host === 'peer.test' ? ['93.184.216.34'] : [];
+                }
+        })))->handle($job);
             self::fail('A refused delivery must fail the job.');
         } catch (DeliveryRejectedException $exception) {
             // A 422 is a permanent refusal: the peer rejected the activity

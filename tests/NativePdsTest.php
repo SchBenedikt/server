@@ -13,6 +13,7 @@ use AlohaSocial\Core\Domain\Atproto\Pds\NativePdsService;
 use AlohaSocial\Core\Domain\Atproto\Pds\PdsIdentity;
 use AlohaSocial\Core\Domain\Atproto\Pds\PdsRepository;
 use AlohaSocial\Core\Platform\Http\BoundedHttpClient;
+use AlohaSocial\Core\Platform\Network\HostResolver;
 use AlohaSocial\Core\Platform\Http\HttpResponse;
 use AlohaSocial\Core\Platform\Storage\LocalBlobStore;
 use AlohaSocial\Core\Security\OpenSslSecretBox;
@@ -99,7 +100,14 @@ final class NativePdsTest extends TestCase
             'atproto_pds_url' => 'https://social.example',
             'atproto_pds_handle_domain' => 'social.example',
             'atproto_plc_url' => 'https://plc.example',
-        ], $http);
+        ], $http, new class implements HostResolver {
+            public function resolve(string $host): array
+            {
+                // The PLC directory fetch is pinned through the target
+                // guard; declare where the fake PLC host resolves.
+                return $host === 'plc.example' ? ['93.184.216.34'] : [];
+            }
+        });
         $server->createAccount('alice', 'alice@example.test');
         $webSession = $server->signIn();
 
