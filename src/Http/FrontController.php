@@ -83,6 +83,8 @@ final class FrontController
 
     private readonly MetricsController $metricsController;
 
+    private readonly HostPagesController $hostPages;
+
     public function __construct(
         private readonly Runtime $runtime,
     ) {
@@ -101,6 +103,7 @@ final class FrontController
             $runtime->recommendationConsent,
         );
         $this->metricsController = new MetricsController($runtime);
+        $this->hostPages = new HostPagesController($runtime);
     }
 
     private ?string $requestId = null;
@@ -291,8 +294,8 @@ final class FrontController
 
         if ($request->path === '/setup' && in_array($request->method, ['GET', 'POST'], true)) {
             return $request->method === 'GET'
-                ? $this->setupForm($request, $session, $rawCookie, $userAgent, $ip)
-                : $this->setupSubmit($request, $session, $rawCookie, $userAgent, $ip);
+                ? $this->hostPages->setupForm($request, $session, $rawCookie, $userAgent, $ip)
+                : $this->hostPages->setupSubmit($request, $session, $rawCookie, $userAgent, $ip);
         }
 
         if ($request->method === 'GET' && $request->path === '/login') {
@@ -309,7 +312,7 @@ final class FrontController
                 $notice = 'The instance is configured. Sign in with the administrator account you created.';
             }
 
-            return $this->loginForm(
+            return $this->hostPages->loginForm(
                 $session,
                 $rawCookie,
                 $userAgent,
@@ -320,11 +323,11 @@ final class FrontController
         }
 
         if ($request->method === 'POST' && $request->path === '/login') {
-            return $this->login($request, $session, $rawCookie, $userAgent, $ip);
+            return $this->hostPages->login($request, $session, $rawCookie, $userAgent, $ip);
         }
 
         if ($request->method === 'POST' && $request->path === '/login/mfa') {
-            return $this->loginMfa($request, $session, $rawCookie, $userAgent, $ip);
+            return $this->hostPages->loginMfa($request, $session, $rawCookie, $userAgent, $ip);
         }
 
         if ($request->path === '/signup' && in_array($request->method, ['GET', 'POST'], true)) {
@@ -333,48 +336,48 @@ final class FrontController
             // service — not this route — decides whether a submission is
             // allowed.
             return $request->method === 'GET'
-                ? $this->signupForm($session, $rawCookie, $userAgent, $ip)
-                : $this->signup($request, $session, $rawCookie, $userAgent, $ip);
+                ? $this->hostPages->signupForm($session, $rawCookie, $userAgent, $ip)
+                : $this->hostPages->signup($request, $session, $rawCookie, $userAgent, $ip);
         }
 
         if ($request->method === 'POST' && $request->path === '/logout') {
-            return $this->logout($request, $session, $rawCookie);
+            return $this->hostPages->logout($request, $session, $rawCookie);
         }
 
         if ($request->method === 'GET' && $request->path === '/') {
-            return $this->home($session);
+            return $this->hostPages->home($session);
         }
 
         if ($request->method === 'GET' && $request->path === '/forgot-password') {
-            return $this->forgotPasswordForm($session, $rawCookie, $userAgent, $ip);
+            return $this->hostPages->forgotPasswordForm($session, $rawCookie, $userAgent, $ip);
         }
 
         if ($request->method === 'POST' && $request->path === '/forgot-password') {
-            return $this->forgotPassword($request, $session, $rawCookie, $userAgent, $ip);
+            return $this->hostPages->forgotPassword($request, $session, $rawCookie, $userAgent, $ip);
         }
 
         if ($request->method === 'GET' && $request->path === '/reset-password') {
-            return $this->resetPasswordForm($request, $session, $rawCookie, $userAgent, $ip);
+            return $this->hostPages->resetPasswordForm($request, $session, $rawCookie, $userAgent, $ip);
         }
 
         if ($request->method === 'POST' && $request->path === '/reset-password') {
-            return $this->resetPassword($request, $session, $rawCookie, $userAgent, $ip);
+            return $this->hostPages->resetPassword($request, $session, $rawCookie, $userAgent, $ip);
         }
 
         if ($request->method === 'GET' && $request->path === '/verify-email') {
-            return $this->verifyEmail($request, $session, $rawCookie, $userAgent, $ip);
+            return $this->hostPages->verifyEmail($request, $session, $rawCookie, $userAgent, $ip);
         }
 
         if ($request->method === 'POST' && $request->path === '/verify-email/resend') {
-            return $this->resendVerification($request, $session, $rawCookie, $userAgent, $ip);
+            return $this->hostPages->resendVerification($request, $session, $rawCookie, $userAgent, $ip);
         }
 
         if ($request->method === 'GET' && $request->path === '/verify-email-change') {
-            return $this->verifyEmailChange($request, $session, $rawCookie, $userAgent, $ip);
+            return $this->hostPages->verifyEmailChange($request, $session, $rawCookie, $userAgent, $ip);
         }
 
         if ($request->method === 'GET' && $request->path === '/app') {
-            return $this->appPage($session);
+            return $this->hostPages->appPage($session);
         }
 
         if ($request->method === 'GET' && $request->path === '/admin') {
@@ -390,7 +393,7 @@ final class FrontController
 
             // The standalone HTML console remains the primary admin UI.
             // The SPA admin stays available at /app#/admin.
-            return $this->adminConsole($session);
+            return $this->hostPages->adminConsole($session);
         }
 
         if ($request->method === 'GET' && $request->path === '/favicon.ico') {
@@ -2097,727 +2100,6 @@ final class FrontController
             429,
             ['Retry-After' => (string) $retryAfter, 'Cache-Control' => 'no-store'],
         );
-    }
-
-    private function setupForm(
-        Request $request,
-        ?AuthenticatedSession $session,
-        ?string $rawCookie,
-        ?string $userAgent,
-        ?string $ip,
-    ): Response {
-        if (!$this->runtime->setup->enabled()) {
-            return $this->page('error', [
-                'message' => 'Web setup is closed. On an empty instance run bin/setup-token.php; '
-                    . 'only use bin/reset.php when you deliberately want to delete the installation.',
-            ], 'Setup closed', 404);
-        }
-
-        [$session, $issue] = $this->anonymousSession($session, $rawCookie, $userAgent, $ip);
-        $token = (string) ($request->queryParam('token') ?? '');
-        $valid = $this->runtime->setup->verifyToken($token);
-
-        return $this->page(
-            'setup',
-            $this->setupData($session, $token, $valid),
-            'Set up your instance',
-            $valid ? 200 : 403,
-            $issue,
-        );
-    }
-
-    private function setupSubmit(
-        Request $request,
-        ?AuthenticatedSession $session,
-        ?string $rawCookie,
-        ?string $userAgent,
-        ?string $ip,
-    ): Response {
-        [$session, $issue] = $this->anonymousSession($session, $rawCookie, $userAgent, $ip);
-        $params = $this->formParams($request);
-        $token = (string) ($params['token'] ?? '');
-        $valid = $this->runtime->setup->verifyToken($token);
-
-        if (!$this->runtime->sessions->csrfMatches($session, $this->csrfToken($request))) {
-            return $this->page(
-                'setup',
-                $this->setupData($session, $token, $valid, 'Your session has expired. Please try again.', $params),
-                'Set up your instance',
-                403,
-                $issue,
-            );
-        }
-
-        try {
-            $result = $this->runtime->setup->install($params);
-        } catch (SetupException $exception) {
-            return $this->page(
-                'setup',
-                $this->setupData($session, $token, $valid, $exception->getMessage(), $params, $exception->fields),
-                'Set up your instance',
-                $valid ? 422 : 403,
-                $issue,
-            );
-        }
-
-        return $this->redirect($result['url'] . '/login?setup=1');
-    }
-
-    /**
-     * @param array<string, mixed> $values
-     * @param array<string, string> $errors
-     *
-     * @return array<string, mixed>
-     */
-    private function setupData(
-        ?AuthenticatedSession $session,
-        string $token,
-        bool $tokenValid,
-        ?string $error = null,
-        array $values = [],
-        array $errors = [],
-    ): array {
-        $defaults = [
-            'url' => $this->runtime->config->instanceUrl,
-            'name' => $this->runtime->config->instanceName,
-            'description' => $this->runtime->config->instanceDescription,
-            'contact' => $this->runtime->config->contactEmail,
-            'handle' => '',
-            'email' => '',
-            'display_name' => '',
-            'mail_transport' => 'log',
-            'smtp_host' => '',
-            'smtp_port' => '',
-            'smtp_encryption' => 'starttls',
-            'smtp_user' => '',
-            'mail_from' => '',
-            'atproto_pds' => '',
-            'atproto_pds_handle_domain' => '',
-            'atproto_plc_url' => '',
-        ];
-
-        foreach ($defaults as $key => $default) {
-            $value = $values[$key] ?? null;
-            $defaults[$key] = is_string($value) ? $value : $default;
-        }
-
-        // Local readiness only: external origin checks need the instance to
-        // be reachable already, which a first-run wizard cannot assume. The
-        // locked view never shows the form, so it skips the checks entirely.
-        $checks = $tokenValid ? $this->runtime->preflight->run(false)['checks'] : [];
-
-        return [
-            'instance' => $this->runtime->config->instanceName,
-            'csrf' => $session?->session->csrfToken ?? '',
-            'token' => $token,
-            'tokenValid' => $tokenValid,
-            'tokenExpiresAt' => $this->runtime->setup->tokenExpiresAt(),
-            'effectiveUrl' => $this->runtime->config->instanceUrl,
-            'envFile' => $this->runtime->config->envFile,
-            'environmentWarnings' => $this->runtime->setup->environmentWarnings(),
-            'checks' => $checks,
-            'error' => $error,
-            'errors' => $errors,
-            'values' => $defaults,
-        ];
-    }
-
-    private function signupForm(
-        ?AuthenticatedSession $session,
-        ?string $rawCookie,
-        ?string $userAgent,
-        ?string $ip,
-        array $errors = [],
-        array $values = [],
-        int $status = 200,
-    ): Response {
-        if ($session?->isSignedIn() === true) {
-            return $this->redirect('/');
-        }
-
-        [$session, $issue] = $this->anonymousSession($session, $rawCookie, $userAgent, $ip);
-
-        return $this->page('signup', [
-            'session' => $session,
-            'csrf' => $session?->session->csrfToken ?? '',
-            'errors' => $errors,
-            'values' => $values,
-            'open' => $this->runtime->registration->enabled(),
-            'approval' => $this->runtime->registration->approvalRequired(),
-            'verify' => $this->runtime->registration->emailVerificationRequired(),
-        ], 'Create account', $status, $issue);
-    }
-
-    private function signup(
-        Request $request,
-        ?AuthenticatedSession $session,
-        ?string $rawCookie,
-        ?string $userAgent,
-        ?string $ip,
-    ): Response {
-        $params = $this->formParams($request);
-        $values = [
-            'handle' => trim((string) ($params['handle'] ?? '')),
-            'email' => trim((string) ($params['email'] ?? '')),
-            'display_name' => trim((string) ($params['display_name'] ?? '')),
-            'invite' => trim((string) ($params['invite'] ?? '')),
-        ];
-
-        if (!$this->runtime->sessions->csrfMatches($session, (string) ($params['_csrf'] ?? ''))) {
-            return $this->signupForm($session, $rawCookie, $userAgent, $ip, [
-                '_form' => 'Your session has expired. Please try again.',
-            ], $values, 403);
-        }
-
-        if ($ip !== null && $this->runtime->rateLimiter->attempt('host.signup', $ip, 5, 3600) !== null) {
-            return $this->signupForm($session, $rawCookie, $userAgent, $ip, [
-                '_form' => 'Too many registration attempts. Please try again later.',
-            ], $values, 429);
-        }
-
-        try {
-            $this->runtime->registration->register(
-                $values['handle'],
-                $values['email'],
-                (string) ($params['password'] ?? ''),
-                $values['display_name'] === '' ? null : $values['display_name'],
-                $values['invite'] === '' ? null : $values['invite'],
-            );
-        } catch (RegistrationException $exception) {
-            $errors = $exception->fields;
-            if ($errors === []) {
-                $errors['_form'] = $exception->getMessage();
-            }
-
-            return $this->signupForm($session, $rawCookie, $userAgent, $ip, $errors, $values, $exception->status);
-        }
-
-        if ($this->runtime->registration->emailVerificationRequired()) {
-            return $this->redirect('/login?verify=1');
-        }
-
-        // A redeemed invitation is the administrator's pre-approval, so it
-        // skips the pending-review notice (email verification still applies).
-        $approved = $values['invite'] !== '';
-
-        return $this->redirect($this->runtime->registration->approvalRequired() && !$approved
-            ? '/login?pending=1'
-            : '/login?registered=1');
-    }
-
-    private function loginForm(
-        ?AuthenticatedSession $session,
-        ?string $rawCookie,
-        ?string $userAgent,
-        ?string $ip,
-        ?string $notice = null,
-        string $returnTo = '',
-    ): Response {
-        if ($session?->isSignedIn() === true) {
-            return $this->redirect('/');
-        }
-
-        [$session, $issue] = $this->anonymousSession($session, $rawCookie, $userAgent, $ip);
-
-        return $this->loginResponse($session, null, 200, $issue, $notice, $returnTo);
-    }
-
-    private function login(
-        Request $request,
-        ?AuthenticatedSession $session,
-        ?string $rawCookie,
-        ?string $userAgent,
-        ?string $ip,
-    ): Response {
-        $params = $this->formParams($request);
-        $csrf = (string) ($params['_csrf'] ?? '');
-        $handle = trim((string) ($params['handle'] ?? ''));
-        $password = (string) ($params['password'] ?? '');
-        $returnTo = $this->safeReturnPath($params['return_to'] ?? null);
-
-        if (!$this->runtime->sessions->csrfMatches($session, $csrf)) {
-            $issue = null;
-            if ($session === null) {
-                $issue = $this->runtime->sessions->issue(null, $rawCookie, $userAgent, $ip);
-                $session = new AuthenticatedSession($issue->session, null);
-            }
-
-            return $this->loginResponse($session, 'Your session has expired. Please try again.', 403, $issue, null, $returnTo);
-        }
-
-        if ($handle === '' || $password === '') {
-            return $this->loginResponse($session, 'Handle and password are required.', 422, null, null, $returnTo);
-        }
-
-        if ($this->runtime->throttle->isLimited($handle, $ip)) {
-            return $this->loginResponse($session, 'Too many failed attempts. Please try again in 15 minutes.', 429, null, null, $returnTo);
-        }
-
-        $account = $this->runtime->accounts->findByHandle($handle)
-            ?? $this->runtime->accounts->findByEmail($handle);
-        $deletionStatus = $account === null
-            ? null
-            : $this->runtime->app->accountData?->deletionStatus($account->id)->blockedStatus();
-
-        $passwordValid = $account !== null
-            && $deletionStatus === null
-            && $this->runtime->passwordHasher->verify($password, $account->passwordHash);
-
-        // A correct password on a disabled account earns the reason —
-        // verification, approval or suspension — instead of the generic
-        // credential error. Wrong passwords still get one answer for every
-        // account state, so the message cannot enumerate accounts. Verifying
-        // before the disabled check also removes the timing difference a
-        // disabled account used to have.
-        if ($account !== null && $account->isDisabled() && $passwordValid) {
-            return $this->loginResponse(
-                $session,
-                $this->disabledAccountMessage($account->disabledReason),
-                403,
-                null,
-                null,
-                $returnTo,
-            );
-        }
-
-        $valid = $passwordValid && !$account?->isDisabled();
-
-        if (!$valid) {
-            $this->runtime->throttle->recordFailure($handle, $ip);
-
-            return $this->loginResponse($session, 'Handle or password is incorrect.', 401, null, null, $returnTo);
-        }
-
-        if ($this->runtime->passwordHasher->needsRehash($account->passwordHash)) {
-            $this->runtime->accounts->rehashPasswordHash($account->id, $this->runtime->passwordHasher->hash($password));
-        }
-
-        $this->runtime->throttle->clear($handle, $ip);
-
-        if ($this->runtime->mfa->isEnabled($account->id)) {
-            // The password alone no longer signs in: a short-lived pending
-            // challenge carries the member to the second-factor form.
-            $token = $this->runtime->mfa->beginLogin($account->id, $returnTo);
-
-            return $this->mfaChallenge($session, $token, null);
-        }
-
-        // Session fixation: the anonymous session is replaced, not upgraded.
-        $issue = $this->runtime->sessions->issue($account, $rawCookie, $userAgent, $ip);
-
-        // A signed-in member expects the interface, not the technical
-        // overview page. Keep an explicit `next` target for deep links.
-        return $this->redirect($returnTo !== '' ? $returnTo : '/app', $issue);
-    }
-
-    private function loginMfa(
-        Request $request,
-        ?AuthenticatedSession $session,
-        ?string $rawCookie,
-        ?string $userAgent,
-        ?string $ip,
-    ): Response {
-        $params = $this->formParams($request);
-        $csrf = (string) ($params['_csrf'] ?? '');
-        $token = (string) ($params['token'] ?? '');
-        $code = (string) ($params['code'] ?? '');
-
-        if (!$this->runtime->sessions->csrfMatches($session, $csrf) || $token === '') {
-            return $this->loginResponse($session, 'Your session has expired. Please try again.', 403, null, null, '');
-        }
-
-        $retryAfter = $this->runtime->rateLimiter->attempt(
-            'host.mfa_login',
-            $ip ?? $request->remoteAddress ?? 'unknown',
-            20,
-            300,
-        );
-        if ($retryAfter !== null) {
-            return $this->mfaChallenge(
-                $session,
-                $token,
-                'Too many attempts. Please try again in ' . $retryAfter . ' seconds.',
-                429,
-            );
-        }
-
-        $result = $this->runtime->mfa->completeLogin($token, $code);
-        if ($result === null) {
-            return $this->mfaChallenge($session, $token, 'That code is incorrect or the challenge expired. Sign in again.');
-        }
-
-        $account = $this->runtime->accounts->find($result['account_id']);
-        if ($account === null || $account->isDisabled()) {
-            return $this->loginResponse($session, 'Handle or password is incorrect.', 401, null, null, '');
-        }
-
-        $this->runtime->throttle->clear($account->handle, $ip);
-
-        // Same fixation rule as password login: replace, never upgrade.
-        $issue = $this->runtime->sessions->issue($account, $rawCookie, $userAgent, $ip);
-
-        return $this->redirect($result['return_to'] !== '' ? $result['return_to'] : '/app', $issue);
-    }
-
-    private function mfaChallenge(?AuthenticatedSession $session, string $token, ?string $error, int $status = 200): Response
-    {
-        return $this->page('mfa', [
-            'instance' => $this->runtime->config->instanceName,
-            'csrf' => $session?->session->csrfToken ?? '',
-            'token' => $token,
-            'error' => $error,
-        ], 'Two-factor sign-in', $status);
-    }
-
-    private function logout(Request $request, ?AuthenticatedSession $session, ?string $rawCookie): Response
-    {
-        if (!$this->runtime->sessions->csrfMatches($session, $this->csrfToken($request))) {
-            return $this->page('error', ['message' => 'The CSRF token is invalid.'], 'Sign out', 403);
-        }
-
-        $this->runtime->sessions->logout($rawCookie);
-
-        return $this->redirect('/login', null, true);
-    }
-
-    private function home(?AuthenticatedSession $session): Response
-    {
-        if ($session?->account === null) {
-            return $this->redirect('/login');
-        }
-
-        $account = $session->account;
-
-        return $this->page('home', [
-            'instance' => $this->runtime->config->instanceName,
-            'instanceUrl' => $this->runtime->config->instanceUrl,
-            'handle' => $account->handle,
-            'name' => $account->name(),
-            'isAdmin' => $account->isAdmin(),
-            'actorUrl' => $this->runtime->config->instanceUrl . '/@' . rawurlencode($account->id),
-            'csrf' => $session->session->csrfToken,
-            'version' => \AlohaSocial\Server\Support\CoreVersion::current(),
-        ], 'Overview');
-    }
-
-    /**
-     * Routes outside the core need a session only for CSRF. A visitor without
-     * a cookie gets an anonymous one, exactly like the login form does.
-     *
-     * @return array{0: AuthenticatedSession, 1: ?SessionIssue}
-     */
-    private function anonymousSession(
-        ?AuthenticatedSession $session,
-        ?string $rawCookie,
-        ?string $userAgent,
-        ?string $ip,
-    ): array {
-        if ($session !== null) {
-            return [$session, null];
-        }
-
-        $issue = $this->runtime->sessions->issue(null, $rawCookie, $userAgent, $ip);
-
-        return [new AuthenticatedSession($issue->session, null), $issue];
-    }
-
-    private function forgotPasswordForm(
-        ?AuthenticatedSession $session,
-        ?string $rawCookie,
-        ?string $userAgent,
-        ?string $ip,
-    ): Response {
-        [$session, $issue] = $this->anonymousSession($session, $rawCookie, $userAgent, $ip);
-
-        return $this->page('forgot-password', [
-            'instance' => $this->runtime->config->instanceName,
-            'csrf' => $session->session->csrfToken,
-            'sent' => false,
-            'error' => null,
-            'value' => '',
-        ], 'Reset password', 200, $issue);
-    }
-
-    private function forgotPassword(
-        Request $request,
-        ?AuthenticatedSession $session,
-        ?string $rawCookie,
-        ?string $userAgent,
-        ?string $ip,
-    ): Response {
-        [$session, $issue] = $this->anonymousSession($session, $rawCookie, $userAgent, $ip);
-        $params = $this->formParams($request);
-        $value = trim((string) ($params['identifier'] ?? ''));
-
-        if (!$this->runtime->sessions->csrfMatches($session, $this->csrfToken($request))) {
-            return $this->page('forgot-password', [
-                'instance' => $this->runtime->config->instanceName,
-                'csrf' => $session->session->csrfToken,
-                'sent' => false,
-                'error' => 'Your session has expired. Please try again.',
-                'value' => $value,
-            ], 'Reset password', 403, $issue);
-        }
-
-        $retryAfter = $this->runtime->rateLimiter->attempt(
-            'host.password_reset',
-            $ip ?? $request->remoteAddress ?? 'unknown',
-            5,
-            900,
-        );
-
-        if ($retryAfter !== null) {
-            return $this->page('forgot-password', [
-                'instance' => $this->runtime->config->instanceName,
-                'csrf' => $session->session->csrfToken,
-                'sent' => false,
-                'error' => 'Too many requests. Please try again in ' . $retryAfter . ' seconds.',
-                'value' => $value,
-            ], 'Reset password', 429, $issue);
-        }
-
-        $error = null;
-        try {
-            $this->runtime->passwordReset->request($value);
-        } catch (MailException) {
-            $error = 'The email could not be sent. Please try again later.';
-        }
-
-        return $this->page('forgot-password', [
-            'instance' => $this->runtime->config->instanceName,
-            'csrf' => $session->session->csrfToken,
-            'sent' => $error === null,
-            'error' => $error,
-            'value' => $value,
-        ], 'Reset password', $error === null ? 200 : 503, $issue);
-    }
-
-    /**
-     * GET /verify-email?token=… consumes the mailed link. The token itself is
-     * the capability, so no form round-trip or session is required.
-     */
-    private function verifyEmail(
-        Request $request,
-        ?AuthenticatedSession $session,
-        ?string $rawCookie,
-        ?string $userAgent,
-        ?string $ip,
-    ): Response {
-        $token = (string) $request->queryParam('token', '');
-        $ok = $this->runtime->emailVerification->verify(
-            $token,
-            !$this->runtime->registration->approvalRequired(),
-        );
-
-        // A failed link offers a resend form, which needs a session CSRF.
-        $params = ['instance' => $this->runtime->config->instanceName, 'ok' => $ok];
-        $issue = null;
-        if (!$ok) {
-            [$session, $issue] = $this->anonymousSession($session, $rawCookie, $userAgent, $ip);
-            $params['csrf'] = $session->session->csrfToken;
-        }
-
-        return $this->page('verify-email', $params, $ok ? 'Email verified' : 'Verification failed', $ok ? 200 : 400, $issue);
-    }
-
-    /**
-     * GET /verify-email-change?token=… consumes the mailed confirmation
-     * link. The token itself is the capability, so no form round-trip or
-     * session is required.
-     */
-    private function verifyEmailChange(
-        Request $request,
-        ?AuthenticatedSession $session,
-        ?string $rawCookie,
-        ?string $userAgent,
-        ?string $ip,
-    ): Response {
-        $token = (string) $request->queryParam('token', '');
-        $ok = $this->runtime->emailChange->confirm($token);
-
-        return $this->page(
-            'verify-email-change',
-            ['instance' => $this->runtime->config->instanceName, 'ok' => $ok],
-            $ok ? 'Email changed' : 'Confirmation failed',
-            $ok ? 200 : 400,
-        );
-    }
-
-    /**
-     * POST /verify-email/resend issues a fresh link for an unverified
-     * account. The response is identical for unknown and verified
-     * identifiers so the endpoint cannot enumerate accounts.
-     */
-    private function resendVerification(
-        Request $request,
-        ?AuthenticatedSession $session,
-        ?string $rawCookie,
-        ?string $userAgent,
-        ?string $ip,
-    ): Response {
-        [$session, $issue] = $this->anonymousSession($session, $rawCookie, $userAgent, $ip);
-        $params = $this->formParams($request);
-
-        if (!$this->runtime->sessions->csrfMatches($session, $this->csrfToken($request))) {
-            return $this->page('verify-email', [
-                'instance' => $this->runtime->config->instanceName,
-                'ok' => false,
-                'error' => 'Your session has expired. Please try again.',
-            ], 'Verification failed', 403, $issue);
-        }
-
-        if ($ip !== null && $this->runtime->rateLimiter->attempt('host.email_verify_resend', $ip, 5, 900) !== null) {
-            return $this->page('verify-email', [
-                'instance' => $this->runtime->config->instanceName,
-                'ok' => false,
-                'error' => 'Too many requests. Please try again later.',
-            ], 'Verification failed', 429, $issue);
-        }
-
-        if ($this->runtime->registration->emailVerificationRequired()) {
-            $this->runtime->emailVerification->resend((string) ($params['identifier'] ?? ''));
-        }
-
-        return $this->page('verify-email', [
-            'instance' => $this->runtime->config->instanceName,
-            'ok' => true,
-            'sent' => true,
-            'csrf' => $session->session->csrfToken,
-        ], 'Verification email', 200, $issue);
-    }
-
-    private function resetPasswordForm(
-        Request $request,
-        ?AuthenticatedSession $session,
-        ?string $rawCookie,
-        ?string $userAgent,
-        ?string $ip,
-    ): Response {
-        [$session, $issue] = $this->anonymousSession($session, $rawCookie, $userAgent, $ip);
-        $token = (string) ($request->queryParam('token') ?? '');
-        $valid = $token !== '' && $this->runtime->passwordReset->isValid($token);
-
-        return $this->page('reset-password', [
-            'instance' => $this->runtime->config->instanceName,
-            'csrf' => $session->session->csrfToken,
-            'token' => $token,
-            'valid' => $valid,
-            'error' => $valid ? null : 'The link is invalid or expired. Please request a new one.',
-        ], 'New password', $valid ? 200 : 400, $issue);
-    }
-
-    private function resetPassword(
-        Request $request,
-        ?AuthenticatedSession $session,
-        ?string $rawCookie,
-        ?string $userAgent,
-        ?string $ip,
-    ): Response {
-        [$session, $issue] = $this->anonymousSession($session, $rawCookie, $userAgent, $ip);
-        $params = $this->formParams($request);
-        $token = (string) ($params['token'] ?? '');
-        $password = (string) ($params['password'] ?? '');
-        $confirm = (string) ($params['password_confirm'] ?? '');
-
-        $render = function (string $error, int $status) use ($session, $issue, $token): Response {
-            return $this->page('reset-password', [
-                'instance' => $this->runtime->config->instanceName,
-                'csrf' => $session->session->csrfToken,
-                'token' => $token,
-                'valid' => false,
-                'error' => $error,
-            ], 'New password', $status, $issue);
-        };
-
-        if (!$this->runtime->sessions->csrfMatches($session, $this->csrfToken($request))) {
-            return $render('Your session has expired. Please try again.', 403);
-        }
-
-        if ($password !== $confirm) {
-            return $render('The passwords do not match.', 422);
-        }
-
-        try {
-            $this->runtime->passwordReset->reset($token, $password);
-        } catch (PasswordResetException $exception) {
-            return $render($exception->getMessage(), 422);
-        }
-
-        return $this->redirect('/login?reset=1');
-    }
-
-    private function adminConsole(AuthenticatedSession $session): Response
-    {
-        $body = $this->runtime->view->render('admin', [
-            'csrf' => $session->session->csrfToken,
-            'handle' => $session->account?->handle ?? '',
-            'instance' => $this->runtime->config->instanceName,
-        ]);
-
-        return new Response(200, [
-            'Content-Type' => 'text/html; charset=utf-8',
-            'Cache-Control' => 'no-store',
-            'Content-Security-Policy' => "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
-            'X-Content-Type-Options' => 'nosniff',
-            'Referrer-Policy' => 'same-origin',
-        ], $body);
-    }
-
-    private function appPage(?AuthenticatedSession $session): Response
-    {
-        $account = $session?->account;
-        $uiLocale = $account === null
-            ? null
-            : ($this->runtime->preferences->forAccount($account->id)['ui_locale'] ?? null);
-
-        return $this->page('app', [
-            'instance' => $this->runtime->config->instanceName,
-            'lang' => is_string($uiLocale) && $uiLocale !== '' ? $uiLocale : 'en',
-            'locale' => $uiLocale,
-            'csrf' => $session?->session->csrfToken ?? '',
-            'handle' => $account?->handle ?? '',
-            'displayName' => $account?->name() ?? '',
-            'isAdmin' => $account?->isAdmin() === true,
-            'isModerator' => $account?->isModerator() === true,
-            'media' => $this->runtime->app->media !== null,
-            // A configured publisher is not enough: only advertise this
-            // action when this signed-in account has an active Bluesky link.
-            // A native PDS alone does not make external publishing available.
-            'atproto' => $account !== null
-                && $this->runtime->config->atprotoPublish
-                && ($this->runtime->blueskyAccounts->status($account->id)['connected'] ?? false) === true,
-            'appShell' => true,
-        ], 'App', 200, null, [
-            'Content-Security-Policy' => "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
-        ]);
-    }
-
-    private function disabledAccountMessage(?string $reason): string
-    {
-        return match ($reason) {
-            'verification', 'invite_verification' => 'Your account is still waiting for email verification. Open the link we sent you, then sign in again.',
-            'approval' => 'Your account is waiting for approval by an administrator. You can sign in once it is approved.',
-            default => 'This account has been suspended. If you believe this is a mistake, contact an administrator.',
-        };
-    }
-
-    private function loginResponse(
-        ?AuthenticatedSession $session,
-        ?string $error,
-        int $status,
-        ?SessionIssue $issue = null,
-        ?string $notice = null,
-        string $returnTo = '',
-    ): Response {
-        return $this->page('login', [
-            'instance' => $this->runtime->config->instanceName,
-            'csrf' => $session?->session->csrfToken ?? '',
-            'error' => $error,
-            'notice' => $notice,
-            'handle' => '',
-            'return_to' => $returnTo,
-            'registrations' => $this->runtime->registration->enabled(),
-        ], 'Sign in', $status, $issue);
     }
 
     private function safeReturnPath(mixed $value): string
