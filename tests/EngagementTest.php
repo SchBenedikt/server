@@ -290,7 +290,7 @@ final class EngagementTest extends TestCase
             }
         }
 
-        $feed = $this->server->runtime->forYou->page('alice', 20);
+        $feed = $this->server->runtime->recommendation->forYou->page('alice', 20);
         $parameters = [];
         $placeholders = [];
         foreach (array_values($feed['posts']) as $index => $postId) {
@@ -321,7 +321,7 @@ final class EngagementTest extends TestCase
             $this->post($otherTagAuthor, 'Different topic #topic' . $index);
         }
 
-        $feed = $this->server->runtime->forYou->page('alice', 20);
+        $feed = $this->server->runtime->recommendation->forYou->page('alice', 20);
         $parameters = [];
         $placeholders = [];
         foreach (array_values($feed['posts']) as $index => $postId) {
@@ -359,7 +359,7 @@ final class EngagementTest extends TestCase
         for ($index = 0; $index < 6; $index++) {
             $this->post($index % 2 === 0 ? 'alice' : 'bob', 'Snapshot post ' . $index);
         }
-        $expected = $this->server->runtime->forYou->page('alice', 40)['posts'];
+        $expected = $this->server->runtime->recommendation->forYou->page('alice', 40)['posts'];
 
         $first = $this->decoded($this->server->send('GET', '/api/v1/host/for-you', [
             'query' => ['limit' => '2'],
@@ -419,7 +419,7 @@ final class EngagementTest extends TestCase
         for ($index = 0; $index < 5; $index++) {
             $this->post($index % 2 === 0 ? 'alice' : 'bob', 'Trending snapshot ' . $index);
         }
-        $expected = $this->server->runtime->forYou->trending(40)['posts'];
+        $expected = $this->server->runtime->recommendation->forYou->trending(40)['posts'];
 
         $first = $this->decoded($this->server->send('GET', '/api/v1/host/trending', [
             'query' => ['limit' => '2'],

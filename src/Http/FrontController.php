@@ -71,8 +71,8 @@ final class FrontController
 
         $federation = new FederationController($runtime);
         $recommendationApi = new RecommendationApiController(
-            $runtime->recommendations,
-            $runtime->recommendationConsent,
+            $runtime->recommendation->service,
+            $runtime->recommendation->consent,
         );
         $hostApis = new HostApisController($runtime);
         $pipeline = new DispatchPipeline($runtime, $federation, $recommendationApi);

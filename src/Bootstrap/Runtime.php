@@ -14,11 +14,8 @@ use AlohaSocial\Core\Domain\Post\PostRevisionRepository;
 use AlohaSocial\Core\Http\Router;
 use AlohaSocial\Core\Platform\Clock\Clock;
 use AlohaSocial\Core\Platform\Db\Connection;
-use AlohaSocial\Core\Service\Recommendation\RecommendationService;
 use AlohaSocial\Server\Admin\AdminService;
 use AlohaSocial\Server\Community\InstancePages;
-use AlohaSocial\Server\Recommendation\ForYouAdapter;
-use AlohaSocial\Server\Recommendation\RecommendationConsent;
 use AlohaSocial\Server\Config\HostConfig;
 use AlohaSocial\Server\Federation\RemoteEngagement;
 use AlohaSocial\Server\Http\RateLimiter;
@@ -52,12 +49,10 @@ final readonly class Runtime
         public CommunityRuntime $community,
         public AdminService $admin,
         public InstancePages $instancePages,
-        public ForYouAdapter $forYou,
+        public RecommendationRuntime $recommendation,
         public SetupService $setup,
         public PostRevisionRepository $postRevisions,
         public Metrics $metrics,
-        public RecommendationService $recommendations,
-        public RecommendationConsent $recommendationConsent,
     ) {
     }
 }

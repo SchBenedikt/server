@@ -464,6 +464,19 @@ final class ApplicationFactory
             $remoteDirectory,
         );
 
+        $recommendationRuntime = new RecommendationRuntime(
+            service: $recommendationService,
+            consent: $recommendationConsent,
+            forYou: new ForYouAdapter(
+                $database,
+                $clock,
+                $recommendationService,
+                $recommendationConsent,
+                new FeedInterests($database, $clock),
+                new ForYouFeed($database, $clock),
+            ),
+        );
+
         $mailRuntime = new MailRuntime(
             mailer: $mailer,
             mailOutbox: $mailOutbox,
@@ -624,6 +637,7 @@ final class ApplicationFactory
             interactions: $interactions,
             federation: $federationRuntime,
             community: $communityRuntime,
+            recommendation: $recommendationRuntime,
             admin: new AdminService(
                 $database,
                 $clock,
@@ -640,14 +654,6 @@ final class ApplicationFactory
                 $mailOutbox,
             ),
             instancePages: $instancePages,
-            forYou: new ForYouAdapter(
-                $database,
-                $clock,
-                $recommendationService,
-                $recommendationConsent,
-                new FeedInterests($database, $clock),
-                new ForYouFeed($database, $clock),
-            ),
             postRevisions: new PdoPostRevisionRepository($database),
             metrics: $metrics,
             setup: new SetupService(
@@ -657,8 +663,7 @@ final class ApplicationFactory
                 $passwordHasher,
                 $clock,
             ),
-            recommendations: $recommendationService,
-            recommendationConsent: $recommendationConsent,
+
         );
     }
 
