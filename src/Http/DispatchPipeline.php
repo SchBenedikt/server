@@ -31,24 +31,36 @@ final class DispatchPipeline
     public function __construct(
         private readonly Runtime $runtime,
         private readonly FederationController $federation,
-        private readonly RecommendationApiController $recommendationApi,
     ) {
     }
 
     /**
-     * Runs the core kernel (or the host-wired recommendation service for
-     * its routes) and applies the host's response post-processing.
+     * Runs the core kernel and applies the host's response post-processing.
+     * The recommendation routes are served by the core kernel too: the host
+     * injects its RecommendationService (PDO snapshot cache, discoverability
+     * eligibility) into `forHost()`, so no dispatch intercept is needed —
+     * only the consent-flag mirror below remains host-side.
      */
     public function dispatchCore(Request $request, Request $authenticated, ?string $userId, ?string $sessionUserId): Response
     {
-        // The core recommendation routes are served by the host-wired
-        // service (PDO snapshot cache, discoverability eligibility); the
-        // assembly inside `forHost()` cannot provide either under PHP-FPM.
         $response = $this->federation->decorate(
             $request,
-            $this->recommendationApi->handle($authenticated)
-                ?? $this->runtime->app->handle($authenticated),
+            $this->runtime->app->handle($authenticated),
         );
+
+        // A core preferences write is authoritative for `enabled`; keep the
+        // legacy host flag in step so the settings page and the host feed
+        // report the same on/off state.
+        if ($request->method === 'PATCH'
+            && $request->path === '/api/v1/recommendations/preferences'
+            && $response->status === 200
+            && $userId !== null
+        ) {
+            $this->runtime->recommendation->consent->syncLegacyFlag(
+                $userId,
+                $this->runtime->recommendation->service->preferences($userId)->enabled,
+            );
+        }
         $response = $this->withMastodonNotificationTargets($request, $response, $userId);
 
         // The core home timeline also returns the reader's own direct posts.

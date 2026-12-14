@@ -70,12 +70,8 @@ final class FrontController
         $this->metricsController = new MetricsController($runtime);
 
         $federation = new FederationController($runtime);
-        $recommendationApi = new RecommendationApiController(
-            $runtime->recommendation->service,
-            $runtime->recommendation->consent,
-        );
         $hostApis = new HostApisController($runtime);
-        $pipeline = new DispatchPipeline($runtime, $federation, $recommendationApi);
+        $pipeline = new DispatchPipeline($runtime, $federation);
 
         $this->dispatchCore = new DispatchCoreController(
             $runtime,
