@@ -11,6 +11,17 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      # Hosted runners normally have no globally routable address; the
+      # federation smoke guard correctly refuses loopback delivery. A
+      # self-hosted runner or ALOHASOCIAL_SMOKE_HOST runs the full round
+      # trip instead. The S3 vars wire the storage integration test to
+      # the s3mock service below.
+      ALOHASOCIAL_SMOKE_ALLOW_SKIP: '1'
+      ALOHASOCIAL_S3_TEST_ENDPOINT: http://127.0.0.1:9090
+      ALOHASOCIAL_S3_TEST_BUCKET: aloha-media-ci
+      ALOHASOCIAL_S3_TEST_ACCESS_KEY: test-access-key
+      ALOHASOCIAL_S3_TEST_SECRET_KEY: test-secret-key
     services:
       s3mock:
         image: adobe/s3mock:5.1.0
@@ -42,7 +53,7 @@ jobs:
         with:
           php-version: '8.4'
           extensions: curl, intl, mbstring, pcntl, pdo_pgsql, pdo_sqlite, sqlite3
-          coverage: none
+          coverage: pcov
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -68,17 +79,19 @@ jobs:
       - name: License and attribution
         run: php bin/check-licenses.php
 
-      - name: Backend tests and federation smoke
-        run: composer check
-        env:
-          # Hosted runners normally have no globally routable address; the
-          # guard correctly refuses loopback delivery. A self-hosted runner or
-          # ALOHASOCIAL_SMOKE_HOST runs the full round trip instead.
-          ALOHASOCIAL_SMOKE_ALLOW_SKIP: '1'
-          ALOHASOCIAL_S3_TEST_ENDPOINT: http://127.0.0.1:9090
-          ALOHASOCIAL_S3_TEST_BUCKET: aloha-media-ci
-          ALOHASOCIAL_S3_TEST_ACCESS_KEY: test-access-key
-          ALOHASOCIAL_S3_TEST_SECRET_KEY: test-secret-key
+      - name: Backend tests with coverage
+        run: vendor/bin/phpunit --coverage-clover=build/coverage.xml
+
+      - name: Coverage gate
+        # Ratchet thresholds live in tools/coverage-gate.php; they only move
+        # up. The S3 storage integration test runs in the step above (env
+        # from the job), so Storage coverage there exceeds local runs.
+        run: php tools/coverage-gate.php build/coverage.xml
+
+      - name: Federation and user-journey smokes
+        run: |
+          composer smoke:federation
+          composer smoke:user-journey
 
       - name: PostgreSQL concurrency
         # --fail-on-skipped: the migration-lock test previously never ran in
