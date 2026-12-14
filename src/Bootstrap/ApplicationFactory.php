@@ -33,7 +33,9 @@ use AlohaSocial\Core\Domain\Post\PdoPostRevisionRepository;
 use AlohaSocial\Core\Domain\Story\PdoStoryRepository;
 use AlohaSocial\Core\Http\Router;
 use AlohaSocial\Core\Jobs\PdoJobQueue;
+use AlohaSocial\Core\Platform\Clock\Clock;
 use AlohaSocial\Core\Platform\Clock\SystemClock;
+use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Platform\Http\BoundedHttpClient;
 use AlohaSocial\Core\Platform\Http\CurlHttpClient;
 use AlohaSocial\Core\Platform\Http\HttpClient;
@@ -41,6 +43,7 @@ use AlohaSocial\Core\Platform\Network\DnsHostResolver;
 use AlohaSocial\Core\Platform\Network\HostResolver;
 use AlohaSocial\Core\Platform\Storage\S3CompatibleClient;
 use AlohaSocial\Core\Protocol\ActivityPub\ActivityFactory;
+use AlohaSocial\Core\Protocol\ActivityPub\RsaKeyPair;
 use AlohaSocial\Core\Protocol\ActivityPub\HttpActorResolver;
 use AlohaSocial\Core\Security\OpenSslSecretBox;
 use AlohaSocial\Core\Security\SecretBox;
@@ -52,6 +55,7 @@ use AlohaSocial\Core\Service\Recommendation\LiveRecommendationCandidates;
 use AlohaSocial\Core\Service\Recommendation\RecommendationService;
 use AlohaSocial\Core\Service\Recommendation\StoredRecommendationEligibility;
 use AlohaSocial\Core\Service\UserPreferenceService;
+use AlohaSocial\Core\Support\IdGenerator;
 use AlohaSocial\Core\Support\RandomIdGenerator;
 use AlohaSocial\Server\Admin\AccountRoleAuthorization;
 use AlohaSocial\Server\Admin\AllowListModerationActions;
@@ -176,12 +180,63 @@ final class ApplicationFactory
         $clock = new SystemClock();
         $ids = new RandomIdGenerator();
 
+        $databaseStack = $this->bootDatabase();
+        $signingKey = $this->bootIdentity($databaseStack->database, $clock);
+        $httpStack = $this->bootHttp($databaseStack->database, $clock, $signingKey);
+        $accountStack = $this->bootAccounts($databaseStack->database, $clock, $ids, $httpStack);
+        $coreStack = $this->bootCore($databaseStack->database, $clock, $ids, $httpStack, $accountStack, $signingKey);
+        $hostServices = $this->bootHostServices($databaseStack->database, $clock, $httpStack, $accountStack, $coreStack);
+        $federationRuntime = $this->bootFederation($databaseStack->database, $clock, $httpStack, $accountStack, $coreStack);
+        $communityRuntime = $this->bootCommunity($databaseStack->database, $clock, $httpStack, $accountStack, $coreStack, $hostServices);
+
+        return new Runtime(
+            config: $this->config,
+            database: $databaseStack->database,
+            app: $coreStack->app,
+            router: new Router($coreStack->app->routes),
+            rateLimiter: new RateLimiter(
+                $databaseStack->database,
+                $clock,
+                enabled: getenv('ALOHASOCIAL_DISABLE_RATE_LIMITS') !== '1',
+            ),
+            accountsAuth: $hostServices->accountsRuntime,
+            mail: $hostServices->mailRuntime,
+            view: new View($this->root . '/resources/views'),
+            clock: $clock,
+            interactions: $hostServices->interactions,
+            federation: $federationRuntime,
+            community: $communityRuntime,
+            recommendation: $hostServices->recommendationRuntime,
+            administration: $hostServices->adminRuntime,
+            postRevisions: new PdoPostRevisionRepository($databaseStack->database),
+            metrics: $databaseStack->metrics,
+            setup: new SetupService(
+                $this->config,
+                $databaseStack->database,
+                $accountStack->accounts,
+                $hostServices->passwordHasher,
+                $clock,
+            ),
+
+        );
+    }
+
+    private function bootDatabase(): DatabaseStack
+    {
         // 2. Database — every query is timed into the process Metrics so
         // /metrics can report request-path database latency and errors.
         $metrics = new Metrics();
         $database = new InstrumentedConnection(PdoFactory::connect($this->config), $metrics);
         $this->assertSchemaCurrent($database);
 
+        return new DatabaseStack(
+            database: $database,
+            metrics: $metrics,
+        );
+    }
+
+    private function bootIdentity(Connection $database, Clock $clock): RsaKeyPair
+    {
         // 4. Instance keys, sealed at rest. The persistent identity binds the
         // key, origin and database before any request can use stale actor ids.
         $signingKey = (new KeyStore($database, $this->secretBox(), $clock))->loadOrCreate();
@@ -193,6 +248,11 @@ final class ApplicationFactory
             $clock,
         ))->assertCurrent();
 
+        return $signingKey;
+    }
+
+    private function bootHttp(Connection $database, Clock $clock, RsaKeyPair $signingKey): HttpStack
+    {
         // 5. HTTP client and DNS policy (shared by federation, media, threads)
         $logger = new RuntimeLogger($database, $clock);
         $httpClient = $this->httpClient ?? new CurlHttpClient();
@@ -243,6 +303,19 @@ final class ApplicationFactory
             $requestSigner,
         );
 
+        return new HttpStack(
+            logger: $logger,
+            httpClient: $httpClient,
+            hostResolver: $hostResolver,
+            targetGuard: $targetGuard,
+            remoteDirectory: $remoteDirectory,
+            moderationActions: $moderationActions,
+            moderationPolicy: $moderationPolicy,
+        );
+    }
+
+    private function bootAccounts(Connection $database, Clock $clock, IdGenerator $ids, HttpStack $httpStack): AccountStack
+    {
         // 6.-8. Repositories, queue/log and the core assembly
         $accounts = new AccountRepository($database, $clock);
         $directory = new AccountDirectory($accounts);
@@ -252,10 +325,10 @@ final class ApplicationFactory
         $storage = StorageFactory::create($this->config, $this->s3ClientOverride);
         $blobStore = $storage->blobStore;
 
-        $blueskyAccounts = new BlueskyAccounts($database, $httpClient, $this->secretBox(), $clock, $targetGuard);
+        $blueskyAccounts = new BlueskyAccounts($database, $httpStack->httpClient, $this->secretBox(), $clock, $httpStack->targetGuard);
         $pdsRepository = new PdoPdsRepository($database);
         $pdsDirectory = $this->config->atprotoPds
-            ? new PlcDirectoryClient($httpClient, $this->config->atprotoPlcUrl, 10, $targetGuard)
+            ? new PlcDirectoryClient($httpStack->httpClient, $this->config->atprotoPlcUrl, 10, $httpStack->targetGuard)
             : null;
         $nativePds = $this->config->atprotoPds
             ? new NativePdsService(
@@ -273,7 +346,7 @@ final class ApplicationFactory
                 new NativePdsAccountResolver($this->config, $pdsRepository, $database),
                 $blueskyAccounts,
             );
-        $externalAtprotoPublisher = new XrpcAtprotoPublisher($httpClient);
+        $externalAtprotoPublisher = new XrpcAtprotoPublisher($httpStack->httpClient);
         $atprotoPublisher = $nativePds === null
             ? $externalAtprotoPublisher
             : new CompositeAtprotoPublisher(
@@ -291,7 +364,7 @@ final class ApplicationFactory
         $preferences = new Preferences($database, $clock, $recommendationConsent);
         $featuredTags = new FeaturedTags($database, $clock);
         $socialGraph = new SocialGraph($database, $this->config->instanceUrl);
-        $remoteActorProfiles = new RemoteActorProfiles($database, $remoteDirectory, $clock);
+        $remoteActorProfiles = new RemoteActorProfiles($database, $httpStack->remoteDirectory, $clock);
 
         // Inbound AT Protocol content arrives through a host-owned Jetstream
         // relay. The core keeps the durable store and the cursor; this object
@@ -310,9 +383,40 @@ final class ApplicationFactory
             $atprotoJetstream?->name() ?? JetstreamEventSource::NAME,
         );
         $mastodonEventBroker = new PdoEventBroker($database, $clock);
-        $remotePostImporter = new RemotePostImporter($database, $remoteDirectory, $clock);
+        $remotePostImporter = new RemotePostImporter($database, $httpStack->remoteDirectory, $clock);
         $pushSubscriptions = new PushService($database, $clock, $this->secretBox());
 
+        return new AccountStack(
+            accounts: $accounts,
+            directory: $directory,
+            queue: $queue,
+            activityLog: $activityLog,
+            storage: $storage,
+            blobStore: $blobStore,
+            blueskyAccounts: $blueskyAccounts,
+            pdsRepository: $pdsRepository,
+            pdsDirectory: $pdsDirectory,
+            nativePds: $nativePds,
+            atprotoAccounts: $atprotoAccounts,
+            atprotoPublisher: $atprotoPublisher,
+            recommendationConsent: $recommendationConsent,
+            preferences: $preferences,
+            featuredTags: $featuredTags,
+            socialGraph: $socialGraph,
+            remoteActorProfiles: $remoteActorProfiles,
+            atprotoJetstream: $atprotoJetstream,
+            atprotoBackoff: $atprotoBackoff,
+            atprotoFollowRepository: $atprotoFollowRepository,
+            atprotoInboundRepository: $atprotoInboundRepository,
+            atprotoTargetPolicy: $atprotoTargetPolicy,
+            mastodonEventBroker: $mastodonEventBroker,
+            remotePostImporter: $remotePostImporter,
+            pushSubscriptions: $pushSubscriptions,
+        );
+    }
+
+    private function bootCore(Connection $database, Clock $clock, IdGenerator $ids, HttpStack $httpStack, AccountStack $accountStack, RsaKeyPair $signingKey): CoreStack
+    {
         $coreConfig = $this->config->coreConfig();
         // The host assembles the recommendation service itself — PDO
         // stores, the shared snapshot cache and the discoverability
@@ -338,7 +442,7 @@ final class ApplicationFactory
                 new StoredRecommendationEligibility(
                     new PdoBlockRepository($database),
                     new PdoMuteRepository($database),
-                    $moderationPolicy,
+                    $httpStack->moderationPolicy,
                     $clock,
                     new PdoHiddenDomainRepository($database),
                     new UserPreferenceService(
@@ -368,47 +472,47 @@ final class ApplicationFactory
         $app = Application::forHost(
             config: $coreConfig,
             database: $database,
-            httpClient: $httpClient,
+            httpClient: $httpStack->httpClient,
             signingKey: $signingKey,
-            localActors: $directory,
-            discoverableAccounts: $directory,
-            queue: $queue,
-            activityLog: $activityLog,
-            actorResolver: new HttpActorResolver($httpClient),
-            actorInboxResolver: $remoteDirectory,
-            remotePostImporter: $remotePostImporter,
-            mentionResolver: new RemoteMentionResolver($remoteDirectory),
+            localActors: $accountStack->directory,
+            discoverableAccounts: $accountStack->directory,
+            queue: $accountStack->queue,
+            activityLog: $accountStack->activityLog,
+            actorResolver: new HttpActorResolver($httpStack->httpClient),
+            actorInboxResolver: $httpStack->remoteDirectory,
+            remotePostImporter: $accountStack->remotePostImporter,
+            mentionResolver: new RemoteMentionResolver($httpStack->remoteDirectory),
             clock: $clock,
-            logger: $logger,
+            logger: $httpStack->logger,
             debug: $this->config->debug,
-            blobStore: $blobStore,
-            hostResolver: $hostResolver,
-            atprotoAccounts: $atprotoAccounts,
-            atprotoPublisher: $atprotoPublisher,
-            atprotoFollowRepository: $atprotoFollowRepository,
-            atprotoInbound: $atprotoInboundRepository,
-            atprotoRemoteTargetPolicy: $atprotoTargetPolicy,
-            localProfiles: new AccountProfileProvider($accounts, $preferences),
-            directMessagePolicy: new AudiencePreferencePolicy($preferences, $socialGraph, 'dm_policy'),
-            quotePolicy: new AudiencePreferencePolicy($preferences, $socialGraph, 'default_quote_policy'),
-            notificationTypePolicy: new NotificationTypePolicyAdapter($preferences),
-            pdsRepository: $pdsRepository,
+            blobStore: $accountStack->blobStore,
+            hostResolver: $httpStack->hostResolver,
+            atprotoAccounts: $accountStack->atprotoAccounts,
+            atprotoPublisher: $accountStack->atprotoPublisher,
+            atprotoFollowRepository: $accountStack->atprotoFollowRepository,
+            atprotoInbound: $accountStack->atprotoInboundRepository,
+            atprotoRemoteTargetPolicy: $accountStack->atprotoTargetPolicy,
+            localProfiles: new AccountProfileProvider($accountStack->accounts, $accountStack->preferences),
+            directMessagePolicy: new AudiencePreferencePolicy($accountStack->preferences, $accountStack->socialGraph, 'dm_policy'),
+            quotePolicy: new AudiencePreferencePolicy($accountStack->preferences, $accountStack->socialGraph, 'default_quote_policy'),
+            notificationTypePolicy: new NotificationTypePolicyAdapter($accountStack->preferences),
+            pdsRepository: $accountStack->pdsRepository,
             pdsSecrets: $this->secretBox(),
-            pdsDirectory: $pdsDirectory,
-            atprotoEventSource: $atprotoJetstream,
-            eventBroker: $mastodonEventBroker,
+            pdsDirectory: $accountStack->pdsDirectory,
+            atprotoEventSource: $accountStack->atprotoJetstream,
+            eventBroker: $accountStack->mastodonEventBroker,
             notificationEventSink: new NotificationPushSink(
-                $pushSubscriptions,
-                $preferences,
+                $accountStack->pushSubscriptions,
+                $accountStack->preferences,
                 $this->config->instanceName,
             ),
-            moderationActions: $moderationActions,
-            blockedActors: new ModerationBlockedActorPolicy($moderationPolicy),
-            adminAuthorization: new AccountRoleAuthorization($accounts),
+            moderationActions: $httpStack->moderationActions,
+            blockedActors: new ModerationBlockedActorPolicy($httpStack->moderationPolicy),
+            adminAuthorization: new AccountRoleAuthorization($accountStack->accounts),
             // postHoldPolicy deliberately unset: this host has no hold
             // ruleset and no held-queue surface, so the core default
             // (NoPostHolds) is the honest answer, not a missing effort.
-            featuredTagRepository: $featuredTags,
+            featuredTagRepository: $accountStack->featuredTags,
             recommendationService: $recommendationService,
             // Media stories share social_story with the host text stories;
             // the decorator keeps the `host-story:` rows out of the core
@@ -416,6 +520,15 @@ final class ApplicationFactory
             storyRepository: new FederatedStoryRepository(new PdoStoryRepository($database)),
         );
 
+        return new CoreStack(
+            app: $app,
+            recommendationService: $recommendationService,
+            coreConfig: $coreConfig,
+        );
+    }
+
+    private function bootHostServices(Connection $database, Clock $clock, HttpStack $httpStack, AccountStack $accountStack, CoreStack $coreStack): HostServicesStack
+    {
         $mailer = $this->config->mailTransport === 'smtp'
             ? new SmtpMailer(
                 (string) $this->config->smtpHost,
@@ -432,7 +545,7 @@ final class ApplicationFactory
         $mailOutbox = new MailOutbox($database, $mailer, $this->secretBox(), $clock);
         $emailVerification = new EmailVerificationService(
             $database,
-            $accounts,
+            $accountStack->accounts,
             $mailOutbox,
             $clock,
             $this->config->instanceUrl,
@@ -440,50 +553,50 @@ final class ApplicationFactory
         $invitations = new Invitations($database, $clock);
         $emailChange = new EmailChangeService(
             $database,
-            $accounts,
+            $accountStack->accounts,
             $passwordHasher,
             $mailOutbox,
             $clock,
             $this->config->instanceUrl,
         );
-        $sessions = new SessionManager(new SessionRepository($database), $accounts, $this->config, $clock);
-        $mfa = new MfaService($database, $accounts, $this->secretBox(), $this->config, $clock);
+        $sessions = new SessionManager(new SessionRepository($database), $accountStack->accounts, $this->config, $clock);
+        $mfa = new MfaService($database, $accountStack->accounts, $this->secretBox(), $this->config, $clock);
         $interactions = new PostInteractions(
-            $app->posts,
+            $coreStack->app->posts,
             $database,
             $clock,
-            $app->notifications ?? throw new RuntimeException('The core notification service is not available.'),
+            $coreStack->app->notifications ?? throw new RuntimeException('The core notification service is not available.'),
             $this->config->instanceUrl,
-            $app->atprotoInteractions,
-            $preferences,
+            $coreStack->app->atprotoInteractions,
+            $accountStack->preferences,
         );
 
         $instancePages = new InstancePages($database, $clock);
         $imports = new Imports(
             $database,
             $clock,
-            $preferences,
-            $featuredTags,
-            $app->blocks,
-            $app->following,
-            $app->followers,
-            $app->posts,
-            $queue,
-            $accounts,
+            $accountStack->preferences,
+            $accountStack->featuredTags,
+            $coreStack->app->blocks,
+            $coreStack->app->following,
+            $coreStack->app->followers,
+            $coreStack->app->posts,
+            $accountStack->queue,
+            $accountStack->accounts,
             $this->config,
-            $remoteDirectory,
+            $httpStack->remoteDirectory,
         );
 
         $adminRuntime = new AdminRuntime(
             service: new AdminService(
                 $database,
                 $clock,
-                $accounts,
+                $accountStack->accounts,
                 $passwordHasher,
                 $sessions,
-                $app,
+                $coreStack->app,
                 $this->config,
-                $storage->s3Client,
+                $accountStack->storage->s3Client,
                 $emailChange,
                 $instancePages,
                 $mailer,
@@ -495,13 +608,13 @@ final class ApplicationFactory
         );
 
         $recommendationRuntime = new RecommendationRuntime(
-            service: $recommendationService,
-            consent: $recommendationConsent,
+            service: $coreStack->recommendationService,
+            consent: $accountStack->recommendationConsent,
             forYou: new ForYouAdapter(
                 $database,
                 $clock,
-                $recommendationService,
-                $recommendationConsent,
+                $coreStack->recommendationService,
+                $accountStack->recommendationConsent,
                 new FeedInterests($database, $clock),
                 new ForYouFeed($database, $clock),
             ),
@@ -510,29 +623,29 @@ final class ApplicationFactory
         $mailRuntime = new MailRuntime(
             mailer: $mailer,
             mailOutbox: $mailOutbox,
-            pushSubscriptions: $pushSubscriptions,
+            pushSubscriptions: $accountStack->pushSubscriptions,
             pushSender: new PushSender(
-                $pushSubscriptions,
-                $httpClient instanceof BoundedHttpClient ? $httpClient : new CurlHttpClient(),
-                $targetGuard,
+                $accountStack->pushSubscriptions,
+                $httpStack->httpClient instanceof BoundedHttpClient ? $httpStack->httpClient : new CurlHttpClient(),
+                $httpStack->targetGuard,
                 $this->config->instanceUrl,
                 (string) $this->config->contactEmail,
                 $clock,
-                $logger,
+                $httpStack->logger,
             ),
         );
 
         $accountsRuntime = new AccountsRuntime(
-            accounts: $accounts,
+            accounts: $accountStack->accounts,
             accountErasureCleanup: new AccountErasureCleanup(
                 $database,
                 new ActivityFactory($this->config->coreConfig()),
                 $clock,
             ),
-            directory: $directory,
+            directory: $accountStack->directory,
             registration: new RegistrationService(
                 $this->config,
-                $accounts,
+                $accountStack->accounts,
                 $passwordHasher,
                 $database,
                 $emailVerification,
@@ -547,7 +660,7 @@ final class ApplicationFactory
             passwordHasher: $passwordHasher,
             passwordReset: new PasswordResetService(
                 $database,
-                $accounts,
+                $accountStack->accounts,
                 $passwordHasher,
                 $mailOutbox,
                 $clock,
@@ -556,8 +669,29 @@ final class ApplicationFactory
             ),
         );
 
+        return new HostServicesStack(
+            mailer: $mailer,
+            passwordHasher: $passwordHasher,
+            mailOutbox: $mailOutbox,
+            emailVerification: $emailVerification,
+            invitations: $invitations,
+            emailChange: $emailChange,
+            sessions: $sessions,
+            mfa: $mfa,
+            interactions: $interactions,
+            instancePages: $instancePages,
+            imports: $imports,
+            adminRuntime: $adminRuntime,
+            recommendationRuntime: $recommendationRuntime,
+            mailRuntime: $mailRuntime,
+            accountsRuntime: $accountsRuntime,
+        );
+    }
+
+    private function bootFederation(Connection $database, Clock $clock, HttpStack $httpStack, AccountStack $accountStack, CoreStack $coreStack): FederationRuntime
+    {
         $federationRuntime = new FederationRuntime(
-            remoteDirectory: $remoteDirectory,
+            remoteDirectory: $httpStack->remoteDirectory,
             remotePostAccess: new RemotePostAccess(
                 new PdoFollowingRepository($database),
                 new PdoBlockRepository($database),
@@ -567,119 +701,95 @@ final class ApplicationFactory
             remoteEngagementRefresher: new RemoteEngagementRefresher(
                 $database,
                 new RemoteEngagement($database, $clock),
-                $remoteDirectory,
+                $httpStack->remoteDirectory,
                 $clock,
             ),
             remoteReactions: new RemoteReactions(
                 $database,
-                $app->reactions,
-                $remotePostImporter,
+                $coreStack->app->reactions,
+                $accountStack->remotePostImporter,
             ),
             remoteReplies: new RemoteReplies(
                 $database,
-                $app->posts,
-                new ActivityFactory($this->config->coreConfig(), $app->media),
-                $remoteDirectory,
-                $app->reactions,
-                $remotePostImporter,
+                $coreStack->app->posts,
+                new ActivityFactory($this->config->coreConfig(), $coreStack->app->media),
+                $httpStack->remoteDirectory,
+                $coreStack->app->reactions,
+                $accountStack->remotePostImporter,
             ),
-            remoteActorProfiles: $remoteActorProfiles,
+            remoteActorProfiles: $accountStack->remoteActorProfiles,
             federatedTimeline: new FederatedTimeline(
                 $database,
                 new RemoteEngagement($database, $clock),
-                $app->media,
-                $remoteActorProfiles,
+                $coreStack->app->media,
+                $accountStack->remoteActorProfiles,
             ),
-            blueskyAccounts: $blueskyAccounts,
+            blueskyAccounts: $accountStack->blueskyAccounts,
             preflight: new FederationPreflight(
                 $this->config,
                 $database,
-                $httpClient,
+                $httpStack->httpClient,
                 $clock,
                 new MigrationRunner($database, $clock, Migrations::all()),
             ),
-            atprotoOAuth: new AtprotoOAuthService($database, $httpClient, $this->secretBox(), $clock, $targetGuard, $blueskyAccounts, $this->config),
-            pds: $app->pds,
-            pdsRepository: $pdsRepository,
-            atprotoReconciler: $atprotoJetstream === null
+            atprotoOAuth: new AtprotoOAuthService($database, $httpStack->httpClient, $this->secretBox(), $clock, $httpStack->targetGuard, $accountStack->blueskyAccounts, $this->config),
+            pds: $coreStack->app->pds,
+            pdsRepository: $accountStack->pdsRepository,
+            atprotoReconciler: $accountStack->atprotoJetstream === null
                 ? null
-                : new AtprotoReconciler($database, $clock, $atprotoJetstream->name()),
-            atprotoBackoff: $atprotoBackoff,
-            atprotoRemoteInteractions: $app->atprotoInteractions === null ? null : new AtprotoRemoteInteractions(
+                : new AtprotoReconciler($database, $clock, $accountStack->atprotoJetstream->name()),
+            atprotoBackoff: $accountStack->atprotoBackoff,
+            atprotoRemoteInteractions: $coreStack->app->atprotoInteractions === null ? null : new AtprotoRemoteInteractions(
                 $database,
-                $atprotoInboundRepository,
-                $app->atprotoInteractions,
-                $atprotoTargetPolicy,
-                $atprotoJetstream?->name() ?? JetstreamEventSource::NAME,
+                $accountStack->atprotoInboundRepository,
+                $coreStack->app->atprotoInteractions,
+                $accountStack->atprotoTargetPolicy,
+                $accountStack->atprotoJetstream?->name() ?? JetstreamEventSource::NAME,
             ),
-            atprotoHandleVerifier: new HandleVerifier($httpClient, $targetGuard),
+            atprotoHandleVerifier: new HandleVerifier($httpStack->httpClient, $httpStack->targetGuard),
         );
 
+        return $federationRuntime;
+    }
+
+    private function bootCommunity(Connection $database, Clock $clock, HttpStack $httpStack, AccountStack $accountStack, CoreStack $coreStack, HostServicesStack $hostServices): CommunityRuntime
+    {
         $communityRuntime = new CommunityRuntime(
             announcements: new Announcements($database, $clock),
-            featuredTags: $featuredTags,
+            featuredTags: $accountStack->featuredTags,
             trends: new Trends(
                 $database,
                 $clock,
-                new StoredModerationPolicy($moderationActions),
-                $socialGraph,
+                new StoredModerationPolicy($httpStack->moderationActions),
+                $accountStack->socialGraph,
             ),
             memories: new Memories($database, $clock),
-            stories: new Stories($database, $clock, $socialGraph),
-            collections: new Collections($database, $clock, $app->posts),
-            starterPacks: new StarterPacks($database, $clock, $accounts, $remoteDirectory),
+            stories: new Stories($database, $clock, $accountStack->socialGraph),
+            collections: new Collections($database, $clock, $coreStack->app->posts),
+            starterPacks: new StarterPacks($database, $clock, $accountStack->accounts, $httpStack->remoteDirectory),
             drafts: new Drafts($database, $clock),
-            archives: new Archives($database, $clock, $app->posts),
-            preferences: $preferences,
-            exports: new Exports($database, $clock, $preferences, $this->config),
-            imports: $imports,
-            importJobs: new ImportJobs($database, $clock, $imports, $accounts, $this->secretBox(), $this->config),
+            archives: new Archives($database, $clock, $coreStack->app->posts),
+            preferences: $accountStack->preferences,
+            exports: new Exports($database, $clock, $accountStack->preferences, $this->config),
+            imports: $hostServices->imports,
+            importJobs: new ImportJobs($database, $clock, $hostServices->imports, $accountStack->accounts, $this->secretBox(), $this->config),
             followRequests: new FollowRequests(
                 $database,
                 $clock,
-                $app->followers,
+                $coreStack->app->followers,
                 new ActivityFactory($this->config->coreConfig()),
-                $app->notifications ?? throw new RuntimeException('The core notification service is not available.'),
-                $app->followRequests,
+                $coreStack->app->notifications ?? throw new RuntimeException('The core notification service is not available.'),
+                $coreStack->app->followRequests,
             ),
             pinnedPosts: new PinnedPosts(
                 $database,
-                $app->pins ?? throw new RuntimeException('The core pin service is not available.'),
+                $coreStack->app->pins ?? throw new RuntimeException('The core pin service is not available.'),
             ),
             kokua: new KokuaBoard($database, $clock),
-            liveUpdates: new LiveUpdates($database, $clock, $socialGraph),
+            liveUpdates: new LiveUpdates($database, $clock, $accountStack->socialGraph),
         );
 
-        return new Runtime(
-            config: $this->config,
-            database: $database,
-            app: $app,
-            router: new Router($app->routes),
-            rateLimiter: new RateLimiter(
-                $database,
-                $clock,
-                enabled: getenv('ALOHASOCIAL_DISABLE_RATE_LIMITS') !== '1',
-            ),
-            accountsAuth: $accountsRuntime,
-            mail: $mailRuntime,
-            view: new View($this->root . '/resources/views'),
-            clock: $clock,
-            interactions: $interactions,
-            federation: $federationRuntime,
-            community: $communityRuntime,
-            recommendation: $recommendationRuntime,
-            administration: $adminRuntime,
-            postRevisions: new PdoPostRevisionRepository($database),
-            metrics: $metrics,
-            setup: new SetupService(
-                $this->config,
-                $database,
-                $accounts,
-                $passwordHasher,
-                $clock,
-            ),
-
-        );
+        return $communityRuntime;
     }
 
     public function root(): string
