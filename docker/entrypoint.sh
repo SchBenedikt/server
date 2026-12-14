@@ -31,10 +31,10 @@ log() {
     printf '[aloha] %s\n' "$*" >&2
 }
 
+# Migrations always run through the guarded updater, backup included: the
+# image ships the PostgreSQL client for exactly this, and an unbacked
+# migration on a live instance is a data-loss risk no boot fast-path justifies.
 update_args="--quiet"
-case "${ALOHASOCIAL_DB_DSN:-}" in
-    pgsql:*) update_args="$update_args --allow-unbacked" ;;
-esac
 
 wait_for_database() {
     attempt=1
