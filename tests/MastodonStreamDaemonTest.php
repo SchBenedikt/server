@@ -255,6 +255,31 @@ final class MastodonStreamDaemonTest extends TestCase
         self::assertTrue($closed, 'expected the daemon to drop the slow consumer');
     }
 
+    public function testStopClosesClientsWithGoingAwayAndReleasesThePort(): void
+    {
+        [$server, $daemon] = $this->boot();
+        $token = $this->issueToken($server, 'alice', ['read', 'read:notifications']);
+        [$socket] = $this->connect($daemon, '/api/v1/streaming', $token);
+        $this->sendJson($socket, ['type' => 'subscribe', 'stream' => 'user']);
+        $this->settle($daemon, 3);
+        $port = $daemon->port();
+
+        // Signal-driven shutdown (bin/mastodon-stream.php wires SIGTERM and
+        // SIGINT to stop()): run() must close clients with a 1001 frame and
+        // release the listening socket instead of dying mid-frame.
+        $daemon->stop();
+        $daemon->run();
+
+        $this->drainSocket($socket);
+        $frame = $this->nextFrame($socket);
+        self::assertNotNull($frame, 'client received no close frame on shutdown');
+        self::assertSame(self::OPCODE_CLOSE, $frame[0]);
+        self::assertStringContainsString('server shutting down', $frame[1]);
+
+        $probe = @stream_socket_client('tcp://127.0.0.1:' . $port, $errno, $errstr, 1);
+        self::assertFalse($probe, 'listening port was not released on shutdown');
+    }
+
     public function testPerAddressConnectionLimit(): void
     {
         $server = new TestServer(['mastodon_api' => true]);

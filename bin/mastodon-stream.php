@@ -36,6 +36,19 @@ try {
         ))),
     );
 
+    // Graceful shutdown: SIGTERM/SIGINT flips the daemon's stopping flag so
+    // run() closes every client with a 1001 close frame and releases the
+    // listening socket, instead of the process dying mid-frame. Same
+    // pattern as bin/worker.php.
+    if (function_exists('pcntl_async_signals') && function_exists('pcntl_signal')) {
+        pcntl_async_signals(true);
+        $stop = static function () use ($daemon): void {
+            $daemon->stop();
+        };
+        pcntl_signal(SIGTERM, $stop);
+        pcntl_signal(SIGINT, $stop);
+    }
+
     fwrite(STDOUT, 'Mastodon stream daemon listening on ' . $host . ':' . $daemon->port() . "\n");
     $daemon->run();
 } catch (Throwable $exception) {

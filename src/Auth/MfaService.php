@@ -383,12 +383,18 @@ final class MfaService
 
     private function newRecoveryCode(): string
     {
+        // 12 symbols from a 31-symbol alphabet is ~59 bits — the previous
+        // 8-symbol codes (~40 bits) were brute-forceable offline against
+        // the stored SHA-256 hashes if the table ever leaked. Codes are
+        // single-use, account-bound and only accepted behind a verified
+        // password plus the pending-challenge attempt budget, so the
+        // online path stays hard even though the hash itself is fast.
         $alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
         $code = '';
-        for ($i = 0; $i < 8; $i++) {
+        for ($i = 0; $i < 12; $i++) {
             $code .= $alphabet[random_int(0, strlen($alphabet) - 1)];
         }
 
-        return substr($code, 0, 4) . '-' . substr($code, 4);
+        return substr($code, 0, 4) . '-' . substr($code, 4, 4) . '-' . substr($code, 8);
     }
 }
