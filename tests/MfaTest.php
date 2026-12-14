@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace AlohaSocial\Server\Tests;
 
+use AlohaSocial\Server\Auth\PasswordHasher;
 use AlohaSocial\Server\Auth\Totp;
 use AlohaSocial\Server\Tests\Support\TestServer;
 use PHPUnit\Framework\TestCase;
@@ -296,5 +297,58 @@ final class MfaTest extends TestCase
             $response = $server->send($method, $path);
             self::assertSame(401, $response->status, $path);
         }
+    }
+
+    public function testRecoveryCodesAreStoredAsSlowPasswordHashes(): void
+    {
+        $server = new TestServer();
+        $server->createAccount('alice');
+        $auth = $server->signIn('alice');
+        [, $codes] = $this->enroll($server, $auth);
+
+        $rows = $server->runtime->database->fetchAll('SELECT code_hash FROM mfa_recovery_code', []);
+        self::assertCount(8, $rows);
+
+        $hasher = new PasswordHasher();
+        $normalized = strtolower(str_replace([' ', '-'], '', $codes[0]));
+        $matches = 0;
+        foreach ($rows as $row) {
+            $stored = (string) $row['code_hash'];
+            // Slow password hashes are never bare 64-char hex digests.
+            self::assertDoesNotMatchRegularExpression('/^[0-9a-f]{64}$/', $stored);
+            if ($hasher->verify($normalized, $stored)) {
+                $matches++;
+            }
+        }
+        self::assertSame(1, $matches);
+        self::assertFalse($hasher->verify('wrongwrong12', (string) $rows[0]['code_hash']));
+    }
+
+    public function testLegacySha256RecoveryCodeStillVerifiesUntilConsumed(): void
+    {
+        $server = new TestServer();
+        $server->createAccount('alice');
+        $auth = $server->signIn('alice');
+        $this->enroll($server, $auth);
+
+        // A code issued before the slow-hash storage landed: unsalted
+        // SHA-256 of the normalized code, as MfaService used to write.
+        $accountId = (string) $server->runtime->database->fetchValue(
+            "SELECT id FROM account WHERE handle = 'alice'",
+        );
+        $server->runtime->database->execute(
+            'INSERT INTO mfa_recovery_code (account_id, code_hash, created_at) VALUES (:account, :hash, :created)',
+            ['account' => $accountId, 'hash' => hash('sha256', 'abcdefghjkmn'), 'created' => date('Y-m-d H:i:s')],
+        );
+
+        $challenge = $this->passwordStep($server);
+        $response = $this->mfaSubmit($server, $challenge, 'abcd-efgh-jkmn');
+        self::assertSame(303, $response->status, $response->body);
+
+        // Single-use applies to legacy codes too.
+        $challenge2 = $this->passwordStep($server);
+        $replay = $this->mfaSubmit($server, $challenge2, 'abcd-efgh-jkmn');
+        self::assertSame(200, $replay->status);
+        self::assertStringContainsString('incorrect', $replay->body);
     }
 }
