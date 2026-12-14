@@ -23,13 +23,20 @@ use function is_string;
  * restriction". Entries are exact normalized hosts — `example.com` does not
  * cover `sub.example.com` — matching how domain blocks are scoped.
  *
- * The set is read once per instance and cached: PHP serves one request per
- * process, so a mid-request admin change is visible on the next request.
+ * The set is cached for a short TTL: the web process is per-request, but
+ * the delivery worker and stream daemon are long-lived processes that reuse
+ * this instance, so an unbounded cache would keep enforcing a superseded
+ * allow list there until restart. Sixty seconds bounds the staleness an
+ * admin change can have in any process.
  */
 final class DomainAllows
 {
+    private const CACHE_TTL_SECONDS = 60;
+
     /** @var array<string, true>|null */
     private ?array $domains = null;
+
+    private ?int $loadedAt = null;
 
     public function __construct(
         private readonly Connection $db,
@@ -103,7 +110,7 @@ final class DomainAllows
      */
     private function set(): array
     {
-        if ($this->domains === null) {
+        if ($this->domains === null || $this->loadedAt === null || time() - $this->loadedAt >= self::CACHE_TTL_SECONDS) {
             $this->domains = [];
             foreach ($this->db->fetchAll('SELECT domain FROM moderation_domain_allow') as $row) {
                 $domain = $row['domain'] ?? null;
@@ -111,6 +118,7 @@ final class DomainAllows
                     $this->domains[$domain] = true;
                 }
             }
+            $this->loadedAt = time();
         }
 
         return $this->domains;

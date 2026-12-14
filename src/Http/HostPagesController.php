@@ -298,9 +298,15 @@ final class HostPagesController
             ? null
             : $this->runtime->app->accountData?->deletionStatus($account->id)->blockedStatus();
 
-        $passwordValid = $account !== null
-            && $deletionStatus === null
-            && $this->runtime->accountsAuth->passwordHasher->verify($password, $account->passwordHash);
+        $passwordValid = false;
+        if ($account !== null && $deletionStatus === null) {
+            $passwordValid = $this->runtime->accountsAuth->passwordHasher->verify($password, $account->passwordHash);
+        } else {
+            // No account (or one whose deletion is pending): spend the same
+            // verification a wrong password would, so timing cannot reveal
+            // whether the handle exists.
+            $this->runtime->accountsAuth->passwordHasher->verifyDummy($password);
+        }
 
         // A correct password on a disabled account earns the reason —
         // verification, approval or suspension — instead of the generic

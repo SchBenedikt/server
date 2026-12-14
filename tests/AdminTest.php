@@ -619,6 +619,39 @@ final class AdminTest extends TestCase
         self::assertSame(303, $login['response']->status);
     }
 
+    /**
+     * An administrator password reset is the compromised-account response:
+     * it must strip any enrolled second factor too, or an attacker who
+     * enrolled their own authenticator through a stolen session keeps the
+     * legitimate member locked out of the freshly reset account.
+     */
+    public function testAdminPasswordResetStripsTheSecondFactor(): void
+    {
+        ['server' => $server, 'cookies' => $cookies, 'csrf' => $csrf] = $this->admin();
+        $server->createAccount('bob', 'bob@example.test');
+        $server->runtime->database->execute(
+            "UPDATE account SET totp_secret = 'attacker-secret', totp_enabled_at = '2026-01-01T00:00:00Z', totp_last_step = 1 WHERE id = 'bob'",
+        );
+        $server->runtime->database->execute(
+            "INSERT INTO mfa_recovery_code (account_id, code_hash, created_at) VALUES ('bob', 'x', '2026-01-01T00:00:00Z')",
+        );
+
+        $password = $server->json('POST', '/api/v1/host/admin/users/bob/password', [
+            'password' => 'a-brand-new-password',
+        ], $cookies, $csrf);
+        self::assertSame(200, $password->status, $password->body);
+
+        self::assertNull($server->runtime->database->fetchValue(
+            'SELECT totp_secret FROM account WHERE id = :id',
+            ['id' => 'bob'],
+        ));
+        self::assertSame(0, (int) $server->runtime->database->fetchValue(
+            'SELECT COUNT(*) FROM mfa_recovery_code WHERE account_id = :id',
+            ['id' => 'bob'],
+        ));
+        self::assertFalse($server->runtime->accountsAuth->mfa->isEnabled('bob'));
+    }
+
     public function testAdminCannotReactivateAnErasedAccount(): void
     {
         ['server' => $server, 'cookies' => $adminCookies, 'csrf' => $adminCsrf] = $this->admin();

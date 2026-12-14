@@ -30,7 +30,10 @@ final class CoreVersionTest extends TestCase
         self::assertTrue(InstalledVersions::isInstalled('alohasocial/core'));
         $details = CoreVersion::details();
 
-        self::assertSame(InstalledVersions::getPrettyVersion('alohasocial/core'), $details['version']);
+        // The lock pins a VCS branch (`dev-main`), which is not a version an
+        // instance may advertise; the reported version is the core's own
+        // release constant and the lock reference carries the exact commit.
+        self::assertSame(Version::CURRENT, $details['version']);
         self::assertSame(InstalledVersions::getReference('alohasocial/core'), $details['reference']);
         self::assertIsString($details['reference']);
         self::assertMatchesRegularExpression('/^[a-f0-9]{40}$/', $details['reference']);

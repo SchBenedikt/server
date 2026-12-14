@@ -139,10 +139,16 @@ final class AtprotoSessionController
 
         $account = $this->runtime->accountsAuth->accounts->findByHandle($identifier)
             ?? $this->runtime->accountsAuth->accounts->findByEmail($identifier);
-        if ($account === null
-            || $this->accountIsUnavailable($account)
-            || !$this->hasher->verify($password, $account->passwordHash)
-        ) {
+        $passwordValid = false;
+        if ($account !== null && !$this->accountIsUnavailable($account)) {
+            $passwordValid = $this->hasher->verify($password, $account->passwordHash);
+        } else {
+            // Missing or unavailable account: verify against a dummy hash so
+            // the response time does not reveal whether the identifier exists.
+            $this->hasher->verifyDummy($password);
+        }
+
+        if (!$passwordValid) {
             $this->runtime->accountsAuth->throttle->recordFailure($identifier, $request->remoteAddress);
 
             return $this->error(401, 'AuthenticationRequired', 'Invalid identifier or password.');

@@ -20,6 +20,7 @@ use AlohaSocial\Server\Accounts\AccountRepository;
 use AlohaSocial\Server\Accounts\EmailChangeService;
 use AlohaSocial\Server\Auth\AtprotoSessionRepository;
 use AlohaSocial\Server\Auth\MastodonOAuthRepository;
+use AlohaSocial\Server\Auth\MfaService;
 use AlohaSocial\Server\Auth\PasswordHasher;
 use AlohaSocial\Server\Auth\PasswordPolicy;
 use AlohaSocial\Server\Auth\SessionManager;
@@ -57,6 +58,7 @@ final class AdminUsersService
         private readonly ?EmailChangeService $emailChange = null,
         private readonly ?MailOutbox $mailOutbox = null,
         private readonly Closure|null $record = null,
+        private readonly ?MfaService $mfa = null,
     ) {
         $this->atprotoSessions = new AtprotoSessionRepository($db);
         $this->mastodonOAuth = new MastodonOAuthRepository($db);
@@ -302,8 +304,15 @@ final class AdminUsersService
         // password: outstanding MFA login challenges and any pending
         // email-address change (whose link is already in a possibly hostile
         // mailbox). Without this the old owner of a compromised account
-        // keeps a takeover path after the admin "locked" the account.
-        $this->db->execute('DELETE FROM mfa_pending WHERE account_id = :id', ['id' => $id]);
+        // keeps a takeover path after the admin "locked" the account. The
+        // second factor itself goes too: an attacker who enrolled their own
+        // authenticator through a stolen session must not be able to lock
+        // the legitimate member out of a freshly reset account.
+        if ($this->mfa !== null) {
+            $this->mfa->resetForAccount($id);
+        } else {
+            $this->db->execute('DELETE FROM mfa_pending WHERE account_id = :id', ['id' => $id]);
+        }
         $this->emailChange?->cancelForAccount($id);
         $this->audit($adminId, 'user.password', 'account', $id, ['sessions_revoked' => $revoked]);
 

@@ -64,6 +64,7 @@ use AlohaSocial\Server\Federation\Atproto\JetstreamEventSource;
 use AlohaSocial\Server\Federation\ActivityPubRequestSigner;
 use AlohaSocial\Server\Federation\Atproto\RemoteInteractionTargetPolicy;
 use AlohaSocial\Server\Federation\BlueskyAccounts;
+use AlohaSocial\Server\Federation\ModerationBlockedActorPolicy;
 use AlohaSocial\Server\Federation\AtprotoOAuthService;
 use AlohaSocial\Server\Federation\CompositeAtprotoAccounts;
 use AlohaSocial\Server\Federation\CompositeAtprotoPublisher;
@@ -349,6 +350,7 @@ final class ApplicationFactory
                 $this->config->instanceName,
             ),
             moderationActions: $moderationActions,
+            blockedActors: new ModerationBlockedActorPolicy($moderationPolicy),
             // Media stories share social_story with the host text stories;
             // the decorator keeps the `host-story:` rows out of the core
             // feed while every write path stays on the PDO repository.
@@ -479,6 +481,7 @@ final class ApplicationFactory
                 $mailer,
                 $invitations,
                 $mailOutbox,
+                $mfa,
             ),
             instancePages: $instancePages,
         );

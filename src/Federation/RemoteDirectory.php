@@ -78,8 +78,19 @@ final class RemoteDirectory implements ActorInboxResolver
 
     private const BSKY_APPVIEW = 'https://public.api.bsky.app/xrpc/';
 
-    /** @var array<string, array<string, mixed>> actor documents already fetched in this request */
+    /**
+     * Actor documents already fetched. Entries expire and the cache is
+     * bounded: the directory also lives in the long-lived worker/stream
+     * processes, where an unbounded per-process cache would grow forever
+     * and keep serving fallback profiles fetched during a transient outage.
+     *
+     * @var array<string, array{profile: array<string, mixed>, expires: int}>
+     */
     private array $actorCache = [];
+
+    private const ACTOR_CACHE_TTL_SECONDS = 300;
+
+    private const ACTOR_CACHE_MAX_ENTRIES = 512;
 
     /** @var null|callable(string, string, string): array<string, string> */
     private $signer;
@@ -1181,13 +1192,18 @@ final class RemoteDirectory implements ActorInboxResolver
     private function resolveActorProfile(string $actorUrl, bool $withCounts = true): array
     {
         if (isset($this->actorCache[$actorUrl])) {
-            $cached = $this->actorCache[$actorUrl];
-            if (!$withCounts) {
-                $cached['followers_count'] = null;
-                $cached['following_count'] = null;
+            $entry = $this->actorCache[$actorUrl];
+            if ($entry['expires'] > time()) {
+                $cached = $entry['profile'];
+                if (!$withCounts) {
+                    $cached['followers_count'] = null;
+                    $cached['following_count'] = null;
+                }
+
+                return $cached;
             }
 
-            return $cached;
+            unset($this->actorCache[$actorUrl]);
         }
 
         try {
@@ -1197,7 +1213,14 @@ final class RemoteDirectory implements ActorInboxResolver
             $profile = $this->fallbackActorProfile($actorUrl);
         }
 
-        $this->actorCache[$actorUrl] = $profile;
+        if (count($this->actorCache) >= self::ACTOR_CACHE_MAX_ENTRIES) {
+            unset($this->actorCache[array_key_first($this->actorCache)]);
+        }
+
+        $this->actorCache[$actorUrl] = [
+            'profile' => $profile,
+            'expires' => time() + self::ACTOR_CACHE_TTL_SECONDS,
+        ];
 
         return $profile;
     }

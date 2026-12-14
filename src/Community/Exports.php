@@ -16,7 +16,7 @@ use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Support\Time;
 use AlohaSocial\Server\Accounts\Account;
 use AlohaSocial\Server\Config\HostConfig;
-use AlohaSocial\Server\Support\CoreVersion;
+use AlohaSocial\Server\Support\ServerVersion;
 
 use function array_map;
 use function is_array;
@@ -70,7 +70,7 @@ final class Exports
                 'format' => 'aloha-account-export',
                 'version' => 1,
                 'exporter' => 'alohasocial-server',
-                'exporter_version' => CoreVersion::current(),
+                'exporter_version' => ServerVersion::current(),
             ],
             'instance' => [
                 'url' => $this->config->instanceUrl,

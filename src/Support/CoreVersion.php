@@ -17,7 +17,10 @@ use Throwable;
  * The installed core version.
  *
  * Prefer the Composer lock's package version and commit reference. The source
- * constant is only a fallback for unusual bootstrap/test assemblies.
+ * constant is only a fallback for unusual bootstrap/test assemblies. A
+ * `dev-main` pretty version is a branch name, not a version an instance
+ * should advertise, so it resolves to the same source constant; the locked
+ * commit reference stays available separately via {@see details()}.
  */
 final class CoreVersion
 {
@@ -27,7 +30,7 @@ final class CoreVersion
             if (class_exists(InstalledVersions::class) && InstalledVersions::isInstalled('alohasocial/core')) {
                 $version = InstalledVersions::getPrettyVersion('alohasocial/core');
 
-                if (is_string($version) && $version !== '') {
+                if (is_string($version) && $version !== '' && !str_starts_with($version, 'dev-')) {
                     return $version;
                 }
             }

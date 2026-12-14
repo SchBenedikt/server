@@ -228,6 +228,42 @@ entry below. `tests/VersionTest.php` fails when those three drift apart.
 - **Runnable test command:** `phpunit.xml` raises the test process limit to
   512 MB, so the documented `composer test` no longer dies at PHP's 128 MB CLI
   default while building many throwaway runtimes.
+- **Bearer credentials win over ambient sessions:** when a request carries
+  both a valid bearer token and a session cookie, the token's identity and
+  scopes decide (and the session CSRF check no longer refuses it for the
+  wrong reason). Previously the session silently upgraded a scoped token to
+  full access. Pure session requests keep full first-party access.
+- **Login timing no longer reveals existing handles:** the web and ATProto
+  login paths run a dummy password verification when the account is missing
+  or unavailable, so response timing matches a wrong-password attempt.
+- **Admin password resets strip the second factor:** resetting a member's
+  password now also removes any enrolled TOTP authenticator and recovery
+  codes, so an attacker who enrolled their own factor through a stolen
+  session cannot lock the legitimate member out of the reset account.
+- **Moderation lists and actor cache expire in long-lived processes:** the
+  domain allow list, media block list and remote-directory actor cache now
+  refresh on a TTL (60s/60s/300s, actor cache also bounded to 512 entries)
+  instead of caching for the worker/stream daemon's whole lifetime. The
+  core's blocked-actor policy is wired to the stored moderation policy, and
+  the host profile provider implements the core profile writer, so
+  Mastodon `update_credentials` persists display name and locked flag
+  instead of answering 503.
+- **Truthful version reporting:** a `dev-main` core pin no longer surfaces
+  as the advertised instance/core version (the core release constant is
+  reported, with the locked commit reference kept separate), and the admin
+  instance view plus account exports name the server version where they
+  mean the server, not the core dependency.
+- **Docker defaults fixed:** PostgreSQL migrations in the container always
+  run backed up (the entrypoint no longer passes `--allow-unbacked`; the
+  image ships `pg_dump` for this), PHP upload limits now admit the
+  application's 20 MiB media cap (21M/64M instead of 6M/8M), the installer
+  preflight requires PHP 8.4 like Composer does, and the Apache access log
+  omits query strings so setup/reset/verify tokens never reach it.
+- **Core pin updated:** `alohasocial/core` moves from `3c6ee1d` to
+  `f2967de` (forward cursor paging, fail-closed ATProto feed labels,
+  notification-filter and session race fixes, bounded outbox backfill,
+  completed `forHost()` injection surface) with the shared UI vendored
+  copy synced to the same revision.
 
 ### Changed
 

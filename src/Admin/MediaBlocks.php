@@ -27,12 +27,19 @@ use function is_string;
  * stays readable — the block stops new downloads, it is not a takedown.
  *
  * Entries are exact normalized hosts, matching how domain blocks are
- * scoped. The set is cached per instance like {@see DomainAllows}.
+ * scoped. The set is cached per instance like {@see DomainAllows}, TTL
+ * included: the delivery worker enforces it through MediaBlockHttpClient
+ * from a long-lived process, where an unbounded cache would never notice
+ * a new block (or an unblock) until restart.
  */
 final class MediaBlocks
 {
+    private const CACHE_TTL_SECONDS = 60;
+
     /** @var array<string, true>|null */
     private ?array $domains = null;
+
+    private ?int $loadedAt = null;
 
     public function __construct(
         private readonly Connection $db,
@@ -97,7 +104,7 @@ final class MediaBlocks
      */
     private function set(): array
     {
-        if ($this->domains === null) {
+        if ($this->domains === null || $this->loadedAt === null || time() - $this->loadedAt >= self::CACHE_TTL_SECONDS) {
             $this->domains = [];
             foreach ($this->db->fetchAll('SELECT domain FROM moderation_media_block') as $row) {
                 $domain = $row['domain'] ?? null;
@@ -105,6 +112,7 @@ final class MediaBlocks
                     $this->domains[$domain] = true;
                 }
             }
+            $this->loadedAt = time();
         }
 
         return $this->domains;

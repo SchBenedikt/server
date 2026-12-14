@@ -150,6 +150,58 @@ final class MastodonOAuthTest extends TestCase
     }
 
     /**
+     * A bearer credential wins over an ambient session cookie: with both
+     * present, the token's scopes decide. Previously the session silently
+     * upgraded the request to full access (and the CSRF check then refused
+     * it for the wrong reason), so a read-only token next to a browser
+     * session was never actually read-only.
+     */
+    public function testBearerTokenScopesWinOverAnAmbientSessionCookie(): void
+    {
+        $server = new TestServer(['mastodon_api' => true]);
+        $server->createAccount();
+        $session = $server->signIn();
+        $app = $this->registerApp($server);
+        $verifier = str_repeat('b', 43);
+        $params = [
+            'client_id' => $app['client_id'],
+            'redirect_uri' => self::REDIRECT,
+            'response_type' => 'code',
+            'scope' => 'read',
+            'state' => 'state',
+            'code_challenge' => self::challenge($verifier),
+            'code_challenge_method' => 'S256',
+        ];
+        $authorization = $server->form('/oauth/authorize', $params + [
+            '_csrf' => $session['csrf'],
+            'decision' => 'approve',
+        ], $session['cookies']);
+        self::assertSame(303, $authorization->status, $authorization->body);
+        parse_str((string) parse_url((string) $authorization->header('Location'), PHP_URL_QUERY), $redirectParams);
+        $tokenResponse = $server->form('/oauth/token', [
+            'grant_type' => 'authorization_code',
+            'client_id' => $app['client_id'],
+            'client_secret' => $app['client_secret'],
+            'code' => $redirectParams['code'],
+            'redirect_uri' => self::REDIRECT,
+            'code_verifier' => $verifier,
+        ]);
+        self::assertSame(200, $tokenResponse->status, $tokenResponse->body);
+        $tokens = json_decode($tokenResponse->body, true, 32, JSON_THROW_ON_ERROR);
+
+        // Session cookie (full access if it won) plus read-only bearer, no
+        // CSRF header: the bearer scope check must be what refuses the write.
+        $write = $server->send('POST', '/api/mastodon/v1/statuses', [
+            'cookies' => $session['cookies'],
+            'headers' => ['Authorization' => 'Bearer ' . $tokens['access_token'], 'Content-Type' => 'application/json'],
+            'body' => '{"status":"must not be authorized"}',
+        ]);
+        self::assertSame(403, $write->status, $write->body);
+        self::assertStringContainsString('insufficient_scope', $write->body);
+        self::assertStringNotContainsString('csrf_token_invalid', $write->body);
+    }
+
+    /**
      * Regression: an empty `client_secret` must never authenticate a client.
      * Registration always issues a secret; presenting only the public
      * client_id with a code/refresh token (or for revocation) is rejected,

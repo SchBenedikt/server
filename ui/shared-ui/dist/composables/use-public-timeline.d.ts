@@ -13,4 +13,4 @@ export interface PublicTimelineState {
     loadMore(): Promise<void>;
     reload(): Promise<void>;
 }
-export declare function usePublicTimeline(limit?: number, tag?: string): PublicTimelineState;
+export declare function usePublicTimeline(limit?: number | Ref<number>, tag?: string | Ref<string>): PublicTimelineState;

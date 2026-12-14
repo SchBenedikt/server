@@ -1,5 +1,5 @@
 import type { HostBridge } from './host-bridge.js';
-import type { Account, AtprotoFeedGenerator, AtprotoFeedPage, AtprotoFeedSubscription, CreatePostInput, NotificationPage, Post, Relationship, UiCapabilitiesReport } from './types.js';
+import type { Account, AtprotoFeedGenerator, AtprotoFeedPage, AtprotoFeedSubscription, CreatePostInput, NotificationPage, Post, Relationship, TimelinePage, UiCapabilitiesReport } from './types.js';
 export declare const DEFAULT_TIMELINE_LIMIT = 20;
 export declare const MAX_TIMELINE_LIMIT = 40;
 export declare const DEFAULT_NOTIFICATION_LIMIT = 20;
@@ -11,6 +11,8 @@ export declare const MAX_CONTENT_WARNING_LENGTH = 200;
 export interface PublicTimelineOptions {
     limit?: number;
     before?: string;
+    /** Tie-breaker of the previous page's last row; sent as `before_id`. */
+    beforeId?: string;
 }
 /**
  * Clamp like the core route does. The backend remains authoritative; this
@@ -26,6 +28,8 @@ export declare function normalizeNotificationLimit(limit: number | undefined): n
 export declare class CoreApi {
     private readonly bridge;
     constructor(bridge: HostBridge);
+    publicTimelinePage(options?: PublicTimelineOptions): Promise<TimelinePage>;
+    hashtagTimelinePage(tag: string, options?: PublicTimelineOptions): Promise<TimelinePage>;
     publicTimeline(options?: PublicTimelineOptions): Promise<Post[]>;
     hashtagTimeline(tag: string, options?: PublicTimelineOptions): Promise<Post[]>;
     getPost(id: string): Promise<Post>;
@@ -35,6 +39,7 @@ export declare class CoreApi {
     notifications(options?: {
         limit?: number;
         before?: string;
+        beforeId?: string;
     }): Promise<NotificationPage>;
     dismissNotification(id: string): Promise<void>;
     clearNotifications(): Promise<number>;
@@ -73,6 +78,7 @@ export declare class CoreApi {
     }): Promise<AtprotoFeedPage>;
     /** Resolves a generator without subscribing — the preview card. */
     atprotoFeedGenerator(feed: string, accountDid?: string): Promise<AtprotoFeedGenerator>;
+    private timelinePage;
     private timeline;
     private request;
 }

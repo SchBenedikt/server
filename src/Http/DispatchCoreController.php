@@ -270,10 +270,19 @@ final class DispatchCoreController
             return $hostApiResponse;
         }
 
-        $userId = $sessionUserId ?? $request->userId;
+        // A successfully authenticated bearer credential (Mastodon OAuth or
+        // AT Protocol session) is the identity the caller presented: it wins
+        // over an ambient session cookie, whose owner may be a different
+        // account (shared browser, stale cookie). Letting the session
+        // silently upgrade a scoped token to full access would defeat the
+        // token's scopes, and the session CSRF check would then refuse the
+        // request for the wrong reason instead of running it as the token.
+        $bearerUserId = $request->userId;
+        $sessionWins = $sessionUserId !== null && $bearerUserId === null;
+        $userId = $bearerUserId ?? $sessionUserId;
 
         $protocolEndpoint = in_array($request->path, ['/api/v1/apps', '/oauth/token', '/oauth/revoke'], true);
-        if (!$protocolEndpoint && $sessionUserId !== null && in_array($request->method, self::MUTATING_METHODS, true)) {
+        if (!$protocolEndpoint && $sessionWins && in_array($request->method, self::MUTATING_METHODS, true)) {
             $token = $this->csrfToken($request);
             if (!$this->runtime->accountsAuth->sessions->csrfMatches($session, $token)) {
                 return Response::json(
@@ -333,10 +342,11 @@ final class DispatchCoreController
             return $rateLimited;
         }
 
-        // A first-party session is full access, so the compatibility routes'
-        // scope middleware sees every scope. Bearer-token requests keep the
-        // scopes their authenticator supplied.
-        $authenticated = $sessionUserId !== null
+        // A first-party session (and no bearer credential) is full access, so
+        // the compatibility routes' scope middleware sees every scope.
+        // Bearer-token requests keep the identity and scopes their
+        // authenticator supplied, even when a session cookie rides along.
+        $authenticated = $sessionWins
             ? $request->withUserId($sessionUserId)->withScopes(['*'])
             : $request;
 
