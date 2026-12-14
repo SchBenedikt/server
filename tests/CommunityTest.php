@@ -161,7 +161,7 @@ final class CommunityTest extends TestCase
             $this->aliceCsrf,
         );
         self::assertSame(200, $deleted->status);
-        self::assertNull($this->server->runtime->announcements->find($announcement['id']));
+        self::assertNull($this->server->runtime->community->announcements->find($announcement['id']));
     }
 
     public function testInstancePagesAreAdminOnlyDraftsUntilPublished(): void
@@ -375,7 +375,7 @@ final class CommunityTest extends TestCase
             ['at' => $now->modify('-2 years')->format('Y-m-d\TH:i:s\Z'), 'id' => $older],
         );
 
-        $memories = $this->server->runtime->memories->forAccount($this->alice);
+        $memories = $this->server->runtime->community->memories->forAccount($this->alice);
 
         self::assertSame($now->format('m-d'), $memories['date']);
         self::assertSame(2, $memories['total']);
@@ -385,7 +385,7 @@ final class CommunityTest extends TestCase
         );
         self::assertSame($old, $memories['years'][0]['posts'][0]['id']);
 
-        $other = $this->server->runtime->memories->forAccount($this->bob);
+        $other = $this->server->runtime->community->memories->forAccount($this->bob);
         self::assertSame(0, $other['total']);
         self::assertNotContains($current, array_merge(...array_map(
             static fn (array $year): array => array_column($year['posts'], 'id'),
@@ -395,7 +395,7 @@ final class CommunityTest extends TestCase
 
     public function testStoriesExpireAndBelongToTheirAuthor(): void
     {
-        $story = $this->server->runtime->stories->create($this->alice, 'Sunset walk', 'sunset');
+        $story = $this->server->runtime->community->stories->create($this->alice, 'Sunset walk', 'sunset');
         self::assertSame('sunset', $story['background']);
         self::assertSame($this->alice, $story['account_id']);
         self::assertSame(
@@ -406,12 +406,12 @@ final class CommunityTest extends TestCase
             ),
         );
 
-        $active = $this->server->runtime->stories->active();
+        $active = $this->server->runtime->community->stories->active();
         self::assertCount(1, $active['stories']);
         self::assertSame($this->alice, $active['groups'][0]['account_id']);
 
         try {
-            $this->server->runtime->stories->delete($story['id'], $this->bob);
+            $this->server->runtime->community->stories->delete($story['id'], $this->bob);
             self::fail('Another account must not delete the story.');
         } catch (CommunityException $exception) {
             self::assertSame(403, $exception->status);
@@ -422,14 +422,14 @@ final class CommunityTest extends TestCase
             ['at' => Time::format($this->server->runtime->clock->now()->modify('-1 minute')), 'id' => $story['id']],
         );
 
-        self::assertCount(0, $this->server->runtime->stories->active()['stories']);
-        self::assertCount(0, $this->server->runtime->stories->forAccount($this->alice));
+        self::assertCount(0, $this->server->runtime->community->stories->active()['stories']);
+        self::assertCount(0, $this->server->runtime->community->stories->forAccount($this->alice));
 
-        $this->server->runtime->stories->delete($story['id'], $this->alice);
-        self::assertNull($this->server->runtime->stories->find($story['id']));
+        $this->server->runtime->community->stories->delete($story['id'], $this->alice);
+        self::assertNull($this->server->runtime->community->stories->find($story['id']));
 
         try {
-            $this->server->runtime->stories->create($this->alice, '');
+            $this->server->runtime->community->stories->create($this->alice, '');
             self::fail('An empty story must be refused.');
         } catch (CommunityException $exception) {
             self::assertSame(422, $exception->status);
@@ -492,7 +492,7 @@ final class CommunityTest extends TestCase
         self::assertSame(200, $public->status);
         self::assertSame([$first, $second], $this->decoded($public)['collection']['post_ids']);
 
-        $private = $this->server->runtime->collections->create($this->alice, 'Private notes', '', false);
+        $private = $this->server->runtime->community->collections->create($this->alice, 'Private notes', '', false);
         self::assertSame(
             'host-private:alice',
             (string) $this->server->runtime->database->fetchValue(
@@ -531,7 +531,7 @@ final class CommunityTest extends TestCase
             $this->aliceCsrf,
         );
         self::assertSame(200, $deleted->status);
-        self::assertNull($this->server->runtime->collections->find($collection['id'], $this->alice));
+        self::assertNull($this->server->runtime->community->collections->find($collection['id'], $this->alice));
     }
 
     public function testPublicCollectionsHidePostsTheViewerCannotRead(): void
@@ -544,11 +544,11 @@ final class CommunityTest extends TestCase
         );
         $restricted = $this->post($this->bob, 'Followers only', Visibility::Followers);
 
-        $collection = $this->server->runtime->collections->create($this->alice, 'Later public', '', false);
-        $added = $this->server->runtime->collections->addItem($collection['id'], $this->alice, $restricted);
+        $collection = $this->server->runtime->community->collections->create($this->alice, 'Later public', '', false);
+        $added = $this->server->runtime->community->collections->addItem($collection['id'], $this->alice, $restricted);
         self::assertSame([$restricted], $added['post_ids']);
 
-        $this->server->runtime->collections->update($collection['id'], $this->alice, null, null, true);
+        $this->server->runtime->community->collections->update($collection['id'], $this->alice, null, null, true);
 
         $anonymous = $this->server->send('GET', '/api/v1/host/collection', [
             'query' => ['id' => $collection['id']],
@@ -579,10 +579,10 @@ final class CommunityTest extends TestCase
     public function testPublicCollectionsRejectNonPublicPostsAtInsertion(): void
     {
         $restricted = $this->post($this->bob, 'Followers only', Visibility::Followers);
-        $collection = $this->server->runtime->collections->create($this->alice, 'Public');
+        $collection = $this->server->runtime->community->collections->create($this->alice, 'Public');
 
         $this->expectException(CommunityException::class);
-        $this->server->runtime->collections->addItem($collection['id'], $this->alice, $restricted);
+        $this->server->runtime->community->collections->addItem($collection['id'], $this->alice, $restricted);
     }
 
     public function testDirectMessagesCannotBeCollected(): void
@@ -590,10 +590,10 @@ final class CommunityTest extends TestCase
         $direct = $this->server->runtime->app->posts
             ->create(new CreatePost($this->bob, 'Secret', Visibility::Direct, recipientIds: [$this->alice]))
             ->id;
-        $collection = $this->server->runtime->collections->create($this->bob, 'Mine');
+        $collection = $this->server->runtime->community->collections->create($this->bob, 'Mine');
 
         try {
-            $this->server->runtime->collections->addItem($collection['id'], $this->bob, $direct);
+            $this->server->runtime->community->collections->addItem($collection['id'], $this->bob, $direct);
             self::fail('A direct message must not be added to a collection.');
         } catch (CommunityException $exception) {
             self::assertSame(422, $exception->status);

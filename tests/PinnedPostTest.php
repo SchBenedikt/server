@@ -159,16 +159,16 @@ final class PinnedPostTest extends TestCase
         );
 
         self::assertSame(422, $response->status);
-        self::assertSame([], $this->server->runtime->pinnedPosts->idsFor('alice'));
+        self::assertSame([], $this->server->runtime->community->pinnedPosts->idsFor('alice'));
     }
 
     public function testThePinCountIsBounded(): void
     {
-        $this->server->runtime->pinnedPosts; // ensure the service is wired
+        $this->server->runtime->community->pinnedPosts; // ensure the service is wired
 
         for ($index = 0; $index < PinnedPosts::MAX_PINS; $index++) {
             $post = $this->post('alice', 'Beitrag ' . $index);
-            $this->server->runtime->pinnedPosts->pin('alice', $post);
+            $this->server->runtime->community->pinnedPosts->pin('alice', $post);
         }
 
         $overflow = $this->post('alice', 'Ein weiterer Beitrag');
@@ -181,7 +181,7 @@ final class PinnedPostTest extends TestCase
         );
 
         self::assertSame(422, $response->status);
-        self::assertCount(PinnedPosts::MAX_PINS, $this->server->runtime->pinnedPosts->idsFor('alice'));
+        self::assertCount(PinnedPosts::MAX_PINS, $this->server->runtime->community->pinnedPosts->idsFor('alice'));
     }
 
     public function testPinsAreScopedPerAccount(): void
@@ -189,8 +189,8 @@ final class PinnedPostTest extends TestCase
         $alicePost = $this->post('alice', 'Alice');
         $bobPost = $this->post('bob', 'Bob');
 
-        $this->server->runtime->pinnedPosts->pin('alice', $alicePost);
-        $this->server->runtime->pinnedPosts->pin('bob', $bobPost);
+        $this->server->runtime->community->pinnedPosts->pin('alice', $alicePost);
+        $this->server->runtime->community->pinnedPosts->pin('bob', $bobPost);
 
         $bobList = $this->server->send('GET', '/api/v1/host/pinned', [
             'query' => ['account' => 'bob'],
@@ -215,7 +215,7 @@ final class PinnedPostTest extends TestCase
     public function testDeletingAPostRemovesItsPin(): void
     {
         $post = $this->post('alice', 'Wird gelöscht');
-        $this->server->runtime->pinnedPosts->pin('alice', $post);
+        $this->server->runtime->community->pinnedPosts->pin('alice', $post);
         $this->server->runtime->app->posts->delete('alice', $post);
 
         $list = $this->server->send('GET', '/api/v1/host/pinned', [

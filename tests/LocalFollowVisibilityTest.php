@@ -76,7 +76,7 @@ final class LocalFollowVisibilityTest extends TestCase
             ['viewer' => 'alice'],
         ));
 
-        $story = $this->server->runtime->stories->create('bob', 'Bob story', 'sunset');
+        $story = $this->server->runtime->community->stories->create('bob', 'Bob story', 'sunset');
         $stories = $this->decoded($this->server->send('GET', '/api/v1/host/stories', [
             'cookies' => $this->aliceCookies,
         ]));

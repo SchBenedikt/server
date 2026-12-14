@@ -144,7 +144,7 @@ final class HostApisController
 
             $since = $request->queryParam('since');
 
-            return Response::json($this->runtime->liveUpdates->changes(
+            return Response::json($this->runtime->community->liveUpdates->changes(
                 $viewerId,
                 is_string($since) ? $since : null,
             ));

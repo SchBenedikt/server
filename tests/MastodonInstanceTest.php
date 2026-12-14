@@ -99,7 +99,7 @@ final class MastodonInstanceTest extends TestCase
 
     public function testAnnouncementsProjectToMastodonShape(): void
     {
-        $this->server->runtime->announcements->create('admin', 'Wartungsfenster am Sonntag');
+        $this->server->runtime->community->announcements->create('admin', 'Wartungsfenster am Sonntag');
 
         $list = $this->decoded($this->server->send('GET', self::PREFIX . '/instance/announcements'));
         self::assertCount(1, $list);

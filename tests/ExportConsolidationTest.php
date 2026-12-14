@@ -34,8 +34,8 @@ final class ExportConsolidationTest extends TestCase
             ->create(new CreatePost('alice', 'Archived post', Visibility::Public))
             ->id;
 
-        $server->runtime->pinnedPosts->pin('alice', $pinned);
-        $server->runtime->archives->archive('alice', $archived);
+        $server->runtime->community->pinnedPosts->pin('alice', $pinned);
+        $server->runtime->community->archives->archive('alice', $archived);
         $server->runtime->database->execute(
             'INSERT INTO recommendation_impression'
             . ' (account_id, post_id, author_id, seen_at, dwell_ms, times)'

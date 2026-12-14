@@ -227,7 +227,7 @@ final class ImportsTest extends TestCase
         self::assertStringContainsString('Move', (string) $results['posts']['reason']);
 
         // Preferences: whitelisted keys copied, instance-bound mirror state not.
-        $preferences = $this->server->runtime->preferences->forAccount('alice');
+        $preferences = $this->server->runtime->community->preferences->forAccount('alice');
         self::assertSame('unlisted', $preferences['default_visibility']);
         self::assertFalse($preferences['notify_follows']);
         self::assertFalse($preferences['mirror_likes_to_atproto']);
@@ -248,7 +248,7 @@ final class ImportsTest extends TestCase
         self::assertSame('crypto spam', $filterRows[0]['name']);
         self::assertSame('hide', $filterRows[0]['action']);
 
-        $tags = array_column($this->server->runtime->featuredTags->forAccount('alice'), 'tag');
+        $tags = array_column($this->server->runtime->community->featuredTags->forAccount('alice'), 'tag');
         self::assertSame(['travel', 'php'], $tags);
 
         // Graph sections: canonical actor ids, expired mutes and malformed
@@ -804,7 +804,7 @@ final class ImportsTest extends TestCase
 
         $account = $this->server->runtime->accountsAuth->accounts->find('alice');
         self::assertNotNull($account);
-        $outcome = $this->server->runtime->imports->undo($account, $operations);
+        $outcome = $this->server->runtime->community->imports->undo($account, $operations);
         self::assertSame(0, $outcome['failed']);
         self::assertGreaterThan(0, $outcome['undone']);
 
@@ -932,7 +932,7 @@ final class ImportsTest extends TestCase
         $post = $this->server->runtime->app->posts->create(
             new CreatePost('alice', 'a collectable post', Visibility::Public),
         );
-        $carolKokua = $this->server->runtime->kokua->create('carol', [
+        $carolKokua = $this->server->runtime->community->kokua->create('carol', [
             'kind' => 'offer',
             'title' => 'Carols offer',
             'details' => 'I have tools',
@@ -1046,7 +1046,7 @@ final class ImportsTest extends TestCase
         }
         $account = $this->server->runtime->accountsAuth->accounts->find('alice');
         self::assertNotNull($account);
-        $outcome = $this->server->runtime->imports->undo($account, $operations);
+        $outcome = $this->server->runtime->community->imports->undo($account, $operations);
         self::assertSame(0, $outcome['failed']);
 
         self::assertSame(0, (int) $db->fetchValue(

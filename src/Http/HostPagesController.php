@@ -707,7 +707,7 @@ final class HostPagesController
         $account = $session?->account;
         $uiLocale = $account === null
             ? null
-            : ($this->runtime->preferences->forAccount($account->id)['ui_locale'] ?? null);
+            : ($this->runtime->community->preferences->forAccount($account->id)['ui_locale'] ?? null);
 
         return $this->page('app', [
             'instance' => $this->runtime->config->instanceName,

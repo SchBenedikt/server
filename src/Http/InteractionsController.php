@@ -94,7 +94,7 @@ final class InteractionsController
             if ($accountDid === '') {
                 $accountDid = null;
             }
-            $accountDid ??= $this->runtime->preferences->forAccount($userId)['mirror_atproto_account_did'];
+            $accountDid ??= $this->runtime->community->preferences->forAccount($userId)['mirror_atproto_account_did'];
             if (AtprotoRemoteInteractions::supports($postId)) {
                 if ($this->runtime->federation->atprotoRemoteInteractions === null) {
                     return $this->apiError(503, 'atproto_interactions_not_configured', 'AT Protocol interactions are not available.');
@@ -203,7 +203,7 @@ final class InteractionsController
             if ($accountDid === '') {
                 $accountDid = null;
             }
-            $accountDid ??= $this->runtime->preferences->forAccount($userId)['mirror_atproto_account_did'];
+            $accountDid ??= $this->runtime->community->preferences->forAccount($userId)['mirror_atproto_account_did'];
             if (AtprotoRemoteInteractions::supports($postId)) {
                 if ($this->runtime->federation->atprotoRemoteInteractions === null) {
                     return $this->apiError(503, 'atproto_interactions_not_configured', 'AT Protocol interactions are not available.');

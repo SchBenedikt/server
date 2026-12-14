@@ -96,7 +96,7 @@ final class ImportJobsTest extends TestCase
         self::assertSame(6, $job['progress']['total']);
         self::assertSame(0, $job['progress']['done']);
 
-        $processed = $this->server->runtime->importJobs->runBatch();
+        $processed = $this->server->runtime->community->importJobs->runBatch();
         self::assertSame(1, $processed);
 
         $detail = $this->server->json(
@@ -191,7 +191,7 @@ final class ImportJobsTest extends TestCase
         self::assertSame('cancelled', json_decode($cancelled->body, true)['job']['status']);
 
         // A cancelled job is never picked up by the worker.
-        self::assertSame(0, $this->server->runtime->importJobs->runBatch());
+        self::assertSame(0, $this->server->runtime->community->importJobs->runBatch());
         self::assertSame(0, (int) $this->server->runtime->database->fetchValue(
             'SELECT COUNT(*) FROM social_followed_hashtag WHERE user_id = :id',
             ['id' => 'alice'],
@@ -207,7 +207,7 @@ final class ImportJobsTest extends TestCase
         self::assertSame(200, $resumed->status, $resumed->body);
         self::assertSame('queued', json_decode($resumed->body, true)['job']['status']);
 
-        self::assertSame(1, $this->server->runtime->importJobs->runBatch());
+        self::assertSame(1, $this->server->runtime->community->importJobs->runBatch());
         $detail = json_decode($this->server->json(
             'GET',
             '/api/v1/host/import/jobs/' . $job['id'],
@@ -240,7 +240,7 @@ final class ImportJobsTest extends TestCase
         );
 
         $this->server->json('POST', '/api/v1/host/import/jobs/' . $job['id'] . '/resume', [], $this->cookies, $this->csrf);
-        self::assertSame(1, $this->server->runtime->importJobs->runBatch());
+        self::assertSame(1, $this->server->runtime->community->importJobs->runBatch());
 
         $detail = json_decode($this->server->json(
             'GET',
@@ -282,7 +282,7 @@ final class ImportJobsTest extends TestCase
             ['id' => $job['id']],
         );
 
-        self::assertSame(1, $this->server->runtime->importJobs->runBatch());
+        self::assertSame(1, $this->server->runtime->community->importJobs->runBatch());
         $row = $this->server->runtime->database->fetchOne(
             'SELECT status FROM account_import_job WHERE id = :id',
             ['id' => $job['id']],
@@ -303,7 +303,7 @@ final class ImportJobsTest extends TestCase
         // writing into a disabled account. A disabled session cannot read
         // the job back over HTTP, so the row itself is the evidence.
         $this->server->runtime->accountsAuth->accounts->disable('bob', 'admin');
-        self::assertSame(1, $this->server->runtime->importJobs->runBatch());
+        self::assertSame(1, $this->server->runtime->community->importJobs->runBatch());
 
         $row = $this->server->runtime->database->fetchOne(
             'SELECT status, error FROM account_import_job WHERE id = :id',
@@ -317,7 +317,7 @@ final class ImportJobsTest extends TestCase
         $bob = $this->server->runtime->accountsAuth->accounts->find('bob');
         self::assertNotNull($bob);
         try {
-            $this->server->runtime->importJobs->create($bob, $this->importDocument());
+            $this->server->runtime->community->importJobs->create($bob, $this->importDocument());
             self::fail('A disabled account must not queue an import.');
         } catch (\AlohaSocial\Server\Community\CommunityException $exception) {
             self::assertSame(403, $exception->status);
@@ -382,7 +382,7 @@ final class ImportJobsTest extends TestCase
         ];
 
         $job = $this->createJob($document);
-        self::assertSame(1, $this->server->runtime->importJobs->runBatch());
+        self::assertSame(1, $this->server->runtime->community->importJobs->runBatch());
 
         $db = $this->server->runtime->database;
         self::assertSame(1, (int) $db->fetchValue(

@@ -16,24 +16,7 @@ use AlohaSocial\Core\Platform\Clock\Clock;
 use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Service\Recommendation\RecommendationService;
 use AlohaSocial\Server\Admin\AdminService;
-use AlohaSocial\Server\Community\Announcements;
-use AlohaSocial\Server\Community\Archives;
-use AlohaSocial\Server\Community\Collections;
-use AlohaSocial\Server\Community\Drafts;
-use AlohaSocial\Server\Community\Exports;
-use AlohaSocial\Server\Community\FeaturedTags;
-use AlohaSocial\Server\Community\FollowRequests;
 use AlohaSocial\Server\Community\InstancePages;
-use AlohaSocial\Server\Community\ImportJobs;
-use AlohaSocial\Server\Community\Imports;
-use AlohaSocial\Server\Community\KokuaBoard;
-use AlohaSocial\Server\Community\LiveUpdates;
-use AlohaSocial\Server\Community\Memories;
-use AlohaSocial\Server\Community\PinnedPosts;
-use AlohaSocial\Server\Community\Preferences;
-use AlohaSocial\Server\Community\StarterPacks;
-use AlohaSocial\Server\Community\Stories;
-use AlohaSocial\Server\Community\Trends;
 use AlohaSocial\Server\Push\PushSender;
 use AlohaSocial\Server\Push\PushService;
 use AlohaSocial\Server\Recommendation\ForYouAdapter;
@@ -71,28 +54,12 @@ final readonly class Runtime
         public Clock $clock,
         public PostInteractions $interactions,
         public FederationRuntime $federation,
-        public LiveUpdates $liveUpdates,
+        public CommunityRuntime $community,
         public AdminService $admin,
         public InstancePages $instancePages,
         public PushService $pushSubscriptions,
         public PushSender $pushSender,
-        public Announcements $announcements,
-        public FeaturedTags $featuredTags,
-        public Trends $trends,
-        public Memories $memories,
-        public Stories $stories,
-        public Collections $collections,
-        public StarterPacks $starterPacks,
-        public Drafts $drafts,
-        public Archives $archives,
         public ForYouAdapter $forYou,
-        public Preferences $preferences,
-        public Exports $exports,
-        public Imports $imports,
-        public ImportJobs $importJobs,
-        public FollowRequests $followRequests,
-        public PinnedPosts $pinnedPosts,
-        public KokuaBoard $kokua,
         public SetupService $setup,
         public PostRevisionRepository $postRevisions,
         public Metrics $metrics,
