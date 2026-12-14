@@ -58,4 +58,10 @@ $assetVersion = static function (string $file): string {
         </section>
     </noscript>
 </div>
-<script type="module" src="/ui/app.js<?= $assetVersion('app.js') ?>"></script>
+<?php // No ?v= on the module entry: lazy chunks import "./app.js" without a
+      // query, and a different query string is a different ES module URL —
+      // the browser would execute the entry twice (two Vue apps, the second
+      // refusing to mount) and every lazy view (settings, admin) would
+      // render blank. Freshness comes from Cache-Control: no-cache on the
+      // static assets instead (see docker/apache.conf). ?>
+<script type="module" src="/ui/app.js"></script>
