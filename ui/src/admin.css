@@ -1456,8 +1456,8 @@
 
 .a-admin-error__context {
 	margin: 4px 0;
-	color: var(--muted);
-	font-family: var(--font-mono);
+	color: var(--a-muted);
+	font-family: var(--a-font-mono, ui-monospace, monospace);
 	font-size: 11.5px;
 	overflow-wrap: anywhere;
 }
