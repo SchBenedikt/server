@@ -464,6 +464,25 @@ final class ApplicationFactory
             $remoteDirectory,
         );
 
+        $adminRuntime = new AdminRuntime(
+            service: new AdminService(
+                $database,
+                $clock,
+                $accounts,
+                $passwordHasher,
+                $sessions,
+                $app,
+                $this->config,
+                $storage->s3Client,
+                $emailChange,
+                $instancePages,
+                $mailer,
+                $invitations,
+                $mailOutbox,
+            ),
+            instancePages: $instancePages,
+        );
+
         $recommendationRuntime = new RecommendationRuntime(
             service: $recommendationService,
             consent: $recommendationConsent,
@@ -638,22 +657,7 @@ final class ApplicationFactory
             federation: $federationRuntime,
             community: $communityRuntime,
             recommendation: $recommendationRuntime,
-            admin: new AdminService(
-                $database,
-                $clock,
-                $accounts,
-                $passwordHasher,
-                $sessions,
-                $app,
-                $this->config,
-                $storage->s3Client,
-                $emailChange,
-                $instancePages,
-                $mailer,
-                $invitations,
-                $mailOutbox,
-            ),
-            instancePages: $instancePages,
+            administration: $adminRuntime,
             postRevisions: new PdoPostRevisionRepository($database),
             metrics: $metrics,
             setup: new SetupService(

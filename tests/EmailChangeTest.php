@@ -226,7 +226,7 @@ final class EmailChangeTest extends TestCase
         self::assertSame(200, $response->status, $response->body);
         $token = $this->changeToken($server);
 
-        $server->runtime->admin->resetPassword('admin', 'alice', 'a-brand-new-password-1');
+        $server->runtime->administration->service->resetPassword('admin', 'alice', 'a-brand-new-password-1');
 
         self::assertNull($server->runtime->database->fetchValue(
             'SELECT pending_email FROM account WHERE id = :id',

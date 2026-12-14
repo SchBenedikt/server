@@ -119,7 +119,7 @@ final class MastodonInstanceTest extends TestCase
 
     public function testRulesProjectFromThePublishedRulesPage(): void
     {
-        $this->server->runtime->instancePages->save(
+        $this->server->runtime->administration->instancePages->save(
             'admin',
             'rules',
             'Community rules',
@@ -133,7 +133,7 @@ final class MastodonInstanceTest extends TestCase
         self::assertSame('Be kind.', $rules[0]['text']);
         self::assertSame('No spam or harassment.', $rules[1]['text']);
 
-        $this->server->runtime->instancePages->save('admin', 'rules', 'Community rules', 'Be kind.', false);
+        $this->server->runtime->administration->instancePages->save('admin', 'rules', 'Community rules', 'Be kind.', false);
         self::assertSame([], json_decode(
             $this->server->send('GET', self::PREFIX . '/instance/rules')->body,
             true,
@@ -146,7 +146,7 @@ final class MastodonInstanceTest extends TestCase
         self::assertSame(404, $hidden->status);
 
         $server = new TestServer(['mastodon_api' => true, 'publish_domain_blocks' => true]);
-        $server->runtime->admin->applyModeration('admin1', 'block_domain', 'evil.example', null, 'Spam network');
+        $server->runtime->administration->service->applyModeration('admin1', 'block_domain', 'evil.example', null, 'Spam network');
 
         $response = $server->send('GET', self::PREFIX . '/instance/domain_blocks');
         self::assertSame(200, $response->status, $response->body);

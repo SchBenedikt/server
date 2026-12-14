@@ -519,7 +519,7 @@ final class AccountLifecycleTest extends TestCase
         $server->createAccount('admin', 'admin@example.test', TestServer::PASSWORD, true);
         $server->createAccount('alice', 'alice@example.test');
 
-        $server->runtime->admin->disableUser('admin', 'alice');
+        $server->runtime->administration->service->disableUser('admin', 'alice');
 
         $actor = $server->send('GET', '/@alice', [
             'headers' => ['Accept' => 'application/activity+json'],
@@ -530,7 +530,7 @@ final class AccountLifecycleTest extends TestCase
         self::assertSame(404, $actor->status, $actor->body);
         self::assertSame(404, $webfinger->status, $webfinger->body);
 
-        $server->runtime->admin->enableUser('admin', 'alice');
+        $server->runtime->administration->service->enableUser('admin', 'alice');
 
         self::assertSame(200, $server->send('GET', '/@alice', [
             'headers' => ['Accept' => 'application/activity+json'],

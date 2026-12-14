@@ -14,8 +14,6 @@ use AlohaSocial\Core\Domain\Post\PostRevisionRepository;
 use AlohaSocial\Core\Http\Router;
 use AlohaSocial\Core\Platform\Clock\Clock;
 use AlohaSocial\Core\Platform\Db\Connection;
-use AlohaSocial\Server\Admin\AdminService;
-use AlohaSocial\Server\Community\InstancePages;
 use AlohaSocial\Server\Config\HostConfig;
 use AlohaSocial\Server\Federation\RemoteEngagement;
 use AlohaSocial\Server\Http\RateLimiter;
@@ -47,8 +45,7 @@ final readonly class Runtime
         public PostInteractions $interactions,
         public FederationRuntime $federation,
         public CommunityRuntime $community,
-        public AdminService $admin,
-        public InstancePages $instancePages,
+        public AdminRuntime $administration,
         public RecommendationRuntime $recommendation,
         public SetupService $setup,
         public PostRevisionRepository $postRevisions,

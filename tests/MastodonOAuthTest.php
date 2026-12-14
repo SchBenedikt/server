@@ -327,7 +327,7 @@ final class MastodonOAuthTest extends TestCase
         ], $session['cookies']);
         parse_str((string) parse_url((string) $pendingAuthorization->header('Location'), PHP_URL_QUERY), $pendingRedirect);
 
-        $server->runtime->admin->disableUser('admin', 'alice');
+        $server->runtime->administration->service->disableUser('admin', 'alice');
         $lateExchange = $server->form('/oauth/token', [
             'grant_type' => 'authorization_code',
             'client_id' => $app['client_id'],

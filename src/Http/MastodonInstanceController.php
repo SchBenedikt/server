@@ -74,7 +74,7 @@ final class MastodonInstanceController
                 return Response::json(['error' => 'domain_blocks are not published by this instance'], 404);
             }
 
-            return Response::json($this->runtime->admin->domainBlocks());
+            return Response::json($this->runtime->administration->service->domainBlocks());
         }
         if ($path === $prefix . '/instance/announcements') {
             return Response::json(array_map(
@@ -103,7 +103,7 @@ final class MastodonInstanceController
      */
     private function rules(): array
     {
-        $page = $this->runtime->instancePages->find('rules');
+        $page = $this->runtime->administration->instancePages->find('rules');
         if ($page === null) {
             return [];
         }
