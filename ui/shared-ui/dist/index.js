@@ -839,7 +839,7 @@ const Ke = ["aria-busy"], Qe = {
   for (const [o, n] of e)
     t[o] = n;
   return t;
-}, So = /* @__PURE__ */ X(ct, [["__scopeId", "data-v-f529dfce"]]), ut = ["aria-busy"], dt = { class: "aloha-notifications__header" }, ft = {
+}, So = /* @__PURE__ */ X(ct, [["__scopeId", "data-v-5de3573f"]]), ut = ["aria-busy"], dt = { class: "aloha-notifications__header" }, ft = {
   key: 0,
   class: "aloha-notifications__badge",
   "aria-live": "polite"
@@ -995,7 +995,7 @@ const Ke = ["aria-busy"], Qe = {
       ], 64))
     ], 8, ut));
   }
-}), qo = /* @__PURE__ */ X(Nt, [["__scopeId", "data-v-0a02883c"]]), Mt = ["aria-label"], Ft = { class: "aloha-post-card__header" }, Bt = { class: "aloha-post-card__author" }, Lt = ["datetime"], Rt = {
+}), qo = /* @__PURE__ */ X(Nt, [["__scopeId", "data-v-c786fca6"]]), Mt = ["aria-label"], Ft = { class: "aloha-post-card__header" }, Bt = { class: "aloha-post-card__author" }, Lt = ["datetime"], Rt = {
   key: 0,
   class: "aloha-post-card__warning"
 }, St = { class: "aloha-post-card__content" }, qt = {
@@ -1066,7 +1066,7 @@ const Ke = ["aria-busy"], Qe = {
       ], 8, Mt);
     };
   }
-}), be = /* @__PURE__ */ X(Gt, [["__scopeId", "data-v-4c582831"]]), Ht = ["aria-busy"], jt = {
+}), be = /* @__PURE__ */ X(Gt, [["__scopeId", "data-v-01db5440"]]), Ht = ["aria-busy"], jt = {
   key: 0,
   class: "aloha-composer__status",
   role: "status",
@@ -1240,7 +1240,7 @@ const _o = /* @__PURE__ */ z({
       ], 32))
     ], 8, Ht));
   }
-}), Vo = /* @__PURE__ */ X(_o, [["__scopeId", "data-v-bade1e38"]]), vo = ["aria-busy"], mo = {
+}), Vo = /* @__PURE__ */ X(_o, [["__scopeId", "data-v-866188ef"]]), vo = ["aria-busy"], mo = {
   key: 0,
   class: "aloha-post-detail__status",
   role: "status",
@@ -1292,7 +1292,7 @@ const _o = /* @__PURE__ */ z({
       ], 64))
     ], 8, vo));
   }
-}), Oo = /* @__PURE__ */ X(To, [["__scopeId", "data-v-4a8b69ef"]]), Io = ["aria-label", "aria-busy"], ko = {
+}), Oo = /* @__PURE__ */ X(To, [["__scopeId", "data-v-9fcf3b73"]]), Io = ["aria-label", "aria-busy"], ko = {
   key: 0,
   class: "aloha-timeline__status",
   role: "status",
@@ -1365,7 +1365,7 @@ const _o = /* @__PURE__ */ z({
       ], 64))
     ], 8, Io));
   }
-}), Do = /* @__PURE__ */ X(Mo, [["__scopeId", "data-v-9e35c466"]]);
+}), Do = /* @__PURE__ */ X(Mo, [["__scopeId", "data-v-af39db1b"]]);
 class Go {
   constructor(e = {}) {
     R(this, "apiBase");
