@@ -22,6 +22,9 @@ use AlohaSocial\Server\Support\CoreVersion;
 $root = dirname(__DIR__);
 require $root . '/vendor/autoload.php';
 
+// $argv is unset when register_argc_argv=Off; do not depend on that ini.
+$argv ??= [];
+
 $json = in_array('--json', array_slice($argv, 1), true);
 $externalChecks = in_array('--external', array_slice($argv, 1), true);
 

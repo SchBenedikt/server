@@ -29,6 +29,9 @@ declare(strict_types=1);
 $root = dirname(__DIR__);
 require $root . '/vendor/autoload.php';
 
+// $argv is unset when register_argc_argv=Off; do not depend on that ini.
+$argv ??= [];
+
 if (PHP_SAPI !== 'cli') {
     fwrite(STDERR, "Run this from the command line.\n");
     exit(2);

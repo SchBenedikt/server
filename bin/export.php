@@ -15,6 +15,9 @@ use AlohaSocial\Server\Support\InstanceExport;
 $root = dirname(__DIR__);
 require $root . '/vendor/autoload.php';
 
+// $argv is unset when register_argc_argv=Off; do not depend on that ini.
+$argv ??= [];
+
 $output = null;
 $decrypt = null;
 $passphraseFile = null;
