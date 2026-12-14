@@ -3,7 +3,7 @@
  * SPDX-FileCopyrightText: 2026 Aloha Social contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useHostBridge } from '@alohasocial/ui';
 import type { AlohaHostBridge } from './bridge';
 import { adminSession, clearBridgeSession, moderatorSession, SESSION_EXPIRED_EVENT } from './bridge';
@@ -56,7 +56,7 @@ import { applyDensity } from './lib/density';
 import { useLiveUpdates } from './lib/live';
 import { initRouter, navigate, route, routeTitle } from './lib/router';
 import { t } from './lib/i18n';
-import { appState, initTheme, openComposer, setInstance, setSearchSeed, setSession, setUnread, toggleTheme } from './lib/state';
+import { appState, initTheme, setInstance, setSession, setUnread, toggleTheme } from './lib/state';
 import type { Account } from './lib/types';
 
 const bridge = useHostBridge() as AlohaHostBridge;
@@ -66,43 +66,12 @@ initTheme();
 
 let stopRouter: (() => void) | null = null;
 let unreadTimer = 0;
-const searchQuery = ref('');
 const topbarHandle = computed(() => appState.session.user?.handle ?? '');
 const topbarName = computed(() => (
 	appState.session.user?.displayName
 	|| appState.session.profile?.display_name
 	|| topbarHandle.value
 ));
-// The unread badge is visible text, so the accessible name must carry the
-// same count or axe's label-content-name-mismatch fires whenever unread > 0.
-const notificationsLabel = computed(() => {
-	if (appState.unread <= 0) {
-		return t('nav.notifications');
-	}
-
-	const count = appState.unread > 9 ? '9+' : appState.unread;
-	return `${t('nav.notifications')} — ${t('notif.unreadCount', { count })}`;
-});
-
-function submitSearch(): void {
-	const query = searchQuery.value.trim();
-	if (query === '') {
-		navigate('/search');
-		return;
-	}
-
-	setSearchSeed(query);
-	navigate('/search');
-}
-
-function compose(): void {
-	if (appState.session.user === null) {
-		window.location.assign('/login');
-		return;
-	}
-
-	openComposer();
-}
 
 // Live updates run for the whole shell so every route sees new posts and
 // deletions, not only the home timeline.
@@ -316,47 +285,6 @@ watch(() => appState.instance?.name, (name) => {
 		<div v-if="offline" class="a-offline" role="status">
 			{{ t('chrome.offline') }}
 		</div>
-		<header class="a-topbar">
-			<a class="a-topbar__brand" href="#/" :title="appState.instance?.name ?? 'Aloha Social'">
-				<span class="a-topbar__mark" aria-hidden="true"><img :src="'/ui/brand/aloha-mark.svg'" alt="" /></span>
-				<strong>{{ appState.instance?.name ?? 'Aloha Social' }}</strong>
-			</a>
-
-			<form class="a-topbar__search" role="search" @submit.prevent="submitSearch">
-				<AppIcon name="search" :size="18" />
-				<input
-					v-model="searchQuery"
-					type="search"
-					:placeholder="t('chrome.search')"
-					:aria-label="t('chrome.search')"
-					autocomplete="off"
-				/>
-			</form>
-
-			<nav class="a-topbar__nav" :aria-label="t('chrome.primaryNav')">
-				<a href="#/" :class="{ 'is-active': route.name === 'home' }">{{ t('nav.home') }}</a>
-				<a href="#/explore" :class="{ 'is-active': route.name === 'explore' }">{{ t('nav.explore') }}</a>
-				<a href="#/notifications" :class="{ 'is-active': route.name === 'notifications' }">{{ t('nav.notifications') }}</a>
-			</nav>
-
-			<div class="a-topbar__actions">
-				<button type="button" class="a-btn a-btn--primary a-btn--small a-topbar__create" @click="compose">
-					<AppIcon name="plus" :size="16" /> {{ t('chrome.create') }}
-				</button>
-				<a href="#/notifications" class="a-topbar__icon" :aria-label="notificationsLabel" :title="t('nav.notifications')">
-					<AppIcon name="bell" :size="20" />
-					<span v-if="appState.unread > 0" class="a-topbar__badge">{{ appState.unread > 9 ? '9+' : appState.unread }}</span>
-				</a>
-				<a href="#/messages" class="a-topbar__icon" :aria-label="t('nav.messages')" :title="t('nav.messages')">
-					<AppIcon name="message" :size="20" />
-				</a>
-				<a v-if="appState.session.user !== null" :href="`#/u/${encodeURIComponent(topbarHandle)}`" class="a-topbar__me" :title="topbarName">
-					<Avatar :id="topbarHandle" :name="topbarName" :size="30" />
-				</a>
-				<a v-else class="a-btn a-btn--primary a-btn--small" href="/login">{{ t('common.signIn') }}</a>
-			</div>
-		</header>
-
 		<div class="a-shell">
 			<div class="a-shell__ambient" aria-hidden="true">
 			<span class="a-shell__glow a-shell__glow--one" />
