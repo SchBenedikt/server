@@ -529,12 +529,6 @@ parameters:
 			path: src/Interactions/PostInteractions.php
 
 		-
-			message: '#^Caught class AlohaSocial\\Core\\Domain\\Atproto\\AtprotoAccountNotConnectedException not found\.$#'
-			identifier: class.notFound
-			count: 2
-			path: src/Interactions/PostInteractions.php
-
-		-
 			message: '#^Negated boolean expression is always true\.$#'
 			identifier: booleanNot.alwaysTrue
 			count: 1
