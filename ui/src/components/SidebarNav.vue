@@ -53,6 +53,11 @@ const primaryItems = computed(() => primaryCatalogItems(canAccess).map((item) =>
 	href: itemHref(item),
 })));
 
+// Between 901px and 1100px the rail search is hidden and the mobile head
+// is not shown, so the icon sidebar carries its own search entry unless
+// the user already pinned Search to the primary items.
+const searchInPrimary = computed(() => primaryItems.value.some((item) => item.id === 'search'));
+
 // The unread badge is visible text, so the accessible name must carry the
 // same count or axe's label-content-name-mismatch fires whenever unread > 0.
 const unreadBadge = computed(() => (appState.unread > 9 ? '9+' : appState.unread));
@@ -231,6 +236,18 @@ onUnmounted(() => {
 					>{{ appState.unread > 9 ? '9+' : appState.unread }}</span>
 				</span>
 				<span>{{ labelFor(item) }}</span>
+			</a>
+			<a
+				v-if="!searchInPrimary"
+				href="#/search"
+				class="a-nav__item a-sidebar__search"
+				:class="{ 'a-nav__item--active': isActive('search') }"
+				:aria-label="t('nav.search')"
+				:aria-current="isActive('search') ? 'page' : undefined"
+				:title="t('nav.search')"
+			>
+				<span class="a-nav__icon"><AppIcon name="search" :size="21" /></span>
+				<span>{{ t('nav.search') }}</span>
 			</a>
 		</nav>
 
