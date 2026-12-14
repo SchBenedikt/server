@@ -132,11 +132,11 @@ final class RemoteLikeCountTest extends TestCase
         $server = new TestServer();
         $objectId = 'https://remote.example/objects/no-counts';
 
-        $server->runtime->remoteEngagement->remember($objectId, [
+        $server->runtime->federation->remoteEngagement->remember($objectId, [
             'post' => ['id' => $objectId, 'content' => 'No counters'],
         ]);
 
-        self::assertSame([], $server->runtime->remoteEngagement->counts([$objectId]));
+        self::assertSame([], $server->runtime->federation->remoteEngagement->counts([$objectId]));
     }
 
     public function testPartialRefreshKeepsPreviouslyKnownCounters(): void
@@ -144,14 +144,14 @@ final class RemoteLikeCountTest extends TestCase
         $server = new TestServer();
         $objectId = 'https://remote.example/objects/partial';
 
-        $server->runtime->remoteEngagement->rememberCounts($objectId, [
+        $server->runtime->federation->remoteEngagement->rememberCounts($objectId, [
             'likes' => 7,
             'boosts' => 2,
             'replies' => 1,
         ]);
-        $server->runtime->remoteEngagement->rememberCounts($objectId, ['replies' => 9]);
+        $server->runtime->federation->remoteEngagement->rememberCounts($objectId, ['replies' => 9]);
 
-        $counts = $server->runtime->remoteEngagement->counts([$objectId])[$objectId];
+        $counts = $server->runtime->federation->remoteEngagement->counts([$objectId])[$objectId];
         self::assertSame(7, $counts['likes']);
         self::assertSame(2, $counts['boosts']);
         self::assertSame(9, $counts['replies']);
@@ -185,7 +185,7 @@ final class RemoteLikeCountTest extends TestCase
             . " VALUES ('f-counters', 'alice', :actor, 'https://remote.example/inbox', '2026-11-20T10:00:00Z', 'accepted')",
             ['actor' => $actorId],
         );
-        $server->runtime->remoteEngagement->remember($objectId, [
+        $server->runtime->federation->remoteEngagement->remember($objectId, [
             'post' => [
                 'id' => $objectId,
                 'favourites_count' => 12,

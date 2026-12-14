@@ -143,7 +143,7 @@ final class HostPagesController
         // Local readiness only: external origin checks need the instance to
         // be reachable already, which a first-run wizard cannot assume. The
         // locked view never shows the form, so it skips the checks entirely.
-        $checks = $tokenValid ? $this->runtime->preflight->run(false)['checks'] : [];
+        $checks = $tokenValid ? $this->runtime->federation->preflight->run(false)['checks'] : [];
 
         return [
             'instance' => $this->runtime->config->instanceName,
@@ -724,7 +724,7 @@ final class HostPagesController
             // A native PDS alone does not make external publishing available.
             'atproto' => $account !== null
                 && $this->runtime->config->atprotoPublish
-                && $this->runtime->blueskyAccounts->status($account->id)['connected'] === true,
+                && $this->runtime->federation->blueskyAccounts->status($account->id)['connected'] === true,
             'appShell' => true,
         ], 'App', 200, null, [
             'Content-Security-Policy' => "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self'; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",

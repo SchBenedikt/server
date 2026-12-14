@@ -256,7 +256,7 @@ final class AdminApiController
         if ($method === 'GET' && $path === self::PREFIX . '/preflight') {
             $external = $request->queryParam('external');
             return Response::json(
-                $this->runtime->preflight->run(!in_array($external, ['0', 'false'], true)),
+                $this->runtime->federation->preflight->run(!in_array($external, ['0', 'false'], true)),
             );
         }
 

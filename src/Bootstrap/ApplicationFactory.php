@@ -464,6 +464,65 @@ final class ApplicationFactory
             $remoteDirectory,
         );
 
+        $federationRuntime = new FederationRuntime(
+            remoteDirectory: $remoteDirectory,
+            remotePostAccess: new RemotePostAccess(
+                new PdoFollowingRepository($database),
+                new PdoBlockRepository($database),
+                new PdoInboundBlockRepository($database),
+            ),
+            remoteEngagement: new RemoteEngagement($database, $clock),
+            remoteEngagementRefresher: new RemoteEngagementRefresher(
+                $database,
+                new RemoteEngagement($database, $clock),
+                $remoteDirectory,
+                $clock,
+            ),
+            remoteReactions: new RemoteReactions(
+                $database,
+                $app->reactions,
+                $remotePostImporter,
+            ),
+            remoteReplies: new RemoteReplies(
+                $database,
+                $app->posts,
+                new ActivityFactory($this->config->coreConfig(), $app->media),
+                $remoteDirectory,
+                $app->reactions,
+                $remotePostImporter,
+            ),
+            remoteActorProfiles: $remoteActorProfiles,
+            federatedTimeline: new FederatedTimeline(
+                $database,
+                new RemoteEngagement($database, $clock),
+                $app->media,
+                $remoteActorProfiles,
+            ),
+            blueskyAccounts: $blueskyAccounts,
+            preflight: new FederationPreflight(
+                $this->config,
+                $database,
+                $httpClient,
+                $clock,
+                new MigrationRunner($database, $clock, Migrations::all()),
+            ),
+            atprotoOAuth: new AtprotoOAuthService($database, $httpClient, $this->secretBox(), $clock, $targetGuard, $blueskyAccounts, $this->config),
+            pds: $app->pds,
+            pdsRepository: $pdsRepository,
+            atprotoReconciler: $atprotoJetstream === null
+                ? null
+                : new AtprotoReconciler($database, $clock, $atprotoJetstream->name()),
+            atprotoBackoff: $atprotoBackoff,
+            atprotoRemoteInteractions: $app->atprotoInteractions === null ? null : new AtprotoRemoteInteractions(
+                $database,
+                $atprotoInboundRepository,
+                $app->atprotoInteractions,
+                $atprotoTargetPolicy,
+                $atprotoJetstream?->name() ?? JetstreamEventSource::NAME,
+            ),
+            atprotoHandleVerifier: new HandleVerifier($httpClient, $targetGuard),
+        );
+
         return new Runtime(
             config: $this->config,
             database: $database,
@@ -510,12 +569,7 @@ final class ApplicationFactory
             view: new View($this->root . '/resources/views'),
             clock: $clock,
             interactions: $interactions,
-            remoteDirectory: $remoteDirectory,
-            remotePostAccess: new RemotePostAccess(
-                new PdoFollowingRepository($database),
-                new PdoBlockRepository($database),
-                new PdoInboundBlockRepository($database),
-            ),
+            federation: $federationRuntime,
             admin: new AdminService(
                 $database,
                 $clock,
@@ -564,33 +618,6 @@ final class ApplicationFactory
                 new FeedInterests($database, $clock),
                 new ForYouFeed($database, $clock),
             ),
-            remoteEngagement: new RemoteEngagement($database, $clock),
-            remoteEngagementRefresher: new RemoteEngagementRefresher(
-                $database,
-                new RemoteEngagement($database, $clock),
-                $remoteDirectory,
-                $clock,
-            ),
-            remoteReactions: new RemoteReactions(
-                $database,
-                $app->reactions,
-                $remotePostImporter,
-            ),
-            remoteReplies: new RemoteReplies(
-                $database,
-                $app->posts,
-                new ActivityFactory($this->config->coreConfig(), $app->media),
-                $remoteDirectory,
-                $app->reactions,
-                $remotePostImporter,
-            ),
-            remoteActorProfiles: $remoteActorProfiles,
-            federatedTimeline: new FederatedTimeline(
-                $database,
-                new RemoteEngagement($database, $clock),
-                $app->media,
-                $remoteActorProfiles,
-            ),
             liveUpdates: new LiveUpdates($database, $clock, $socialGraph),
             preferences: $preferences,
             exports: new Exports($database, $clock, $preferences, $this->config),
@@ -618,31 +645,8 @@ final class ApplicationFactory
                 $passwordHasher,
                 $clock,
             ),
-            blueskyAccounts: $blueskyAccounts,
-            preflight: new FederationPreflight(
-                $this->config,
-                $database,
-                $httpClient,
-                $clock,
-                new MigrationRunner($database, $clock, Migrations::all()),
-            ),
-            atprotoOAuth: new AtprotoOAuthService($database, $httpClient, $this->secretBox(), $clock, $targetGuard, $blueskyAccounts, $this->config),
-            pds: $app->pds,
-            pdsRepository: $pdsRepository,
             recommendations: $recommendationService,
             recommendationConsent: $recommendationConsent,
-            atprotoReconciler: $atprotoJetstream === null
-                ? null
-                : new AtprotoReconciler($database, $clock, $atprotoJetstream->name()),
-            atprotoBackoff: $atprotoBackoff,
-            atprotoRemoteInteractions: $app->atprotoInteractions === null ? null : new AtprotoRemoteInteractions(
-                $database,
-                $atprotoInboundRepository,
-                $app->atprotoInteractions,
-                $atprotoTargetPolicy,
-                $atprotoJetstream?->name() ?? JetstreamEventSource::NAME,
-            ),
-            atprotoHandleVerifier: new HandleVerifier($httpClient, $targetGuard),
         );
     }
 

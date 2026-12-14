@@ -89,7 +89,7 @@ final class RemoteEngagementRefresherTest extends TestCase
             'replies_count' => 2,
             'reblogs_count' => 1,
         ]);
-        $refreshed = $server->runtime->remoteEngagementRefresher->refresh(10);
+        $refreshed = $server->runtime->federation->remoteEngagementRefresher->refresh(10);
 
         self::assertSame(1, $refreshed);
         self::assertSame(
@@ -99,7 +99,7 @@ final class RemoteEngagementRefresherTest extends TestCase
         self::assertSame([], $server->runtime->database->fetchAll(
             'SELECT object_id FROM remote_engagement_request',
         ));
-        $counts = $server->runtime->remoteEngagement->counts([$objectId])[$objectId];
+        $counts = $server->runtime->federation->remoteEngagement->counts([$objectId])[$objectId];
         self::assertSame(7, $counts['likes']);
         self::assertSame(1, $counts['boosts']);
         self::assertSame(2, $counts['replies']);
@@ -116,7 +116,7 @@ final class RemoteEngagementRefresherTest extends TestCase
         $this->seedRemotePost($server, $queuedId, 'https://mastodon.test/users/alice');
         $this->seedRemotePost($server, $scanId, 'https://mastodon.test/users/bob');
 
-        $server->runtime->remoteEngagementRefresher->requestRefresh([$queuedId]);
+        $server->runtime->federation->remoteEngagementRefresher->requestRefresh([$queuedId]);
 
         $http->json('https://mastodon.test/api/v1/statuses/200', [
             'id' => '200',
@@ -132,15 +132,15 @@ final class RemoteEngagementRefresherTest extends TestCase
         ]);
 
         // A budget of one must go to the visible post, not the newer scan row.
-        $refreshed = $server->runtime->remoteEngagementRefresher->refresh(1);
+        $refreshed = $server->runtime->federation->remoteEngagementRefresher->refresh(1);
 
         self::assertSame(1, $refreshed);
         self::assertSame(
             ['https://mastodon.test/api/v1/statuses/200'],
             $http->requests,
         );
-        self::assertArrayHasKey($queuedId, $server->runtime->remoteEngagement->counts([$queuedId]));
-        self::assertArrayNotHasKey($scanId, $server->runtime->remoteEngagement->counts([$scanId]));
+        self::assertArrayHasKey($queuedId, $server->runtime->federation->remoteEngagement->counts([$queuedId]));
+        self::assertArrayNotHasKey($scanId, $server->runtime->federation->remoteEngagement->counts([$scanId]));
     }
 
     public function testAgeAdaptiveTtlSkipsFreshOldPosts(): void
@@ -172,7 +172,7 @@ final class RemoteEngagementRefresherTest extends TestCase
             'reblogs_count' => 0,
         ]);
 
-        $refreshed = $server->runtime->remoteEngagementRefresher->refresh(10);
+        $refreshed = $server->runtime->federation->remoteEngagementRefresher->refresh(10);
 
         // The six-year-old post earns the 8x TTL and stays fresh; only the
         // young post is re-fetched.
@@ -187,7 +187,7 @@ final class RemoteEngagementRefresherTest extends TestCase
     {
         $server = new TestServer();
 
-        $server->runtime->remoteEngagementRefresher->requestRefresh([
+        $server->runtime->federation->remoteEngagementRefresher->requestRefresh([
             'https://remote.example/objects/1',
             'https://remote.example/objects/1',
             'not a url at all::::',

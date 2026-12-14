@@ -35,7 +35,7 @@ if ($reset) {
         'DELETE FROM social_atproto_sync_checkpoint WHERE source = :source',
         ['source' => $source],
     );
-    $runtime->atprotoBackoff?->recordSuccess();
+    $runtime->federation->atprotoBackoff?->recordSuccess();
 
     if ($json) {
         fwrite(STDOUT, json_encode(['reset' => true, 'source' => $source], JSON_THROW_ON_ERROR) . "\n");
@@ -83,7 +83,7 @@ $report = [
     'stale' => $checkpoint?->stale ?? false,
     'reconcile_required' => $checkpoint?->reconcileRequired ?? false,
     'last_error' => $checkpoint?->lastError,
-    'backoff_ready' => $runtime->atprotoBackoff?->ready() ?? true,
+    'backoff_ready' => $runtime->federation->atprotoBackoff?->ready() ?? true,
     'records' => $records,
 ];
 

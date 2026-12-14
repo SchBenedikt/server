@@ -110,7 +110,7 @@ final class HostApisController
             $cursor = is_string($cursor) && $cursor !== '' ? $cursor : null;
 
             try {
-                return Response::json($this->runtime->remoteDirectory->lookup($handle, $cursor));
+                return Response::json($this->runtime->federation->remoteDirectory->lookup($handle, $cursor));
             } catch (RemoteDirectoryException $exception) {
                 return $this->apiError($exception->status, $exception->errorCode, $exception->getMessage());
             } catch (Throwable) {
@@ -172,13 +172,13 @@ final class HostApisController
             }
 
             try {
-                $thread = $this->runtime->remoteDirectory->remotePost($id);
+                $thread = $this->runtime->federation->remoteDirectory->remotePost($id);
 
                 // Keep the origin's public counters so feed cards can show the
                 // real totals without fetching the thread again.
                 $objectId = (string) $thread['post']['id'];
                 $thread = $this->withLocalReplies($thread, $id, $objectId, $session?->userId());
-                $this->runtime->remoteEngagement->remember($objectId, $thread);
+                $this->runtime->federation->remoteEngagement->remember($objectId, $thread);
 
                 return Response::json($thread);
             } catch (RemoteDirectoryException $exception) {
@@ -228,7 +228,7 @@ final class HostApisController
             $cursor = is_string($cursor) && $cursor !== '' ? $cursor : null;
 
             try {
-                return Response::json($this->runtime->remoteDirectory->remoteConnections($handle, $type, $cursor));
+                return Response::json($this->runtime->federation->remoteDirectory->remoteConnections($handle, $type, $cursor));
             } catch (RemoteDirectoryException $exception) {
                 return $this->apiError($exception->status, $exception->errorCode, $exception->getMessage());
             } catch (Throwable) {
@@ -262,7 +262,7 @@ final class HostApisController
             $cursor = is_string($cursor) && $cursor !== '' ? $cursor : null;
 
             try {
-                return Response::json($this->runtime->remoteDirectory->search($query, $type, $network, $cursor));
+                return Response::json($this->runtime->federation->remoteDirectory->search($query, $type, $network, $cursor));
             } catch (RemoteDirectoryException $exception) {
                 return $this->apiError($exception->status, $exception->errorCode, $exception->getMessage());
             } catch (Throwable) {
@@ -292,7 +292,7 @@ final class HostApisController
             $cursor = is_string($cursor) && $cursor !== '' ? $cursor : null;
 
             try {
-                return Response::json($this->runtime->remoteDirectory->remoteEngagement($id, $type, $cursor));
+                return Response::json($this->runtime->federation->remoteDirectory->remoteEngagement($id, $type, $cursor));
             } catch (RemoteDirectoryException $exception) {
                 return $this->apiError($exception->status, $exception->errorCode, $exception->getMessage());
             } catch (Throwable) {
@@ -312,9 +312,9 @@ final class HostApisController
                 }
 
                 if (AtprotoRemoteInteractions::supports($id)) {
-                    if ($viewerId !== null && $this->runtime->atprotoRemoteInteractions !== null) {
+                    if ($viewerId !== null && $this->runtime->federation->atprotoRemoteInteractions !== null) {
                         try {
-                            $remote[$id] = $this->runtime->atprotoRemoteInteractions->forUser($viewerId, $id);
+                            $remote[$id] = $this->runtime->federation->atprotoRemoteInteractions->forUser($viewerId, $id);
                         } catch (AtprotoInteractionRejectedException) {
                             // Only currently followed, live and unblocked AT records are visible here.
                         }
@@ -330,7 +330,7 @@ final class HostApisController
                             // including one whose author is not followed; the
                             // like action itself is no longer gated.
                             $remote[$id] = $this->remoteInteraction(
-                                $this->runtime->remoteReactions->snapshotFor($viewerId, $id),
+                                $this->runtime->federation->remoteReactions->snapshotFor($viewerId, $id),
                             );
                         } catch (ReactionException) {
                             // Core applies follow, visibility and block policy; unavailable items are omitted.
@@ -355,9 +355,9 @@ final class HostApisController
             // older than the view TTL; the worker drains the queue, so the
             // response never waits on a remote origin.
             if ($remote !== []) {
-                $stale = $this->runtime->remoteEngagement->staleObjects(array_keys($remote), 60);
+                $stale = $this->runtime->federation->remoteEngagement->staleObjects(array_keys($remote), 60);
                 if ($stale !== []) {
-                    $this->runtime->remoteEngagementRefresher->requestRefresh($stale);
+                    $this->runtime->federation->remoteEngagementRefresher->requestRefresh($stale);
                 }
             }
 
@@ -409,7 +409,7 @@ final class HostApisController
                 );
             }
 
-            return Response::json($this->runtime->federatedTimeline->page(
+            return Response::json($this->runtime->federation->federatedTimeline->page(
                 $request->queryInt('limit', 20, 1, 40),
                 is_string($before) && $before !== '' ? $before : null,
                 is_string($beforeId) && $beforeId !== '' ? $beforeId : null,
@@ -469,7 +469,7 @@ final class HostApisController
                 }
 
                 try {
-                    $remote = $this->runtime->remoteDirectory->remotePost($objectId);
+                    $remote = $this->runtime->federation->remoteDirectory->remotePost($objectId);
                 } catch (Throwable) {
                     // A removed, private or not-yet-fetched quote target stays
                     // an empty card rather than failing the whole feed.
@@ -537,7 +537,7 @@ final class HostApisController
             // descendant. Prefer the remote representation instead of showing
             // the same reply twice.
             try {
-                $noteUrl = $this->runtime->remoteReplies->noteUrlFor($postId);
+                $noteUrl = $this->runtime->federation->remoteReplies->noteUrlFor($postId);
             } catch (Throwable) {
                 $noteUrl = '';
             }
@@ -599,7 +599,7 @@ final class HostApisController
             : ($repository->findByActivityId($id) ?? $repository->findPostByObjectId($id));
         if (!$post instanceof RemotePost
             || $post->deletedAt !== null
-            || !$this->runtime->remotePostAccess->viewerMayRead($post, $viewerId)
+            || !$this->runtime->federation->remotePostAccess->viewerMayRead($post, $viewerId)
         ) {
             return null;
         }
@@ -625,7 +625,7 @@ final class HostApisController
         // A federated post carries its origin's public totals. Without them a
         // feed card can only show zero likes and zero replies, because the
         // local tables know nothing about reactions on another server.
-        $engagement = $this->runtime->remoteEngagement->counts([$id, $post->objectId]);
+        $engagement = $this->runtime->federation->remoteEngagement->counts([$id, $post->objectId]);
         $counts = $engagement[$id] ?? $engagement[$post->objectId] ?? null;
         if ($counts !== null) {
             $presented['likes_count'] = $counts['likes'];
@@ -727,7 +727,7 @@ final class HostApisController
     public function remoteInteractionWithCounts(array $interaction, string $objectId): array
     {
         $result = $this->remoteInteraction($interaction);
-        $cached = $this->runtime->remoteEngagement->counts([$objectId])[$objectId] ?? null;
+        $cached = $this->runtime->federation->remoteEngagement->counts([$objectId])[$objectId] ?? null;
         if ($cached !== null) {
             $result['favourites_count'] = max((int) $cached['likes'], $result['favourited'] ? 1 : 0);
             $result['reblogs_count'] = max((int) $cached['boosts'], $result['reblogged'] ? 1 : 0);
@@ -767,7 +767,7 @@ final class HostApisController
             $lookup[] = $aliases[$id];
         }
 
-        $counts = $this->runtime->remoteEngagement->counts(array_values(array_unique($lookup)));
+        $counts = $this->runtime->federation->remoteEngagement->counts(array_values(array_unique($lookup)));
         foreach ($remote as $id => $interaction) {
             $cached = $counts[$id] ?? $counts[$aliases[$id]] ?? null;
             if ($cached === null) {

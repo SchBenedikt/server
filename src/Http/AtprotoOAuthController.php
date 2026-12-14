@@ -20,7 +20,7 @@ final class AtprotoOAuthController
     public function handle(Request $request, ?AuthenticatedSession $session): ?Response
     {
         if ($request->method === 'GET' && $request->path === '/oauth/atproto/client-metadata.json') {
-            return Response::json($this->runtime->atprotoOAuth->clientMetadata(), 200, ['Cache-Control' => 'public, max-age=300']);
+            return Response::json($this->runtime->federation->atprotoOAuth->clientMetadata(), 200, ['Cache-Control' => 'public, max-age=300']);
         }
         if ($request->method === 'POST' && $request->path === '/api/v1/host/bluesky/oauth') {
             $userId = $session?->userId();
@@ -28,7 +28,7 @@ final class AtprotoOAuthController
             $body = json_decode($request->body, true);
             $handle = is_array($body) && is_string($body['handle'] ?? null) ? $body['handle'] : '';
             try {
-                $url = $this->runtime->atprotoOAuth->begin($userId, $session->session->idHash, $handle);
+                $url = $this->runtime->federation->atprotoOAuth->begin($userId, $session->session->idHash, $handle);
                 return Response::json(['authorization_url' => $url]);
             } catch (BlueskyException $error) {
                 return Response::json(['error' => ['code' => $error->errorCode, 'message' => $error->getMessage()]], $error->status);
@@ -42,7 +42,7 @@ final class AtprotoOAuthController
             $denial = $request->queryParam('error');
             try {
                 if ($denial !== null) throw new BlueskyException(400, 'bluesky_oauth_denied', 'Bluesky authorization was cancelled.');
-                $this->runtime->atprotoOAuth->complete(
+                $this->runtime->federation->atprotoOAuth->complete(
                     $userId,
                     $session->session->idHash,
                     (string) $request->queryParam('state', ''),

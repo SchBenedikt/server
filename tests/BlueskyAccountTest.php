@@ -313,7 +313,7 @@ final class BlueskyAccountTest extends TestCase
         $this->server->createAccount('alice', 'alice@example.test');
         $this->server->createAccount('bob', 'bob@example.test');
 
-        $this->bluesky = $this->server->runtime->blueskyAccounts;
+        $this->bluesky = $this->server->runtime->federation->blueskyAccounts;
     }
 
     public function testConnectDiscoversThePdsAndKeepsTokensSealed(): void
@@ -917,7 +917,7 @@ final class BlueskyAccountTest extends TestCase
         $this->server->createAccount('alice', 'alice@example.test');
         $pds = new \AlohaSocial\Core\Domain\Atproto\Pds\NativePdsService(
             $this->server->config->coreConfig(),
-            $this->server->runtime->pdsRepository,
+            $this->server->runtime->federation->pdsRepository,
             \AlohaSocial\Core\Security\OpenSslSecretBox::fromBase64Key(
                 $this->server->config->secretKey ?? trim((string) file_get_contents($this->server->config->secretKeyFile)),
             ),
@@ -926,7 +926,7 @@ final class BlueskyAccountTest extends TestCase
             null,
         );
         $nativeIdentity = $pds->createIdentity('alice');
-        $this->server->runtime->blueskyAccounts->connect('alice', 'alice.bsky.social', 'abcd-efgh-ijkl-mnop');
+        $this->server->runtime->federation->blueskyAccounts->connect('alice', 'alice.bsky.social', 'abcd-efgh-ijkl-mnop');
         $auth = $this->server->signIn('alice');
         $post = $this->server->runtime->app->posts->create(new CreatePost('alice', 'identity selection target'));
         $published = $this->server->json('POST', '/api/v1/host/bluesky/publish', [
@@ -1198,7 +1198,7 @@ final class BlueskyAccountTest extends TestCase
             }
         });
         $disabled->createAccount('alice', 'alice-disabled@example.test');
-        $disabled->runtime->blueskyAccounts->connect('alice', 'alice.bsky.social', 'abcd-efgh-ijkl-mnop');
+        $disabled->runtime->federation->blueskyAccounts->connect('alice', 'alice.bsky.social', 'abcd-efgh-ijkl-mnop');
         $post = $disabled->runtime->app->posts->create(new CreatePost('alice', 'previously published'));
         $disabled->runtime->database->execute(
             'INSERT INTO social_atproto_publication'

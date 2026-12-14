@@ -60,7 +60,7 @@ final class AtprotoSessionController
             return null;
         }
 
-        if (!$this->runtime->config->atprotoPds || $this->runtime->pds === null) {
+        if (!$this->runtime->config->atprotoPds || $this->runtime->federation->pds === null) {
             return $this->error(501, 'NotEnabled', 'This instance does not host an AT Protocol PDS.');
         }
 
@@ -87,7 +87,7 @@ final class AtprotoSessionController
     {
         if (!str_starts_with($request->path, '/xrpc/')
             || !$this->runtime->config->atprotoPds
-            || $this->runtime->pds === null
+            || $this->runtime->federation->pds === null
         ) {
             return $request;
         }
@@ -160,7 +160,7 @@ final class AtprotoSessionController
             );
         }
 
-        $identity = $this->runtime->pdsRepository->identityForUser($account->id);
+        $identity = $this->runtime->federation->pdsRepository->identityForUser($account->id);
         if ($identity === null) {
             return $this->error(
                 409,
@@ -193,7 +193,7 @@ final class AtprotoSessionController
             return $this->error(401, 'AuthenticationRequired', 'The account is not active.');
         }
 
-        $identity = $this->runtime->pdsRepository->identityForUser($account->id);
+        $identity = $this->runtime->federation->pdsRepository->identityForUser($account->id);
         if ($identity === null) {
             return $this->error(409, 'RepoNotFound', 'This account has no AT Protocol repository.');
         }
@@ -207,7 +207,7 @@ final class AtprotoSessionController
         ];
 
         try {
-            $payload['didDoc'] = $this->runtime->pds?->resolveDid($identity->did);
+            $payload['didDoc'] = $this->runtime->federation->pds?->resolveDid($identity->did);
         } catch (\Throwable) {
             // A DID document is helpful but not required to keep an already
             // authenticated client session alive.
@@ -237,7 +237,7 @@ final class AtprotoSessionController
             return $this->error(401, 'AuthenticationRequired', 'The account is not active.');
         }
 
-        $identity = $this->runtime->pdsRepository->identityForUser($account->id);
+        $identity = $this->runtime->federation->pdsRepository->identityForUser($account->id);
         if ($identity === null) {
             return $this->error(409, 'RepoNotFound', 'This account has no AT Protocol repository.');
         }

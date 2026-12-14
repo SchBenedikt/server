@@ -132,7 +132,7 @@ final class DisposableOAuthTest extends TestCase
 
         $this->server = new TestServer([], $http, $resolver);
         $this->server->createAccount('alice', 'alice@example.test');
-        $this->bluesky = $this->server->runtime->blueskyAccounts;
+        $this->bluesky = $this->server->runtime->federation->blueskyAccounts;
         $this->pdsConfig(['oauthAs' => 'https://as.example.test']);
     }
 
@@ -157,7 +157,7 @@ final class DisposableOAuthTest extends TestCase
 
     public function testOAuthCodeFlowRefreshAndRevocationOverRealHttp(): void
     {
-        $authorizationUrl = $this->server->runtime->atprotoOAuth->begin(
+        $authorizationUrl = $this->server->runtime->federation->atprotoOAuth->begin(
             'alice',
             self::BROWSER_SESSION,
             'alice.bsky.social',
@@ -186,7 +186,7 @@ final class DisposableOAuthTest extends TestCase
         ]));
         self::assertIsString($consent['code'] ?? null);
 
-        $this->server->runtime->atprotoOAuth->complete(
+        $this->server->runtime->federation->atprotoOAuth->complete(
             'alice',
             self::BROWSER_SESSION,
             (string) $consent['state'],
@@ -251,7 +251,7 @@ final class DisposableOAuthTest extends TestCase
     {
         $this->asConfig(['requireDpopNonce' => true]);
 
-        $authorizationUrl = $this->server->runtime->atprotoOAuth->begin(
+        $authorizationUrl = $this->server->runtime->federation->atprotoOAuth->begin(
             'alice',
             self::BROWSER_SESSION,
             'alice.bsky.social',
@@ -268,7 +268,7 @@ final class DisposableOAuthTest extends TestCase
             'client_id' => $query['client_id'],
             'request_uri' => $query['request_uri'],
         ]));
-        $this->server->runtime->atprotoOAuth->complete(
+        $this->server->runtime->federation->atprotoOAuth->complete(
             'alice',
             self::BROWSER_SESSION,
             (string) $consent['state'],
@@ -342,7 +342,7 @@ final class DisposableOAuthTest extends TestCase
      */
     private function oauthConnect(): void
     {
-        $authorizationUrl = $this->server->runtime->atprotoOAuth->begin(
+        $authorizationUrl = $this->server->runtime->federation->atprotoOAuth->begin(
             'alice',
             self::BROWSER_SESSION,
             'alice.bsky.social',
@@ -353,7 +353,7 @@ final class DisposableOAuthTest extends TestCase
             'client_id' => $query['client_id'],
             'request_uri' => $query['request_uri'],
         ]));
-        $this->server->runtime->atprotoOAuth->complete(
+        $this->server->runtime->federation->atprotoOAuth->complete(
             'alice',
             self::BROWSER_SESSION,
             (string) $consent['state'],

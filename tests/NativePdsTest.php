@@ -40,7 +40,7 @@ final class NativePdsTest extends TestCase
             ?? trim((string) file_get_contents($server->config->secretKeyFile));
         $pds = new NativePdsService(
             $server->config->coreConfig(),
-            $server->runtime->pdsRepository,
+            $server->runtime->federation->pdsRepository,
             OpenSslSecretBox::fromBase64Key($secret),
             $server->runtime->clock,
             new LocalBlobStore($server->config->blobDirectory),
@@ -76,7 +76,7 @@ final class NativePdsTest extends TestCase
             ?? trim((string) file_get_contents($server->config->secretKeyFile));
         $pds = new NativePdsService(
             $server->config->coreConfig(),
-            $server->runtime->pdsRepository,
+            $server->runtime->federation->pdsRepository,
             OpenSslSecretBox::fromBase64Key($secret),
             $server->runtime->clock,
             new LocalBlobStore($server->config->blobDirectory),
@@ -121,7 +121,7 @@ final class NativePdsTest extends TestCase
             $webSession['csrf'],
         );
         self::assertSame(502, $rotation->status);
-        self::assertSame(2, $server->runtime->pdsRepository->plcOperations($did)[1]->seq);
+        self::assertSame(2, $server->runtime->federation->pdsRepository->plcOperations($did)[1]->seq);
 
         $createdToken = $server->json('POST', '/xrpc/com.atproto.server.createSession', [
             'identifier' => 'alice',
@@ -154,7 +154,7 @@ final class NativePdsTest extends TestCase
             ?? trim((string) file_get_contents($server->config->secretKeyFile));
         $pds = new NativePdsService(
             $server->config->coreConfig(),
-            $server->runtime->pdsRepository,
+            $server->runtime->federation->pdsRepository,
             OpenSslSecretBox::fromBase64Key($secret),
             $server->runtime->clock,
             new LocalBlobStore($server->config->blobDirectory),
@@ -242,7 +242,7 @@ final class NativePdsTest extends TestCase
             ?? trim((string) file_get_contents($server->config->secretKeyFile));
         $pds = new NativePdsService(
             $server->config->coreConfig(),
-            $server->runtime->pdsRepository,
+            $server->runtime->federation->pdsRepository,
             OpenSslSecretBox::fromBase64Key($secret),
             $server->runtime->clock,
             new LocalBlobStore($server->config->blobDirectory),
@@ -354,7 +354,7 @@ final class NativePdsTest extends TestCase
             ?? trim((string) file_get_contents($server->config->secretKeyFile));
         $pds = new NativePdsService(
             $server->config->coreConfig(),
-            $server->runtime->pdsRepository,
+            $server->runtime->federation->pdsRepository,
             OpenSslSecretBox::fromBase64Key($secret),
             $server->runtime->clock,
             new LocalBlobStore($server->config->blobDirectory),
@@ -376,7 +376,7 @@ final class NativePdsTest extends TestCase
             }
         }
 
-        $records = $server->runtime->pdsRepository->records($identity['did']);
+        $records = $server->runtime->federation->pdsRepository->records($identity['did']);
         $matched = array_values(array_filter(
             array_keys($records),
             static fn (string $key): bool => str_starts_with($key, 'app.bsky.feed.post/'),
