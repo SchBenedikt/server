@@ -121,6 +121,10 @@ final class AdminService
 
     private readonly AdminSettingsService $settingsService;
 
+    private readonly AdminInvitationsService $invitationsService;
+
+    private readonly AdminPagesService $pagesService;
+
     public function __construct(
         private readonly Connection $db,
         private readonly Clock $clock,
@@ -147,6 +151,14 @@ final class AdminService
             $clock,
             $accounts,
             $config,
+            fn (string $actor, string $action, ?string $targetType, ?string $targetId, array $details) => $this->record($actor, $action, $targetType, $targetId, $details),
+        );
+        $this->invitationsService = new AdminInvitationsService(
+            $invitations,
+            fn (string $actor, string $action, ?string $targetType, ?string $targetId, array $details) => $this->record($actor, $action, $targetType, $targetId, $details),
+        );
+        $this->pagesService = new AdminPagesService(
+            $instancePages,
             fn (string $actor, string $action, ?string $targetType, ?string $targetId, array $details) => $this->record($actor, $action, $targetType, $targetId, $details),
         );
         $this->settingsService = new AdminSettingsService(
@@ -792,55 +804,27 @@ final class AdminService
     }
 
     /**
+     * Invitation administration lives in {@see AdminInvitationsService};
+     * these methods are the facade the HTTP layer already calls.
+     *
      * @return array{invitations: list<array<string, mixed>>}
      */
     public function invitations(): array
     {
-        return ['invitations' => $this->requireInvitations()->all()];
+        return $this->invitationsService->invitations();
     }
 
     /**
-     * Issues a registration invitation. The plaintext code is returned once
-     * and never stored; only its hash persists.
-     *
      * @return array<string, mixed>
      */
     public function createInvitation(string $adminId, int $maxUses, ?int $expiresInDays, ?string $note): array
     {
-        try {
-            $result = $this->requireInvitations()->create($adminId, $maxUses, $expiresInDays, $note);
-        } catch (\InvalidArgumentException $exception) {
-            throw AdminException::invalid($exception->getMessage());
-        }
-
-        $this->record($adminId, 'invitation.create', 'account_invitation', (string) ($result['invitation']['id'] ?? ''), [
-            'max_uses' => $maxUses,
-            'expires_in_days' => $expiresInDays,
-        ]);
-
-        return $result;
+        return $this->invitationsService->createInvitation($adminId, $maxUses, $expiresInDays, $note);
     }
 
     public function revokeInvitation(string $adminId, string $id): array
     {
-        if (!$this->requireInvitations()->revoke($id)) {
-            throw AdminException::invalid('This invitation does not exist or is already revoked.', [
-                'id' => 'Unknown invitation.',
-            ]);
-        }
-
-        $this->record($adminId, 'invitation.revoke', 'account_invitation', $id, []);
-
-        return ['revoked' => true];
-    }
-
-    private function requireInvitations(): Invitations
-    {
-        if ($this->invitations === null) {
-            throw new \LogicException('Invitations are not wired into this runtime.');
-        }
-
-        return $this->invitations;
+        return $this->invitationsService->revokeInvitation($adminId, $id);
     }
 
     /**
@@ -906,11 +890,14 @@ final class AdminService
     }
 
     /**
+     * Instance-page administration lives in {@see AdminPagesService};
+     * these methods are the facade the HTTP layer already calls.
+     *
      * @return list<array<string, mixed>>
      */
     public function instancePages(): array
     {
-        return $this->pages()?->all() ?? [];
+        return $this->pagesService->instancePages();
     }
 
     /**
@@ -918,32 +905,12 @@ final class AdminService
      */
     public function saveInstancePage(string $adminId, string $slug, mixed $title, mixed $body, mixed $published): array
     {
-        $pages = $this->pages();
-        if ($pages === null) {
-            throw new \LogicException('Instance pages are not configured.');
-        }
-        $page = $pages->save($adminId, $slug, $title, $body, $published);
-        $this->record($adminId, 'page.save', 'instance_page', (string) $page['slug'], [
-            'title' => (string) $page['title'],
-            'published' => $page['published'],
-        ]);
-
-        return $page;
+        return $this->pagesService->saveInstancePage($adminId, $slug, $title, $body, $published);
     }
 
     public function deleteInstancePage(string $adminId, string $slug): void
     {
-        $pages = $this->pages();
-        if ($pages === null) {
-            throw new \LogicException('Instance pages are not configured.');
-        }
-        $pages->delete($slug);
-        $this->record($adminId, 'page.delete', 'instance_page', $slug, []);
-    }
-
-    private function pages(): ?InstancePages
-    {
-        return $this->instancePages;
+        $this->pagesService->deleteInstancePage($adminId, $slug);
     }
 
     /**
@@ -1253,8 +1220,7 @@ final class AdminService
     {
         $worker = $this->workerStatus();
         $schema = $this->schemaStatus();
-        $pages = $this->pages();
-        $publishedPages = $pages === null ? 0 : count($pages->published());
+        $publishedPages = $this->pagesService->publishedCount();
         $adminsWithoutMfa = (int) ($stats['accounts']['admins_without_mfa'] ?? 0);
 
         return [
