@@ -84,8 +84,9 @@ Options:
   --skip-composer           Use the existing vendor/ directory
   --skip-migrate            Do not run bin/update.php
   --with-dev                Install dev dependencies (PHPUnit)
-  --write-service-files     Write var/install/aloha-worker.service and
-                            var/install/aloha-nginx.conf for this checkout
+  --write-service-files     Write var/install/aloha-worker.service,
+                            aloha-stream.service, aloha-firehose.service and
+                            aloha-nginx.conf for this checkout
   --force                   Replace an existing .env from .env.example, keep
                             the database/runtime paths and save the previous
                             file as a timestamped backup
@@ -1025,8 +1026,18 @@ if [ "$WITH_SERVICE_FILES" -eq 1 ]; then
     ')"
     host="${instance_url#*://}"
     host="${host%%/*}"
-    service_user="$(id -un)"
-    service_group="$(id -gn)"
+    # Never generate a root-owned unit: under sudo, id -un is root, so
+    # prefer the invoking user (SUDO_USER) and fall back to www-data.
+    service_user="${SUDO_USER:-$(id -un)}"
+    if [ "$service_user" = "root" ]; then
+        if id www-data >/dev/null 2>&1; then
+            service_user="www-data"
+            log "warning: installer ran as root without SUDO_USER; service templates use User=www-data (change it if PHP-FPM runs as another user)"
+        else
+            log "warning: service templates would run as root; re-run with SUDO_USER set or edit User= before installing them"
+        fi
+    fi
+    service_group="$(id -gn "$service_user")"
 
     cat > "$service_dir/aloha-worker.service" <<EOF
 [Unit]
@@ -1048,6 +1059,46 @@ PrivateTmp=true
 WantedBy=multi-user.target
 EOF
 
+    cat > "$service_dir/aloha-stream.service" <<EOF
+[Unit]
+Description=Aloha Social Mastodon streaming daemon
+After=network.target
+
+[Service]
+Type=simple
+User=${service_user}
+Group=${service_group}
+WorkingDirectory=${ROOT}
+ExecStart=$(command -v php) ${ROOT}/bin/mastodon-stream.php
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+    cat > "$service_dir/aloha-firehose.service" <<EOF
+[Unit]
+Description=Aloha Social AT Protocol firehose relay
+After=network.target
+
+[Service]
+Type=simple
+User=${service_user}
+Group=${service_group}
+WorkingDirectory=${ROOT}
+ExecStart=$(command -v php) ${ROOT}/bin/pds-firehose.php
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
     cat > "$service_dir/aloha-nginx.conf" <<EOF
 server {
     listen 80;
@@ -1059,6 +1110,36 @@ server {
 
     location / {
         try_files \$uri \$uri/ /index.php?\$query_string;
+    }
+
+    # Mastodon streaming (bin/mastodon-stream.php, default port 2585):
+    # WebSocket upgrade for the API stream paths the daemon accepts.
+    location /api/v1/streaming {
+        proxy_pass http://127.0.0.1:2585;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host \$host;
+        proxy_read_timeout 86400;
+    }
+
+    location /api/mastodon/v1/streaming {
+        proxy_pass http://127.0.0.1:2585;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host \$host;
+        proxy_read_timeout 86400;
+    }
+
+    # AT Protocol firehose relay (bin/pds-firehose.php, default port 2584).
+    location /xrpc/com.atproto.sync.subscribeRepos {
+        proxy_pass http://127.0.0.1:2584;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host \$host;
+        proxy_read_timeout 86400;
     }
 
     location ~ \.php\$ {
