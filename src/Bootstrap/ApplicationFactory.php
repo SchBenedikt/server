@@ -53,6 +53,7 @@ use AlohaSocial\Core\Service\Recommendation\RecommendationService;
 use AlohaSocial\Core\Service\Recommendation\StoredRecommendationEligibility;
 use AlohaSocial\Core\Service\UserPreferenceService;
 use AlohaSocial\Core\Support\RandomIdGenerator;
+use AlohaSocial\Server\Admin\AccountRoleAuthorization;
 use AlohaSocial\Server\Admin\AllowListModerationActions;
 use AlohaSocial\Server\Admin\DomainAllows;
 use AlohaSocial\Server\Admin\MediaBlockHttpClient;
@@ -319,6 +320,7 @@ final class ApplicationFactory
             httpClient: $httpClient,
             signingKey: $signingKey,
             localActors: $directory,
+            discoverableAccounts: $directory,
             queue: $queue,
             activityLog: $activityLog,
             actorResolver: new HttpActorResolver($httpClient),
@@ -351,6 +353,11 @@ final class ApplicationFactory
             ),
             moderationActions: $moderationActions,
             blockedActors: new ModerationBlockedActorPolicy($moderationPolicy),
+            adminAuthorization: new AccountRoleAuthorization($accounts),
+            // postHoldPolicy deliberately unset: this host has no hold
+            // ruleset and no held-queue surface, so the core default
+            // (NoPostHolds) is the honest answer, not a missing effort.
+            featuredTagRepository: $featuredTags,
             // Media stories share social_story with the host text stories;
             // the decorator keeps the `host-story:` rows out of the core
             // feed while every write path stays on the PDO repository.

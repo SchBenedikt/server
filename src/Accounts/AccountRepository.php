@@ -332,6 +332,40 @@ final class AccountRepository
     }
 
     /**
+     * One deterministic page of discoverable (not opted-out) account ids.
+     *
+     * No preference row means discoverable — the host-wide default the
+     * recommendation eligibility already applies — and disabled accounts
+     * (including pending registrations) never appear. Handle order keeps
+     * paging stable and matches {@see search()}.
+     *
+     * @return list<string>
+     */
+    public function discoverablePage(int $limit, int $offset): array
+    {
+        $limit = max(1, min(80, $limit));
+        $offset = max(0, $offset);
+
+        $rows = $this->db->fetchAll(
+            'SELECT a.id FROM account a'
+            . ' LEFT JOIN account_preference p ON p.account_id = a.id'
+            . ' WHERE a.disabled_at IS NULL AND COALESCE(p.discoverable, 1) = 1'
+            . " ORDER BY a.handle ASC, a.id ASC LIMIT {$limit} OFFSET {$offset}",
+        );
+
+        return array_map(static fn (array $row): string => (string) $row['id'], $rows);
+    }
+
+    public function discoverableCount(): int
+    {
+        return (int) ($this->db->fetchValue(
+            'SELECT COUNT(*) FROM account a'
+            . ' LEFT JOIN account_preference p ON p.account_id = a.id'
+            . ' WHERE a.disabled_at IS NULL AND COALESCE(p.discoverable, 1) = 1',
+        ) ?? 0);
+    }
+
+    /**
      * @param array<string, mixed> $row
      */
     private static function fromRow(array $row): Account
