@@ -300,6 +300,10 @@ final class NativePdsTest extends TestCase
 
         $export = $server->send('GET', '/xrpc/com.atproto.sync.getRepo', ['query' => ['did' => $identity['did']]]);
         self::assertSame(200, $export->status, $export->body);
+        // getRepo streams its CAR body; the in-process response carries
+        // it in chunks rather than ->body (real HTTP clients see the
+        // same bytes via Response::send()).
+        $exportBody = implode('', iterator_to_array($export->chunks(), false));
         self::assertSame('application/vnd.ipld.car', $export->header('Content-Type'));
         // Import is intentionally forbidden into a non-empty repository, so
         // export/import must target a second account with its own bearer token.
@@ -314,7 +318,7 @@ final class NativePdsTest extends TestCase
                 'Authorization' => 'Bearer ' . $bobSession['accessJwt'],
                 'Content-Type' => 'application/vnd.ipld.car',
             ],
-            'body' => $export->body,
+            'body' => $exportBody,
         ]);
         self::assertSame(200, $import->status, $import->body);
         $importedRead = $server->send('GET', '/xrpc/com.atproto.repo.getRecord', ['query' => [
