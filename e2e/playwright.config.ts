@@ -19,6 +19,17 @@ export default defineConfig({
 		baseURL,
 		trace: 'retain-on-failure',
 	},
+	// Visual baselines (tests/visual.spec.ts): animation/caret noise is
+	// disabled by the screenshot itself; the small pixel allowance absorbs
+	// sub-pixel antialiasing variance between local and CI Chromium builds
+	// while still catching layout regressions.
+	expect: {
+		toHaveScreenshot: {
+			maxDiffPixelRatio: 0.01,
+			animations: 'disabled',
+			caret: 'hide',
+		},
+	},
 	webServer: externalBaseURL
 		? undefined
 		: {
