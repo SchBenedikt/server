@@ -250,7 +250,7 @@ final class CommunityApiController
             }
 
             if ($method === 'GET' && $path === '/api/v1/host/pages') {
-                return Response::json(['pages' => $this->runtime->instancePages->published()]);
+                return Response::json(['pages' => $this->runtime->administration->instancePages->published()]);
             }
 
             if ($method === 'GET' && $path === '/api/v1/host/push/vapid-key') {
@@ -302,7 +302,7 @@ final class CommunityApiController
             }
 
             if ($method === 'GET' && preg_match('#^/api/v1/host/pages/([^/]+)$#', $path, $matches) === 1) {
-                $page = $this->runtime->instancePages->find(rawurldecode($matches[1]));
+                $page = $this->runtime->administration->instancePages->find(rawurldecode($matches[1]));
                 if ($page === null) {
                     return $this->error(404, 'not_found', 'This page does not exist.');
                 }

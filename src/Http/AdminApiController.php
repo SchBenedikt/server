@@ -101,7 +101,7 @@ final class AdminApiController
                         return $this->error(405, 'method_not_allowed', 'This route only accepts GET.');
                     }
 
-                    return Response::json(['categories' => $this->runtime->admin->reportCategories()]);
+                    return Response::json(['categories' => $this->runtime->administration->service->reportCategories()]);
                 }
 
                 if ($path === '/api/v1/host/reports/mine') {
@@ -109,7 +109,7 @@ final class AdminApiController
                         return $this->error(405, 'method_not_allowed', 'This route only accepts GET.');
                     }
 
-                    return Response::json($this->runtime->admin->myReports($userId));
+                    return Response::json($this->runtime->administration->service->myReports($userId));
                 }
 
                 if (preg_match('#^/api/v1/host/reports/([^/]+)/appeal$#', $path, $match) === 1) {
@@ -135,7 +135,7 @@ final class AdminApiController
                     $body = $this->jsonBody($request);
 
                     return Response::json([
-                        'report' => $this->runtime->admin->appealReport(
+                        'report' => $this->runtime->administration->service->appealReport(
                             $userId,
                             rawurldecode($match[1]),
                             $this->optionalText($body, 'note'),
@@ -165,7 +165,7 @@ final class AdminApiController
                 }
 
                 return Response::json([
-                    'report' => $this->runtime->admin->createReport(
+                    'report' => $this->runtime->administration->service->createReport(
                         $userId,
                         $this->text($body, 'target_type'),
                         $this->text($body, 'target_id'),
@@ -250,7 +250,7 @@ final class AdminApiController
         $method = $request->method;
 
         if ($method === 'GET' && $path === self::PREFIX . '/overview') {
-            return Response::json($this->runtime->admin->overview());
+            return Response::json($this->runtime->administration->service->overview());
         }
 
         if ($method === 'GET' && $path === self::PREFIX . '/preflight') {
@@ -261,7 +261,7 @@ final class AdminApiController
         }
 
         if ($method === 'GET' && $path === self::PREFIX . '/users') {
-            return Response::json($this->runtime->admin->users(
+            return Response::json($this->runtime->administration->service->users(
                 (string) ($request->queryParam('query') ?? ''),
                 $this->intParam($request, 'page', 1, 1, 100000),
                 $this->intParam($request, 'per_page', 20, 5, 100),
@@ -272,7 +272,7 @@ final class AdminApiController
             $body = $this->jsonBody($request);
 
             return Response::json([
-                'user' => $this->runtime->admin->createUser(
+                'user' => $this->runtime->administration->service->createUser(
                     $userId,
                     $this->text($body, 'handle'),
                     $this->text($body, 'email'),
@@ -287,7 +287,7 @@ final class AdminApiController
             $body = $this->jsonBody($request);
 
             return Response::json([
-                'user' => $this->runtime->admin->updateUser(
+                'user' => $this->runtime->administration->service->updateUser(
                     $userId,
                     rawurldecode($match[1]),
                     array_key_exists('display_name', $body) ? $this->optionalText($body, 'display_name') : null,
@@ -299,15 +299,15 @@ final class AdminApiController
         if ($method === 'POST' && preg_match('#^' . self::PREFIX . '/users/([^/]+)/(disable|enable)$#', $path, $match) === 1) {
             $id = rawurldecode($match[1]);
             $user = $match[2] === 'disable'
-                ? $this->runtime->admin->disableUser($userId, $id)
-                : $this->runtime->admin->enableUser($userId, $id);
+                ? $this->runtime->administration->service->disableUser($userId, $id)
+                : $this->runtime->administration->service->enableUser($userId, $id);
 
             return Response::json(['user' => $user]);
         }
 
         if ($method === 'POST' && preg_match('#^' . self::PREFIX . '/users/([^/]+)/password$#', $path, $match) === 1) {
             $body = $this->jsonBody($request);
-            $revoked = $this->runtime->admin->resetPassword(
+            $revoked = $this->runtime->administration->service->resetPassword(
                 $userId,
                 rawurldecode($match[1]),
                 $this->text($body, 'password'),
@@ -318,12 +318,12 @@ final class AdminApiController
 
         if ($method === 'POST' && preg_match('#^' . self::PREFIX . '/users/([^/]+)/sessions$#', $path, $match) === 1) {
             return Response::json([
-                'revoked_sessions' => $this->runtime->admin->revokeSessions($userId, rawurldecode($match[1])),
+                'revoked_sessions' => $this->runtime->administration->service->revokeSessions($userId, rawurldecode($match[1])),
             ]);
         }
 
         if ($method === 'GET' && $path === self::PREFIX . '/invitations') {
-            return Response::json($this->runtime->admin->invitations());
+            return Response::json($this->runtime->administration->service->invitations());
         }
 
         if ($method === 'POST' && $path === self::PREFIX . '/invitations') {
@@ -336,7 +336,7 @@ final class AdminApiController
                 ]);
             }
 
-            return Response::json($this->runtime->admin->createInvitation(
+            return Response::json($this->runtime->administration->service->createInvitation(
                 $userId,
                 $maxUses,
                 $expiresInDays,
@@ -346,12 +346,12 @@ final class AdminApiController
 
         if ($method === 'POST' && preg_match('#^' . self::PREFIX . '/invitations/([^/]+)/revoke$#', $path, $match) === 1) {
             return Response::json(
-                $this->runtime->admin->revokeInvitation($userId, rawurldecode($match[1])),
+                $this->runtime->administration->service->revokeInvitation($userId, rawurldecode($match[1])),
             );
         }
 
         if ($method === 'GET' && $path === self::PREFIX . '/reports') {
-            return Response::json($this->runtime->admin->reports(
+            return Response::json($this->runtime->administration->service->reports(
                 (string) ($request->queryParam('state') ?? 'open'),
                 $this->intParam($request, 'limit', 50, 1, 100),
             ));
@@ -361,7 +361,7 @@ final class AdminApiController
             $body = $this->jsonBody($request);
 
             return Response::json([
-                'report' => $this->runtime->admin->resolveReport(
+                'report' => $this->runtime->administration->service->resolveReport(
                     $userId,
                     rawurldecode($match[1]),
                     $this->text($body, 'state'),
@@ -374,7 +374,7 @@ final class AdminApiController
             $body = $this->jsonBody($request);
 
             return Response::json([
-                'report' => $this->runtime->admin->assignReport(
+                'report' => $this->runtime->administration->service->assignReport(
                     $userId,
                     rawurldecode($match[1]),
                     $this->optionalText($body, 'assigned_to'),
@@ -384,53 +384,53 @@ final class AdminApiController
 
         if ($method === 'POST' && preg_match('#^' . self::PREFIX . '/reports/([^/]+)/reopen$#', $path, $match) === 1) {
             return Response::json([
-                'report' => $this->runtime->admin->reopenReport($userId, rawurldecode($match[1])),
+                'report' => $this->runtime->administration->service->reopenReport($userId, rawurldecode($match[1])),
             ]);
         }
 
         if ($method === 'DELETE' && preg_match('#^' . self::PREFIX . '/posts/([^/]+)$#', $path, $match) === 1) {
-            $this->runtime->admin->deletePost($userId, rawurldecode($match[1]));
+            $this->runtime->administration->service->deletePost($userId, rawurldecode($match[1]));
 
             return Response::empty(204);
         }
 
         if ($method === 'GET' && $path === self::PREFIX . '/jobs') {
-            return Response::json($this->runtime->admin->jobs(
+            return Response::json($this->runtime->administration->service->jobs(
                 (string) ($request->queryParam('state') ?? 'all'),
                 $this->intParam($request, 'limit', 100, 1, 200),
             ));
         }
 
         if ($method === 'POST' && $path === self::PREFIX . '/jobs/retry-dead') {
-            return Response::json(['retried' => $this->runtime->admin->retryDeadJobs($userId)]);
+            return Response::json(['retried' => $this->runtime->administration->service->retryDeadJobs($userId)]);
         }
 
         if ($method === 'POST' && $path === self::PREFIX . '/jobs/purge') {
-            return Response::json(['purged' => $this->runtime->admin->purgeDeadJobs($userId)]);
+            return Response::json(['purged' => $this->runtime->administration->service->purgeDeadJobs($userId)]);
         }
 
         if ($method === 'POST' && $path === self::PREFIX . '/queue/run') {
-            return Response::json(['handled' => $this->runtime->admin->runQueue($userId)]);
+            return Response::json(['handled' => $this->runtime->administration->service->runQueue($userId)]);
         }
 
         if ($method === 'POST' && preg_match('#^' . self::PREFIX . '/jobs/([^/]+)/retry$#', $path, $match) === 1) {
-            return Response::json(['job' => $this->runtime->admin->retryJob($userId, rawurldecode($match[1]))]);
+            return Response::json(['job' => $this->runtime->administration->service->retryJob($userId, rawurldecode($match[1]))]);
         }
 
         if ($method === 'DELETE' && preg_match('#^' . self::PREFIX . '/jobs/([^/]+)$#', $path, $match) === 1) {
-            $this->runtime->admin->deleteJob($userId, rawurldecode($match[1]));
+            $this->runtime->administration->service->deleteJob($userId, rawurldecode($match[1]));
 
             return Response::empty(204);
         }
 
         if ($method === 'GET' && $path === self::PREFIX . '/communications') {
-            return Response::json($this->runtime->admin->communications(
+            return Response::json($this->runtime->administration->service->communications(
                 $this->intParam($request, 'limit', 100, 1, 200),
             ));
         }
 
         if ($method === 'GET' && $path === self::PREFIX . '/moderation') {
-            return Response::json($this->runtime->admin->moderation(
+            return Response::json($this->runtime->administration->service->moderation(
                 $this->intParam($request, 'limit', 100, 1, 250),
             ));
         }
@@ -447,7 +447,7 @@ final class AdminApiController
             }
 
             return Response::json([
-                'action' => $this->runtime->admin->applyModeration(
+                'action' => $this->runtime->administration->service->applyModeration(
                     $userId,
                     $this->text($body, 'kind'),
                     $this->text($body, 'target'),
@@ -474,7 +474,7 @@ final class AdminApiController
                 return $this->error(403, 'forbidden', 'Domain blocks are instance policy: administrators only.');
             }
 
-            return Response::json($this->runtime->admin->bulkModeration(
+            return Response::json($this->runtime->administration->service->bulkModeration(
                 $userId,
                 $this->text($body, 'kind'),
                 array_values($targets),
@@ -485,26 +485,26 @@ final class AdminApiController
         }
 
         if ($method === 'POST' && $path === self::PREFIX . '/mail/test') {
-            return Response::json($this->runtime->admin->sendTestMail($userId));
+            return Response::json($this->runtime->administration->service->sendTestMail($userId));
         }
 
         if ($method === 'GET' && $path === self::PREFIX . '/domain-blocks') {
-            return Response::json(['blocks' => $this->runtime->admin->domainBlocks()]);
+            return Response::json(['blocks' => $this->runtime->administration->service->domainBlocks()]);
         }
 
         if ($method === 'GET' && $path === self::PREFIX . '/domain-allows') {
-            return Response::json($this->runtime->admin->domainAllows());
+            return Response::json($this->runtime->administration->service->domainAllows());
         }
 
         if ($method === 'GET' && $path === self::PREFIX . '/media-blocks') {
-            return Response::json($this->runtime->admin->mediaBlocks());
+            return Response::json($this->runtime->administration->service->mediaBlocks());
         }
 
         if ($method === 'POST' && $path === self::PREFIX . '/media-blocks') {
             $body = $this->jsonBody($request);
 
             return Response::json([
-                'domain' => $this->runtime->admin->addMediaBlock(
+                'domain' => $this->runtime->administration->service->addMediaBlock(
                     $userId,
                     $this->text($body, 'domain'),
                     $this->optionalText($body, 'note'),
@@ -513,7 +513,7 @@ final class AdminApiController
         }
 
         if ($method === 'DELETE' && preg_match('#^' . self::PREFIX . '/media-blocks/([^/]+)$#', $path, $match) === 1) {
-            $this->runtime->admin->removeMediaBlock($userId, rawurldecode($match[1]));
+            $this->runtime->administration->service->removeMediaBlock($userId, rawurldecode($match[1]));
 
             return Response::json(['removed' => true]);
         }
@@ -522,7 +522,7 @@ final class AdminApiController
             $body = $this->jsonBody($request);
 
             return Response::json([
-                'domain' => $this->runtime->admin->addDomainAllow(
+                'domain' => $this->runtime->administration->service->addDomainAllow(
                     $userId,
                     $this->text($body, 'domain'),
                     $this->optionalText($body, 'note'),
@@ -531,7 +531,7 @@ final class AdminApiController
         }
 
         if ($method === 'DELETE' && preg_match('#^' . self::PREFIX . '/domain-allows/([^/]+)$#', $path, $match) === 1) {
-            $this->runtime->admin->removeDomainAllow($userId, rawurldecode($match[1]));
+            $this->runtime->administration->service->removeDomainAllow($userId, rawurldecode($match[1]));
 
             return Response::json(['removed' => true]);
         }
@@ -558,14 +558,14 @@ final class AdminApiController
                 $entries = AdminService::parseDomainBlockImport($content, $format);
             }
 
-            return Response::json($this->runtime->admin->importDomainBlocks($userId, $entries, $apply));
+            return Response::json($this->runtime->administration->service->importDomainBlocks($userId, $entries, $apply));
         }
 
         if ($method === 'POST' && preg_match('#^' . self::PREFIX . '/moderation/([^/]+)/reverse$#', $path, $match) === 1) {
             $body = $this->jsonBody($request);
 
             return Response::json([
-                'action' => $this->runtime->admin->reverseModeration(
+                'action' => $this->runtime->administration->service->reverseModeration(
                     $userId,
                     rawurldecode($match[1]),
                     $this->optionalText($body, 'note'),
@@ -574,22 +574,22 @@ final class AdminApiController
         }
 
         if ($method === 'GET' && $path === self::PREFIX . '/federation') {
-            return Response::json($this->runtime->admin->federation());
+            return Response::json($this->runtime->administration->service->federation());
         }
 
         if ($method === 'GET' && $path === self::PREFIX . '/instance') {
-            return Response::json($this->runtime->admin->instance());
+            return Response::json($this->runtime->administration->service->instance());
         }
 
         if ($method === 'GET' && $path === self::PREFIX . '/pages') {
-            return Response::json(['pages' => $this->runtime->admin->instancePages()]);
+            return Response::json(['pages' => $this->runtime->administration->service->instancePages()]);
         }
 
         if ($method === 'PUT' && preg_match('#^' . self::PREFIX . '/pages/([^/]+)$#', $path, $match) === 1) {
             $body = $this->jsonBody($request);
 
             return Response::json([
-                'page' => $this->runtime->admin->saveInstancePage(
+                'page' => $this->runtime->administration->service->saveInstancePage(
                     $userId,
                     rawurldecode($match[1]),
                     $body['title'] ?? null,
@@ -600,22 +600,22 @@ final class AdminApiController
         }
 
         if ($method === 'DELETE' && preg_match('#^' . self::PREFIX . '/pages/([^/]+)$#', $path, $match) === 1) {
-            $this->runtime->admin->deleteInstancePage($userId, rawurldecode($match[1]));
+            $this->runtime->administration->service->deleteInstancePage($userId, rawurldecode($match[1]));
 
             return Response::json(['deleted' => true]);
         }
 
         if ($method === 'GET' && $path === self::PREFIX . '/settings') {
-            return Response::json($this->runtime->admin->settings());
+            return Response::json($this->runtime->administration->service->settings());
         }
 
         if ($method === 'POST' && $path === self::PREFIX . '/settings') {
-            return Response::json($this->runtime->admin->updateSettings($userId, $this->jsonBody($request)));
+            return Response::json($this->runtime->administration->service->updateSettings($userId, $this->jsonBody($request)));
         }
 
         if ($method === 'GET' && $path === self::PREFIX . '/audit') {
             return Response::json([
-                'entries' => $this->runtime->admin->audit($this->intParam($request, 'limit', 100, 1, 500)),
+                'entries' => $this->runtime->administration->service->audit($this->intParam($request, 'limit', 100, 1, 500)),
             ]);
         }
 

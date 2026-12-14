@@ -453,11 +453,11 @@ final class AdminTest extends TestCase
     {
         $server = new TestServer();
 
-        $server->runtime->admin->taskSuccess('mail');
-        $server->runtime->admin->taskFailure('push', 'endpoint gone');
-        $server->runtime->admin->taskSuccess('push');
+        $server->runtime->administration->service->taskSuccess('mail');
+        $server->runtime->administration->service->taskFailure('push', 'endpoint gone');
+        $server->runtime->administration->service->taskSuccess('push');
 
-        $tasks = $server->runtime->admin->workerTasks();
+        $tasks = $server->runtime->administration->service->workerTasks();
         $byName = [];
         foreach ($tasks as $task) {
             $byName[$task['task']] = $task;
@@ -475,7 +475,7 @@ final class AdminTest extends TestCase
             ['value' => json_encode(['ok' => time() - 3600, 'fail' => time() - 3500, 'error' => 'boom'])],
         );
 
-        $tasks = $server->runtime->admin->workerTasks();
+        $tasks = $server->runtime->administration->service->workerTasks();
         $mail = null;
         foreach ($tasks as $task) {
             if ($task['task'] === 'mail') {
@@ -487,7 +487,7 @@ final class AdminTest extends TestCase
         self::assertSame('boom', $mail['error']);
 
         $health = null;
-        foreach ($server->runtime->admin->overview()['health'] as $card) {
+        foreach ($server->runtime->administration->service->overview()['health'] as $card) {
             if ($card['id'] === 'background-tasks') {
                 $health = $card;
             }
@@ -501,8 +501,8 @@ final class AdminTest extends TestCase
     {
         $server = new TestServer();
 
-        $server->runtime->admin->heartbeat();
-        $overview = $server->runtime->admin->overview();
+        $server->runtime->administration->service->heartbeat();
+        $overview = $server->runtime->administration->service->overview();
 
         self::assertTrue($overview['worker']['online']);
         self::assertNotNull($overview['worker']['last_beat']);
@@ -543,8 +543,8 @@ final class AdminTest extends TestCase
             's3_secret_key' => 'private-key-secret',
         ], null, null, $s3);
 
-        $overview = $server->runtime->admin->overview();
-        $instance = $server->runtime->admin->instance();
+        $overview = $server->runtime->administration->service->overview();
+        $instance = $server->runtime->administration->service->instance();
         $storageHealth = array_values(array_filter(
             $overview['health'],
             static fn (array $check): bool => $check['id'] === 'storage',
@@ -978,7 +978,7 @@ final class AdminTest extends TestCase
         $db = $server->runtime->database;
 
         $feedCard = static function () use ($server): ?array {
-            foreach ($server->runtime->admin->overview()['health'] as $check) {
+            foreach ($server->runtime->administration->service->overview()['health'] as $check) {
                 if ($check['id'] === 'feed') {
                     return $check;
                 }

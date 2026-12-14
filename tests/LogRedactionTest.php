@@ -190,7 +190,7 @@ final class LogRedactionTest extends TestCase
             ],
         );
 
-        $encoded = json_encode($server->runtime->admin->communications(), JSON_THROW_ON_ERROR);
+        $encoded = json_encode($server->runtime->administration->service->communications(), JSON_THROW_ON_ERROR);
         foreach ($canaries as $canary) {
             self::assertStringNotContainsString($canary, $encoded);
         }

@@ -35,7 +35,7 @@ final class FederationPreflightTest extends TestCase
         $server = new TestServer([], $http);
         $server->createAccount('admin', 'admin@example.test', TestServer::PASSWORD, true);
         $session = $server->signIn('admin');
-        $server->runtime->admin->heartbeat();
+        $server->runtime->administration->service->heartbeat();
 
         $response = $server->send('GET', '/api/v1/host/admin/preflight', [
             'query' => ['external' => '0'],

@@ -150,7 +150,7 @@ final class DispatchCoreController
         }
 
         if ($request->method === 'GET' && $request->path === '/readyz') {
-            $readiness = $this->runtime->admin->readiness();
+            $readiness = $this->runtime->administration->service->readiness();
 
             return Response::json($readiness, ($readiness['ready'] ?? false) ? 200 : 503);
         }

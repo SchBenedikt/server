@@ -30,9 +30,9 @@ function syncAtproto(Runtime $runtime): void
         try {
             $runtime->app->atprotoSync->sync(100);
             $runtime->federation->atprotoBackoff?->recordSuccess();
-            $runtime->admin->taskSuccess('atproto-sync');
+            $runtime->administration->service->taskSuccess('atproto-sync');
         } catch (Throwable $exception) {
-            $runtime->admin->taskFailure('atproto-sync', $exception->getMessage());
+            $runtime->administration->service->taskFailure('atproto-sync', $exception->getMessage());
             $delay = $runtime->federation->atprotoBackoff?->recordFailure() ?? 0;
             fwrite(
                 STDERR,
@@ -45,9 +45,9 @@ function syncAtproto(Runtime $runtime): void
     if ($runtime->federation->atprotoReconciler !== null) {
         try {
             $runtime->federation->atprotoReconciler->run();
-            $runtime->admin->taskSuccess('atproto-reconcile');
+            $runtime->administration->service->taskSuccess('atproto-reconcile');
         } catch (Throwable $exception) {
-            $runtime->admin->taskFailure('atproto-reconcile', $exception->getMessage());
+            $runtime->administration->service->taskFailure('atproto-reconcile', $exception->getMessage());
             fwrite(STDERR, 'AT Protocol reconciliation failed: ' . $exception->getMessage() . "\n");
         }
     }
@@ -63,9 +63,9 @@ function refreshRemoteEngagement(Runtime $runtime, int $limit = 10): void
 {
     try {
         $runtime->federation->remoteEngagementRefresher->refresh($limit);
-        $runtime->admin->taskSuccess('engagement');
+        $runtime->administration->service->taskSuccess('engagement');
     } catch (Throwable $exception) {
-        $runtime->admin->taskFailure('engagement', $exception->getMessage());
+        $runtime->administration->service->taskFailure('engagement', $exception->getMessage());
         fwrite(STDERR, 'Remote engagement refresh failed: ' . $exception->getMessage() . "\n");
     }
 }
@@ -80,9 +80,9 @@ function refreshRemoteActorProfiles(Runtime $runtime, int $limit = 8): void
 {
     try {
         $runtime->federation->remoteActorProfiles->refreshStale($limit);
-        $runtime->admin->taskSuccess('actor-profiles');
+        $runtime->administration->service->taskSuccess('actor-profiles');
     } catch (Throwable $exception) {
-        $runtime->admin->taskFailure('actor-profiles', $exception->getMessage());
+        $runtime->administration->service->taskFailure('actor-profiles', $exception->getMessage());
         fwrite(STDERR, 'Remote actor profile refresh failed: ' . $exception->getMessage() . "\n");
     }
 }
@@ -101,12 +101,12 @@ function dispatchMailOutbox(Runtime $runtime): void
         $runtime->accountsAuth->emailChange->prune();
         $runtime->mail->mailOutbox->prune();
         $result = $runtime->mail->mailOutbox->dispatch(10);
-        $runtime->admin->taskSuccess('mail');
+        $runtime->administration->service->taskSuccess('mail');
         if ($result['failed'] > 0) {
             fwrite(STDERR, 'Mail outbox marked ' . $result['failed'] . " message(s) failed.\n");
         }
     } catch (Throwable $exception) {
-        $runtime->admin->taskFailure('mail', $exception->getMessage());
+        $runtime->administration->service->taskFailure('mail', $exception->getMessage());
         fwrite(STDERR, 'Mail outbox dispatch failed: ' . $exception->getMessage() . "\n");
     }
 }
@@ -149,12 +149,12 @@ function dispatchPush(Runtime $runtime): void
                 $delivered += $outcome['sent'] + $outcome['gone'];
             }
         }
-        $runtime->admin->taskSuccess('push');
+        $runtime->administration->service->taskSuccess('push');
         if ($failed > 0) {
             fwrite(STDERR, 'Push delivery deferred ' . $failed . " notification(s) for retry.\n");
         }
     } catch (Throwable $exception) {
-        $runtime->admin->taskFailure('push', $exception->getMessage());
+        $runtime->administration->service->taskFailure('push', $exception->getMessage());
         fwrite(STDERR, 'Push delivery failed: ' . $exception->getMessage() . "\n");
     }
 }
@@ -168,11 +168,11 @@ function drainQueue(Runtime $runtime, int $limit): int
 {
     try {
         $handled = $runtime->app->worker->runOnce($limit);
-        $runtime->admin->taskSuccess('queue');
+        $runtime->administration->service->taskSuccess('queue');
 
         return $handled;
     } catch (Throwable $exception) {
-        $runtime->admin->taskFailure('queue', $exception->getMessage());
+        $runtime->administration->service->taskFailure('queue', $exception->getMessage());
         fwrite(STDERR, 'Queue batch failed: ' . $exception->getMessage() . "\n");
 
         return 0;
@@ -187,12 +187,12 @@ function runImportJobs(Runtime $runtime): void
 {
     try {
         $processed = $runtime->community->importJobs->runBatch(2);
-        $runtime->admin->taskSuccess('imports');
+        $runtime->administration->service->taskSuccess('imports');
         if ($processed > 0) {
             fwrite(STDOUT, 'Processed ' . $processed . " import job(s).\n");
         }
     } catch (Throwable $exception) {
-        $runtime->admin->taskFailure('imports', $exception->getMessage());
+        $runtime->administration->service->taskFailure('imports', $exception->getMessage());
         fwrite(STDERR, 'Import job batch failed: ' . $exception->getMessage() . "\n");
     }
 }
@@ -202,7 +202,7 @@ function finalizeAccountErasures(Runtime $runtime): void
 {
     try {
         $result = $runtime->accountsAuth->accountErasureCleanup->finalizeCompleted();
-        $runtime->admin->taskSuccess('erasure');
+        $runtime->administration->service->taskSuccess('erasure');
         if ($result['failed'] > 0) {
             fwrite(
                 STDERR,
@@ -211,7 +211,7 @@ function finalizeAccountErasures(Runtime $runtime): void
             );
         }
     } catch (Throwable $exception) {
-        $runtime->admin->taskFailure('erasure', $exception->getMessage());
+        $runtime->administration->service->taskFailure('erasure', $exception->getMessage());
         fwrite(STDERR, 'Account erasure cleanup scan failed: ' . $exception->getMessage() . "\n");
     }
 }
@@ -267,7 +267,7 @@ if ($once) {
         fwrite(STDOUT, "Restore hold active — worker tick skipped. Confirm with bin/restore.php --confirm.\n");
         exit(0);
     }
-    $runtime->admin->heartbeat();
+    $runtime->administration->service->heartbeat();
     finalizeAccountErasures($runtime);
     dispatchMailOutbox($runtime);
     dispatchPush($runtime);
@@ -332,7 +332,7 @@ while (!$stop) {
     // worker is not a busy loop. The queue drains before the AT Protocol
     // sync and the remote refreshes (sequential origin fetches) so signed
     // federation deliveries are never stuck behind cache warming.
-    $runtime->admin->heartbeat();
+    $runtime->administration->service->heartbeat();
     finalizeAccountErasures($runtime);
     dispatchMailOutbox($runtime);
     dispatchPush($runtime);

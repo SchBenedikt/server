@@ -54,7 +54,7 @@ final class RegistrationTest extends TestCase
         ]);
         $server->runtime->accountsAuth->registration->register('newbie', 'new@example.test', 'correct-horse');
 
-        $server->runtime->admin->enableUser('admin', 'newbie');
+        $server->runtime->administration->service->enableUser('admin', 'newbie');
 
         $account = $server->runtime->accountsAuth->accounts->find('newbie');
         self::assertNotNull($account);
@@ -71,8 +71,8 @@ final class RegistrationTest extends TestCase
         $server = new TestServer();
         $server->createAccount('alice', 'alice@example.test');
 
-        $server->runtime->admin->disableUser('admin', 'alice');
-        $server->runtime->admin->enableUser('admin', 'alice');
+        $server->runtime->administration->service->disableUser('admin', 'alice');
+        $server->runtime->administration->service->enableUser('admin', 'alice');
 
         self::assertSame(0, (int) $server->runtime->database->fetchValue(
             "SELECT COUNT(*) FROM mail_outbox WHERE kind = 'account_approved'",
@@ -215,7 +215,7 @@ final class RegistrationTest extends TestCase
         $server = new TestServer();
         $server->createAccount('admin', 'admin@example.test', TestServer::PASSWORD, true);
 
-        $result = $server->runtime->admin->updateSettings('admin', [
+        $result = $server->runtime->administration->service->updateSettings('admin', [
             'registrations' => true,
             'registration_approval' => false,
             'core_channel' => 'release',
