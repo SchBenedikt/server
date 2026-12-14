@@ -16,6 +16,9 @@ use AlohaSocial\Server\Support\InstanceManifest;
 $root = dirname(__DIR__);
 require $root . '/vendor/autoload.php';
 
+// $argv is unset when register_argc_argv=Off; do not depend on that ini.
+$argv ??= [];
+
 $outputDirectory = null;
 $keep = 10;
 $json = false;

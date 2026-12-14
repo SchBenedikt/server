@@ -21,6 +21,9 @@ use AlohaSocial\Server\Storage\StorageFactory;
 $root = dirname(__DIR__);
 require $root . '/vendor/autoload.php';
 
+// $argv is unset when register_argc_argv=Off; do not depend on that ini.
+$argv ??= [];
+
 $yes = false;
 $keepMedia = false;
 $noBackup = false;

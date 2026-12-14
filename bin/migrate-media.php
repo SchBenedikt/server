@@ -15,6 +15,9 @@ use AlohaSocial\Core\Platform\Storage\BlobStore;
 $root = dirname(__DIR__);
 require $root . '/vendor/autoload.php';
 
+// $argv is unset when register_argc_argv=Off; do not depend on that ini.
+$argv ??= [];
+
 $from = null;
 $to = null;
 $verify = true;

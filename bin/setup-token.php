@@ -22,6 +22,9 @@ use AlohaSocial\Server\Setup\SetupToken;
 $root = dirname(__DIR__);
 require $root . '/vendor/autoload.php';
 
+// $argv is unset when register_argc_argv=Off; do not depend on that ini.
+$argv ??= [];
+
 $ttl = SetupToken::DEFAULT_TTL_SECONDS;
 
 foreach (array_slice($argv, 1) as $option) {

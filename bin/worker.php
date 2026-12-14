@@ -219,6 +219,9 @@ function finalizeAccountErasures(Runtime $runtime): void
 $root = dirname(__DIR__);
 require $root . '/vendor/autoload.php';
 
+// $argv is unset when register_argc_argv=Off; do not depend on that ini.
+$argv ??= [];
+
 $once = in_array('--once', array_slice($argv, 1), true);
 
 try {
