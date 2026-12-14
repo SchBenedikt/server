@@ -314,6 +314,57 @@ final class ApplicationFactory
         $pushSubscriptions = new PushService($database, $clock, $this->secretBox());
 
         $coreConfig = $this->config->coreConfig();
+        // The host assembles the recommendation service itself — PDO
+        // stores, the shared snapshot cache and the discoverability
+        // decorator — and injects it into forHost(), whose assembly
+        // otherwise falls back to a process-local snapshot cache that
+        // cannot survive PHP-FPM. The seven core routes then serve it
+        // through the normal kernel; no dispatch intercept is needed.
+        //
+        // Consent (unification step 2): the core
+        // `social_recommendation_preference` row is authoritative for these
+        // endpoints. `RecommendationConsent` mirrors the legacy
+        // `account_preference.recommendations_opt_out` flag onto it on every
+        // host preferences write and back onto the flag on every core
+        // preferences write (see DispatchPipeline), so both surfaces agree.
+        $recommendationService = new RecommendationService(
+            config: $coreConfig,
+            candidates: new TopLevelPostCandidateSource(
+                new PdoRecommendationCandidateSource($database),
+                $database,
+            ),
+            store: new PdoRecommendationRepository($database),
+            eligibility: new DiscoverableRecommendationEligibility(
+                new StoredRecommendationEligibility(
+                    new PdoBlockRepository($database),
+                    new PdoMuteRepository($database),
+                    $moderationPolicy,
+                    $clock,
+                    new PdoHiddenDomainRepository($database),
+                    new UserPreferenceService(
+                        new PdoUserPreferenceRepository($database),
+                        $coreConfig,
+                        $clock,
+                    ),
+                    new AiContentService($coreConfig),
+                ),
+                $database,
+            ),
+            ranker: new DefaultRecommendationRanker(),
+            clock: $clock,
+            ids: $ids,
+            snapshots: new PdoRecommendationSnapshotCache($database),
+            refresher: new LiveRecommendationCandidates(
+                new PdoPostRepository($database),
+                new PdoRemotePostRepository($database),
+                new RemotePostAccess(
+                    new PdoFollowingRepository($database),
+                    new PdoBlockRepository($database),
+                    new PdoInboundBlockRepository($database),
+                ),
+            ),
+        );
+
         $app = Application::forHost(
             config: $coreConfig,
             database: $database,
@@ -358,61 +409,11 @@ final class ApplicationFactory
             // ruleset and no held-queue surface, so the core default
             // (NoPostHolds) is the honest answer, not a missing effort.
             featuredTagRepository: $featuredTags,
+            recommendationService: $recommendationService,
             // Media stories share social_story with the host text stories;
             // the decorator keeps the `host-story:` rows out of the core
             // feed while every write path stays on the PDO repository.
             storyRepository: new FederatedStoryRepository(new PdoStoryRepository($database)),
-        );
-
-        // Core's `forHost()` wires its own RecommendationService with a
-        // process-local snapshot cache and no host eligibility hook, which
-        // cannot survive PHP-FPM. The host assembles the same service with
-        // PDO stores, the shared snapshot cache and the discoverability
-        // decorator; the front controller dispatches the seven core
-        // recommendation routes to it.
-        //
-        // Consent (unification step 2): the core
-        // `social_recommendation_preference` row is authoritative for these
-        // endpoints. `RecommendationConsent` mirrors the legacy
-        // `account_preference.recommendations_opt_out` flag onto it on every
-        // host preferences write and back onto the flag on every core
-        // preferences write, so both surfaces agree.
-        $recommendationService = new RecommendationService(
-            config: $coreConfig,
-            candidates: new TopLevelPostCandidateSource(
-                new PdoRecommendationCandidateSource($database),
-                $database,
-            ),
-            store: new PdoRecommendationRepository($database),
-            eligibility: new DiscoverableRecommendationEligibility(
-                new StoredRecommendationEligibility(
-                    new PdoBlockRepository($database),
-                    new PdoMuteRepository($database),
-                    $moderationPolicy,
-                    $clock,
-                    new PdoHiddenDomainRepository($database),
-                    new UserPreferenceService(
-                        new PdoUserPreferenceRepository($database),
-                        $coreConfig,
-                        $clock,
-                    ),
-                    new AiContentService($coreConfig),
-                ),
-                $database,
-            ),
-            ranker: new DefaultRecommendationRanker(),
-            clock: $clock,
-            ids: $ids,
-            snapshots: new PdoRecommendationSnapshotCache($database),
-            refresher: new LiveRecommendationCandidates(
-                new PdoPostRepository($database),
-                new PdoRemotePostRepository($database),
-                new RemotePostAccess(
-                    new PdoFollowingRepository($database),
-                    new PdoBlockRepository($database),
-                    new PdoInboundBlockRepository($database),
-                ),
-            ),
         );
 
         $mailer = $this->config->mailTransport === 'smtp'
