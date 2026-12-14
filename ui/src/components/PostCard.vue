@@ -1317,8 +1317,8 @@ onUnmounted(() => {
 				v-if="canReplyHere"
 				type="button"
 				class="a-post__action"
-				:aria-label="replyCount > 0 ? `${t('card.replies')} ${replyCount}` : t('card.replies')"
-				:title="replyCount > 0 ? `${t('card.replies')} (${replyCount})` : t('card.replies')"
+				:aria-label="`${t('card.replies')} ${replyCount}`"
+				:title="`${t('card.replies')} (${replyCount})`"
 				@click="reply"
 			>
 				<AppIcon name="reply" :size="18" />
@@ -1330,8 +1330,8 @@ onUnmounted(() => {
 				target="_blank"
 				rel="noopener noreferrer"
 				class="a-post__action"
-				:aria-label="replyCount > 0 ? `${t('card.replyOriginal')} ${replyCount}` : t('card.replyOriginal')"
-				:title="replyCount > 0 ? `${t('card.replyOriginal')} (${replyCount})` : t('card.replyOriginal')"
+				:aria-label="`${t('card.replyOriginal')} ${replyCount}`"
+				:title="`${t('card.replyOriginal')} (${replyCount})`"
 			>
 				<AppIcon name="reply" :size="18" />
 				<b class="a-post__action-count" :class="{ 'a-post__action-count--zero': replyCount === 0 }">{{ replyCount }}</b>
@@ -1346,7 +1346,7 @@ onUnmounted(() => {
 				type="button"
 				class="a-post__action"
 				:class="{ 'a-post__action--active': boosted }"
-				:aria-label="boostCount > 0 ? `${t(boosted ? 'card.unrepost' : 'card.repost')} ${boostCount}` : t(boosted ? 'card.unrepost' : 'card.repost')"
+				:aria-label="`${t(boosted ? 'card.unrepost' : 'card.repost')} ${boostCount}`"
 				:title="t(boosted ? 'card.unboost' : 'card.boost')"
 				:disabled="boosting"
 				@click="toggleBoost"
@@ -1379,7 +1379,7 @@ onUnmounted(() => {
 				type="button"
 				class="a-post__action a-post__action--like"
 				:class="{ 'a-post__action--liked': liked }"
-				:aria-label="likeCount > 0 ? `${t(liked ? 'card.unlike' : 'card.like')} ${likeCount}` : t(liked ? 'card.unlike' : 'card.like')"
+				:aria-label="`${t(liked ? 'card.unlike' : 'card.like')} ${likeCount}`"
 				:aria-pressed="liked"
 				:title="t(liked ? 'card.unlike' : 'card.like')"
 				:disabled="liking"
