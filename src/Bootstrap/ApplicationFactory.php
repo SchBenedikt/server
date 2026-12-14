@@ -346,7 +346,7 @@ final class ApplicationFactory
                 new NativePdsAccountResolver($this->config, $pdsRepository, $database),
                 $blueskyAccounts,
             );
-        $externalAtprotoPublisher = new XrpcAtprotoPublisher($httpStack->httpClient);
+        $externalAtprotoPublisher = new XrpcAtprotoPublisher($httpStack->httpClient, null, $httpStack->targetGuard);
         $atprotoPublisher = $nativePds === null
             ? $externalAtprotoPublisher
             : new CompositeAtprotoPublisher(

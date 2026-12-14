@@ -974,7 +974,7 @@ final class BlueskyAccounts implements AtprotoAccountCollectionResolver
                         scope: (string) $oauth['scope'],
                         expiresAt: new DateTimeImmutable('@' . $expiresAt),
                     );
-                    $rotated = (new XrpcAtprotoSessionRefresher($this->http, $dpop, $this->clock))->refresh($session);
+                    $rotated = (new XrpcAtprotoSessionRefresher($this->http, $dpop, $this->clock, $this->guard))->refresh($session);
                 } catch (SecretBoxException|\InvalidArgumentException $exception) {
                     $this->db->execute(
                         'UPDATE atproto_account SET active = 0, updated_at = :updated_at WHERE account_id = :account_id',
