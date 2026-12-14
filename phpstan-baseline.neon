@@ -367,27 +367,41 @@ parameters:
 			path: src/Federation/RemoteActorProfiles.php
 
 		-
-			message: '#^Call to function array_is_list\(\) with array\<string, mixed\> will always evaluate to false\.$#'
-			identifier: function.impossibleType
-			count: 2
-			path: src/Federation/RemoteDirectory.php
-
-		-
 			message: '#^Call to function is_array\(\) with array\<string, mixed\> will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
 			count: 2
-			path: src/Federation/RemoteDirectory.php
+			path: src/Federation/ActivityPubDirectory.php
 
 		-
-			message: '#^Method AlohaSocial\\Server\\Federation\\RemoteDirectory\:\:mastodonConnections\(\) never returns array\{network\: string, profiles\: list\<array\<string, mixed\>\>, cursor\: string\|null\} so it can be removed from the return type\.$#'
+			message: '#^Call to function array_is_list\(\) with array\<string, mixed\> will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: src/Federation/MastodonDirectory.php
+
+		-
+			message: '#^Method AlohaSocial\\Server\\Federation\\MastodonDirectory\:\:connections\(\) never returns array\{network\: string, profiles\: list\<array\<string, mixed\>\>, cursor\: string\|null\} so it can be removed from the return type\.$#'
 			identifier: return.unusedType
 			count: 1
-			path: src/Federation/RemoteDirectory.php
+			path: src/Federation/MastodonDirectory.php
 
 		-
 			message: '#^Unreachable statement \- code above always terminates\.$#'
 			identifier: deadCode.unreachable
-			count: 2
+			count: 1
+			path: src/Federation/MastodonDirectory.php
+
+		-
+			message: '#^Call to function array_is_list\(\) with array\<string, mixed\> will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: src/Federation/RemoteDirectory.php
+
+
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 1
 			path: src/Federation/RemoteDirectory.php
 
 		-
