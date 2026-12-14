@@ -35,7 +35,6 @@ use AlohaSocial\Server\Migrations\MigrationRunner;
 use AlohaSocial\Server\Migrations\Migrations;
 use AlohaSocial\Server\Support\BuildInfo;
 use AlohaSocial\Server\Support\CoreVersion;
-use AlohaSocial\Server\Support\LogRedactor;
 use DateTimeImmutable;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -125,6 +124,8 @@ final class AdminService
 
     private readonly AdminPagesService $pagesService;
 
+    private readonly AdminCommunicationsService $communicationsService;
+
     public function __construct(
         private readonly Connection $db,
         private readonly Clock $clock,
@@ -144,6 +145,15 @@ final class AdminService
             $db,
             $clock,
             $app,
+            fn (string $actor, string $action, ?string $targetType, ?string $targetId, array $details) => $this->record($actor, $action, $targetType, $targetId, $details),
+        );
+        $this->communicationsService = new AdminCommunicationsService(
+            $db,
+            $clock,
+            $accounts,
+            $config,
+            $mailer,
+            $this->jobsService,
             fn (string $actor, string $action, ?string $targetType, ?string $targetId, array $details) => $this->record($actor, $action, $targetType, $targetId, $details),
         );
         $this->reportsService = new AdminReportsService(
@@ -935,85 +945,22 @@ final class AdminService
     }
 
     /**
-     * Recent background and communication failures, plus dead delivery jobs.
+     * Communications health lives in {@see AdminCommunicationsService};
+     * these methods are the facade the HTTP layer already calls.
      *
      * @return array<string, mixed>
      */
     public function communications(int $limit = 100): array
     {
-        $limit = max(1, min(200, $limit));
-        $cutoff = Time::format($this->clock->now()->modify('-24 hours'));
-
-        $rows = $this->db->fetchAll(
-            'SELECT * FROM runtime_error ORDER BY created_at DESC, id DESC LIMIT ' . $limit,
-        );
-        $dead = $this->db->fetchAll(
-            'SELECT * FROM social_job WHERE dead_at IS NOT NULL ORDER BY dead_at DESC, id DESC LIMIT 25',
-        );
-
-        return [
-            'errors' => array_map(fn (array $row): array => [
-                'id' => (string) $row['id'],
-                'level' => (string) $row['level'],
-                'source' => $row['source'] === null ? null : LogRedactor::text((string) $row['source'], 120),
-                'message' => LogRedactor::text((string) $row['message'], 1000),
-                'context' => LogRedactor::contextArray($this->decodeDetails($row['context'])),
-                'created_at' => (string) $row['created_at'],
-            ], $rows),
-            'counts' => [
-                'last_24h' => $this->intValue('SELECT COUNT(*) FROM runtime_error WHERE created_at >= :cutoff', ['cutoff' => $cutoff]),
-                'warnings' => $this->intValue("SELECT COUNT(*) FROM runtime_error WHERE level = 'warning'"),
-                'failures' => $this->intValue(
-                    "SELECT COUNT(*) FROM runtime_error WHERE level IN ('error', 'critical', 'alert', 'emergency')",
-                ),
-                'dead_jobs' => $this->intValue('SELECT COUNT(*) FROM social_job WHERE dead_at IS NOT NULL'),
-                'mail_outbox_pending' => $this->intValue("SELECT COUNT(*) FROM mail_outbox WHERE status = 'pending'"),
-                'mail_outbox_failed' => $this->intValue("SELECT COUNT(*) FROM mail_outbox WHERE status = 'failed'"),
-            ],
-            'dead_jobs' => array_map(fn (array $row): array => $this->jobsService->jobRow($row), $dead),
-        ];
+        return $this->communicationsService->communications($limit);
     }
 
     /**
-     * Send a diagnostic mail to the calling administrator's own address.
-     *
-     * This bypasses the durable outbox on purpose: the operator needs the
-     * transport's answer now, not after the next worker tick. Failures are
-     * reported as a sanitized error class — never the recipient list or
-     * message body.
-     *
      * @return array{sent: bool, transport: string, error?: string}
      */
     public function sendTestMail(string $adminId): array
     {
-        if ($this->mailer === null) {
-            throw AdminException::invalid('Mail is not configured on this host.');
-        }
-
-        $account = $this->accounts->find($adminId);
-        if ($account === null || $account->isDisabled()) {
-            throw AdminException::notFound('This account was not found.');
-        }
-
-        $result = ['sent' => false, 'transport' => $this->config->mailTransport];
-        try {
-            $this->mailer->send(
-                $account->email,
-                'Aloha Social mail test',
-                "This is a test message from " . $this->config->instanceName . " (" . $this->config->instanceUrl . ").\n"
-                . "If you received it, the configured mail transport works.\n",
-            );
-            $result['sent'] = true;
-        } catch (MailException $exception) {
-            $result['error'] = substr(get_class($exception), (int) strrpos(get_class($exception), '\\') + 1) . ': send failed';
-        }
-
-        $this->record($adminId, 'mail.test', 'account', $adminId, [
-            'sent' => $result['sent'],
-            'transport' => $this->config->mailTransport,
-        ]);
-
-        return $result;
+        return $this->communicationsService->sendTestMail($adminId);
     }
 
     /**
