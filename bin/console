@@ -1,0 +1,84 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Aloha Social contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+/**
+ * Single operator entry point over the bin/*.php scripts.
+ *
+ * Usage:
+ *   php bin/console <command> [args...]   (args are passed through verbatim)
+ *   php bin/console --list
+ *
+ * The existing scripts stay directly runnable (supervisors, cron entries
+ * and documentation keep working); the console only adds discoverability
+ * and one spelling for operators. Exit codes pass through unchanged.
+ */
+$commands = [
+    'worker' => ['worker.php', 'Queue/import/mail/push worker loop (--once for cron)'],
+    'update' => ['update.php', 'Back up, migrate and verify accounts'],
+    'migrate' => ['migrate.php', 'Low-level migration runner'],
+    'backup' => ['backup.php', 'Verified database backup'],
+    'restore' => ['restore.php', 'Restore a backup (--apply / --confirm)'],
+    'reset' => ['reset.php', 'Back up, empty the instance, print setup URL'],
+    'doctor' => ['doctor.php', 'Data-path, schema, key and backup diagnostics'],
+    'create-account' => ['create-account.php', 'Create an account (installer step)'],
+    'set-password' => ['set-password.php', 'Reset a password by CLI (revokes all credentials)'],
+    'setup-token' => ['setup-token.php', 'First-run setup URL (refuses installed instances)'],
+    'cleanup' => ['cleanup.php', 'Queue or run the bounded retention job'],
+    'export' => ['export.php', 'Export instance/account data'],
+    'seed-fixture' => ['seed-fixture.php', 'Seed the deterministic synthetic fixture graph'],
+    'routes' => ['routes.php', 'Print the served route manifest'],
+    'core-version' => ['core-version.php', 'Show/apply the pinned core version'],
+    'check-licenses' => ['check-licenses.php', 'Verify third-party license attribution'],
+    'migrate-media' => ['migrate-media.php', 'Migrate media blobs between storage backends'],
+    'mastodon-stream' => ['mastodon-stream.php', 'Mastodon WebSocket streaming daemon'],
+    'pds-firehose' => ['pds-firehose.php', 'Native PDS firehose WebSocket process'],
+    'federation-smoke' => ['federation-smoke.php', 'Two-instance signed federation smoke test'],
+    'user-journey-smoke' => ['user-journey-smoke.php', 'Single-instance user-journey smoke test'],
+    'parity-contract' => ['parity-contract.php', 'Parity fixture contract runner'],
+    'atproto-status' => ['atproto-status.php', 'AT Protocol ingestion/publication status'],
+    'feed-debug' => ['feed-debug.php', 'Debug a ranked feed for an account'],
+    'pds-discovery-smoke' => ['pds-discovery-smoke.php', 'Native PDS discovery smoke test'],
+];
+
+$root = dirname(__DIR__);
+$args = array_slice($argv, 1);
+
+$usage = static function () use ($commands): void {
+    fwrite(STDOUT, "Usage: php bin/console <command> [args...]\n\nCommands:\n");
+    $width = max(array_map('strlen', array_keys($commands)));
+    foreach ($commands as $name => [$script, $description]) {
+        fwrite(STDOUT, sprintf("  %-*s  %s (bin/%s)\n", $width, $name, $description, $script));
+    }
+    fwrite(STDOUT, "\nArguments after the command are passed through unchanged.\n");
+};
+
+if ($args === [] || $args[0] === '--help' || $args[0] === '-h') {
+    $usage();
+    exit($args === [] ? 2 : 0);
+}
+
+if ($args[0] === '--list') {
+    foreach (array_keys($commands) as $name) {
+        fwrite(STDOUT, $name . "\n");
+    }
+    exit(0);
+}
+
+$name = $args[0];
+if (!isset($commands[$name])) {
+    fwrite(STDERR, 'Unknown command: ' . $name . "\n\n");
+    $usage();
+    exit(2);
+}
+
+$script = $commands[$name][0];
+$command = implode(' ', array_map('escapeshellarg', [PHP_BINARY, $root . '/bin/' . $script, ...array_slice($args, 1)]));
+passthru($command, $code);
+exit($code);

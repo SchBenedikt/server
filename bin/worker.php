@@ -124,7 +124,16 @@ function dispatchPush(Runtime $runtime): void
     try {
         $delivered = 0;
         $failed = 0;
+        // Overall time budget for this tick: one delivery fans out to every
+        // device endpoint of an account (each with its own timeout), so a
+        // slow push service must not hold the whole tick hostage. Rows not
+        // reached stay due and are retried next tick.
+        $deadline = microtime(true) + 20.0;
         foreach ($runtime->pushSubscriptions->dueDeliveries(10) as $delivery) {
+            if (microtime(true) >= $deadline) {
+                fwrite(STDERR, "Push delivery time budget reached; remaining deliveries deferred to the next tick.\n");
+                break;
+            }
             $outcome = $runtime->pushSender->deliverForAccount(
                 (string) $delivery['account_id'],
                 (string) $delivery['payload'],
@@ -213,7 +222,31 @@ require $root . '/vendor/autoload.php';
 $once = in_array('--once', array_slice($argv, 1), true);
 
 try {
-    $runtime = (new ApplicationFactory(HostConfig::load($root), $root))->boot();
+    $hostConfig = HostConfig::load($root);
+} catch (Throwable $exception) {
+    fwrite(STDERR, 'Worker cannot start: ' . $exception->getMessage() . "\n");
+    exit(1);
+}
+
+// Single-instance lock: in --once (cron) mode overlapping invocations would
+// duplicate every tick's work and race the file backoff; in loop mode this
+// stops a second supervised copy from being started by accident. The handle
+// intentionally stays open for the process lifetime.
+$lockDirectory = $hostConfig->varDirectory;
+if ($lockDirectory === '' || $lockDirectory[0] !== '/') {
+    $lockDirectory = $root . '/' . $lockDirectory;
+}
+if (!is_dir($lockDirectory)) {
+    @mkdir($lockDirectory, 0775, true);
+}
+$lockHandle = @fopen($lockDirectory . '/worker.lock', 'c+');
+if ($lockHandle === false || !flock($lockHandle, LOCK_EX | LOCK_NB)) {
+    fwrite(STDOUT, "Another worker instance is already running — this invocation is skipped.\n");
+    exit(0);
+}
+
+try {
+    $runtime = (new ApplicationFactory($hostConfig, $root))->boot();
 } catch (Throwable $exception) {
     fwrite(STDERR, 'Worker cannot start: ' . $exception->getMessage() . "\n");
     exit(1);
@@ -222,7 +255,12 @@ try {
 // A completed `bin/restore.php --apply` leaves var/restore.pending behind:
 // the worker must not deliver outbound federation or mail on top of freshly
 // restored state until an operator confirms with `bin/restore.php --confirm`.
-$restoreHold = static fn (): bool => RestoreHold::active($runtime->config);
+// Reference capture is load-bearing: the loop below reassigns $runtime on
+// env-file reload, and a by-value capture would keep checking the OLD
+// config's var directory forever.
+$restoreHold = function () use (&$runtime): bool {
+    return RestoreHold::active($runtime->config);
+};
 
 if ($once) {
     if ($restoreHold()) {
@@ -234,10 +272,14 @@ if ($once) {
     dispatchMailOutbox($runtime);
     dispatchPush($runtime);
     runImportJobs($runtime);
+    // The job queue drains BEFORE the sequential remote refreshes: those
+    // fetch up to 25+25 origin documents per tick and previously ran ahead
+    // of federation delivery, delaying signed deliveries by minutes when
+    // peers were slow.
+    $handled = drainQueue($runtime, 10);
     syncAtproto($runtime);
     refreshRemoteEngagement($runtime, 25);
     refreshRemoteActorProfiles($runtime, 25);
-    $handled = drainQueue($runtime, 10);
     fwrite(STDOUT, 'handled=' . $handled . "\n");
     exit(0);
 }
@@ -287,12 +329,15 @@ while (!$stop) {
     }
 
     // A non-empty batch is drained immediately; an empty one sleeps, so the
-    // worker is not a busy loop.
+    // worker is not a busy loop. The queue drains before the AT Protocol
+    // sync and the remote refreshes (sequential origin fetches) so signed
+    // federation deliveries are never stuck behind cache warming.
     $runtime->admin->heartbeat();
     finalizeAccountErasures($runtime);
     dispatchMailOutbox($runtime);
     dispatchPush($runtime);
     runImportJobs($runtime);
+    $handled = drainQueue($runtime, 10);
     syncAtproto($runtime);
 
     // Origin requests are rate-limited per peer, so a small batch once a
@@ -307,7 +352,6 @@ while (!$stop) {
         $lastActorProfileRefresh = time();
     }
 
-    $handled = drainQueue($runtime, 10);
     if ($handled === 0) {
         usleep(500_000);
     }
