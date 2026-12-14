@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "98b2934f691a148393096595c6319cb4",
+    "content-hash": "0cab15af962064bf96895ff2e867239f",
     "packages": [
         {
             "name": "alohasocial/core",
@@ -3162,7 +3162,7 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": ">=8.3",
+        "php": ">=8.4",
         "ext-curl": "*",
         "ext-gd": "*",
         "ext-json": "*",
@@ -3172,7 +3172,7 @@
     },
     "platform-dev": {},
     "platform-overrides": {
-        "php": "8.3.32"
+        "php": "8.4.0"
     },
     "plugin-api-version": "2.11.0"
 }

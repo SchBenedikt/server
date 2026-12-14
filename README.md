@@ -32,7 +32,7 @@ email and keeps accounts, keys and media across updates. See
 
 ## Requirements
 
-- PHP 8.3+ with `pdo_sqlite` or `pdo_pgsql`, `gd`, `mbstring`, `curl`,
+- PHP 8.4+ with `pdo_sqlite` or `pdo_pgsql`, `gd`, `mbstring`, `curl`,
   `openssl` and `json`
 - `upload_max_filesize` and `post_max_size` at least the media limits: 5 MiB
   images, 20 MiB video, 10 MiB audio and up to ten attachments

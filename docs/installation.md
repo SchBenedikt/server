@@ -31,7 +31,7 @@ backups, updates and troubleshooting.
 
 ## Fast path: installer script
 
-On a host with PHP 8.3+ and Composer, the script performs the manual steps
+On a host with PHP 8.4+ and Composer, the script performs the manual steps
 below and is safe to run again:
 
 ```shell
@@ -107,7 +107,7 @@ obtain a first-run token. Stop the worker and PHP-FPM first (or put the site in
 maintenance mode) so no request writes to the tables while they are dropped:
 
 ```shell
-sudo systemctl stop aloha-worker php8.3-fpm
+sudo systemctl stop aloha-worker php8.4-fpm
 php bin/reset.php              # asks for the word RESET
 php bin/reset.php --yes        # controlled scripts; still backs up first
 php bin/reset.php --keep-media --yes
@@ -135,7 +135,7 @@ is not enough: the token is required. Restart PHP-FPM after setup so every
 worker process reads the new origin, then start `bin/worker.php` again:
 
 ```shell
-sudo systemctl start php8.3-fpm
+sudo systemctl start php8.4-fpm
 sudo systemctl start aloha-worker
 ``` The
 actor IDs and WebFinger links of the new accounts use the new domain.
@@ -160,7 +160,7 @@ unless you change the UI.
 
 ## Requirements
 
-- **PHP 8.3+** with `pdo_sqlite` or `pdo_pgsql`, `gd`, `mbstring`, `curl`,
+- **PHP 8.4+** with `pdo_sqlite` or `pdo_pgsql`, `gd`, `mbstring`, `curl`,
   `openssl`, and `json`
 - **Composer 2**
 - **PostgreSQL** for a real instance, or **SQLite** for local development and
@@ -341,8 +341,8 @@ A production install uses HTTPS, PostgreSQL and PHP-FPM. The example path is
 ### 1. System packages and account
 
 ```shell
-sudo apt install php8.3-fpm php8.3-cli php8.3-pgsql php8.3-gd \
-  php8.3-mbstring php8.3-curl php8.3-xml composer nginx postgresql
+sudo apt install php8.4-fpm php8.4-cli php8.4-pgsql php8.4-gd \
+  php8.4-mbstring php8.4-curl php8.4-xml composer nginx postgresql
 sudo adduser --system --group --home /srv/aloha aloha
 sudo -u aloha git clone https://github.com/SchBenedikt/server.git /srv/aloha
 ```
@@ -472,7 +472,7 @@ server {
     location ~ \.php$ {
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
-        fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+        fastcgi_pass unix:/run/php/php8.4-fpm.sock;
     }
 
     location ~ /\.(?!well-known).* {
@@ -482,7 +482,7 @@ server {
 ```
 
 Configure the PHP-FPM pool to run as the application user. For the default
-Debian/Ubuntu pool (`/etc/php/8.3/fpm/pool.d/www.conf`):
+Debian/Ubuntu pool (`/etc/php/8.4/fpm/pool.d/www.conf`):
 
 ```ini
 [www]
@@ -498,7 +498,7 @@ pool (`upload_max_filesize = 21M`, `post_max_size = 64M` for video, or
 Restart PHP-FPM after changing the pool or deployment files:
 
 ```shell
-sudo systemctl restart php8.3-fpm
+sudo systemctl restart php8.4-fpm
 ```
 
 With Apache, set `DocumentRoot /srv/aloha/public` and use
