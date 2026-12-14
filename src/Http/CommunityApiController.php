@@ -258,7 +258,7 @@ final class CommunityApiController
                     return $this->error(401, 'not_authenticated', 'Sign in to use push notifications.');
                 }
 
-                return Response::json(['key' => $this->runtime->pushSubscriptions->vapidPublicKey()]);
+                return Response::json(['key' => $this->runtime->mail->pushSubscriptions->vapidPublicKey()]);
             }
 
             if ($method === 'GET' && $path === '/api/v1/host/push/subscriptions') {
@@ -266,7 +266,7 @@ final class CommunityApiController
                     return $this->error(401, 'not_authenticated', 'Sign in to manage push subscriptions.');
                 }
 
-                return Response::json(['subscriptions' => $this->runtime->pushSubscriptions->subscriptionsFor($userId)]);
+                return Response::json(['subscriptions' => $this->runtime->mail->pushSubscriptions->subscriptionsFor($userId)]);
             }
 
             if ($method === 'POST' && $path === '/api/v1/host/push/subscriptions') {
@@ -278,7 +278,7 @@ final class CommunityApiController
                 $keys = is_array($body['keys'] ?? null) ? $body['keys'] : [];
 
                 return Response::json([
-                    'subscription' => $this->runtime->pushSubscriptions->subscribe(
+                    'subscription' => $this->runtime->mail->pushSubscriptions->subscribe(
                         $userId,
                         $body['endpoint'] ?? null,
                         $keys['p256dh'] ?? null,
@@ -293,7 +293,7 @@ final class CommunityApiController
                 }
 
                 $body = $this->jsonBody($request);
-                $removed = $this->runtime->pushSubscriptions->unsubscribe(
+                $removed = $this->runtime->mail->pushSubscriptions->unsubscribe(
                     $userId,
                     $body['endpoint'] ?? null,
                 );

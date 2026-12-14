@@ -17,8 +17,6 @@ use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Service\Recommendation\RecommendationService;
 use AlohaSocial\Server\Admin\AdminService;
 use AlohaSocial\Server\Community\InstancePages;
-use AlohaSocial\Server\Push\PushSender;
-use AlohaSocial\Server\Push\PushService;
 use AlohaSocial\Server\Recommendation\ForYouAdapter;
 use AlohaSocial\Server\Recommendation\RecommendationConsent;
 use AlohaSocial\Server\Config\HostConfig;
@@ -26,8 +24,6 @@ use AlohaSocial\Server\Federation\RemoteEngagement;
 use AlohaSocial\Server\Http\RateLimiter;
 use AlohaSocial\Server\Http\View;
 use AlohaSocial\Server\Interactions\PostInteractions;
-use AlohaSocial\Server\Mail\Mailer;
-use AlohaSocial\Server\Mail\MailOutbox;
 use AlohaSocial\Server\Setup\SetupService;
 use AlohaSocial\Server\Support\Metrics;
 
@@ -48,8 +44,7 @@ final readonly class Runtime
         public Router $router,
         public RateLimiter $rateLimiter,
         public AccountsRuntime $accountsAuth,
-        public Mailer $mailer,
-        public MailOutbox $mailOutbox,
+        public MailRuntime $mail,
         public View $view,
         public Clock $clock,
         public PostInteractions $interactions,
@@ -57,8 +52,6 @@ final readonly class Runtime
         public CommunityRuntime $community,
         public AdminService $admin,
         public InstancePages $instancePages,
-        public PushService $pushSubscriptions,
-        public PushSender $pushSender,
         public ForYouAdapter $forYou,
         public SetupService $setup,
         public PostRevisionRepository $postRevisions,

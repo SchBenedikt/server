@@ -464,6 +464,21 @@ final class ApplicationFactory
             $remoteDirectory,
         );
 
+        $mailRuntime = new MailRuntime(
+            mailer: $mailer,
+            mailOutbox: $mailOutbox,
+            pushSubscriptions: $pushSubscriptions,
+            pushSender: new PushSender(
+                $pushSubscriptions,
+                $httpClient instanceof BoundedHttpClient ? $httpClient : new CurlHttpClient(),
+                $targetGuard,
+                $this->config->instanceUrl,
+                (string) $this->config->contactEmail,
+                $clock,
+                $logger,
+            ),
+        );
+
         $accountsRuntime = new AccountsRuntime(
             accounts: $accounts,
             accountErasureCleanup: new AccountErasureCleanup(
@@ -603,8 +618,7 @@ final class ApplicationFactory
                 enabled: getenv('ALOHASOCIAL_DISABLE_RATE_LIMITS') !== '1',
             ),
             accountsAuth: $accountsRuntime,
-            mailer: $mailer,
-            mailOutbox: $mailOutbox,
+            mail: $mailRuntime,
             view: new View($this->root . '/resources/views'),
             clock: $clock,
             interactions: $interactions,
@@ -626,16 +640,6 @@ final class ApplicationFactory
                 $mailOutbox,
             ),
             instancePages: $instancePages,
-            pushSubscriptions: $pushSubscriptions,
-            pushSender: new PushSender(
-                $pushSubscriptions,
-                $httpClient instanceof BoundedHttpClient ? $httpClient : new CurlHttpClient(),
-                $targetGuard,
-                $this->config->instanceUrl,
-                (string) $this->config->contactEmail,
-                $clock,
-                $logger,
-            ),
             forYou: new ForYouAdapter(
                 $database,
                 $clock,

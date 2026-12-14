@@ -134,7 +134,7 @@ final class WebPushTest extends TestCase
         $server->createAccount('alice', 'alice@example.test', TestServer::PASSWORD, true);
         $login = $server->signIn('alice');
 
-        $subscriptions = $server->runtime->pushSubscriptions;
+        $subscriptions = $server->runtime->mail->pushSubscriptions;
         $subscriptions->subscribe('alice', 'https://push.example.test/sub/1', 'BP256dh-key', 'auth-one');
         $subscriptions->subscribe('alice', 'https://push.example.test/sub/2', 'BP256dh-key', 'auth-two');
 

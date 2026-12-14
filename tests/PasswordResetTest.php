@@ -554,7 +554,7 @@ final class PasswordResetTest extends TestCase
     private function mails(TestServer $server): array
     {
         // Requests only queue mail; the worker tick delivers it.
-        $server->runtime->mailOutbox->dispatch(25);
+        $server->runtime->mail->mailOutbox->dispatch(25);
         $files = glob($server->config->mailLogDirectory . '/*.eml');
 
         return is_array($files) ? array_values($files) : [];

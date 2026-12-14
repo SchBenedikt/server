@@ -99,8 +99,8 @@ function dispatchMailOutbox(Runtime $runtime): void
         $runtime->accountsAuth->passwordReset->prune();
         $runtime->accountsAuth->emailVerification->prune();
         $runtime->accountsAuth->emailChange->prune();
-        $runtime->mailOutbox->prune();
-        $result = $runtime->mailOutbox->dispatch(10);
+        $runtime->mail->mailOutbox->prune();
+        $result = $runtime->mail->mailOutbox->dispatch(10);
         $runtime->admin->taskSuccess('mail');
         if ($result['failed'] > 0) {
             fwrite(STDERR, 'Mail outbox marked ' . $result['failed'] . " message(s) failed.\n");
@@ -129,23 +129,23 @@ function dispatchPush(Runtime $runtime): void
         // slow push service must not hold the whole tick hostage. Rows not
         // reached stay due and are retried next tick.
         $deadline = microtime(true) + 20.0;
-        foreach ($runtime->pushSubscriptions->dueDeliveries(10) as $delivery) {
+        foreach ($runtime->mail->pushSubscriptions->dueDeliveries(10) as $delivery) {
             if (microtime(true) >= $deadline) {
                 fwrite(STDERR, "Push delivery time budget reached; remaining deliveries deferred to the next tick.\n");
                 break;
             }
-            $outcome = $runtime->pushSender->deliverForAccount(
+            $outcome = $runtime->mail->pushSender->deliverForAccount(
                 (string) $delivery['account_id'],
                 (string) $delivery['payload'],
             );
             if ($outcome['failed'] > 0) {
                 ++$failed;
-                $runtime->pushSubscriptions->retryDelivery(
+                $runtime->mail->pushSubscriptions->retryDelivery(
                     (string) $delivery['id'],
                     (int) $delivery['attempts'],
                 );
             } else {
-                $runtime->pushSubscriptions->completeDelivery((string) $delivery['id']);
+                $runtime->mail->pushSubscriptions->completeDelivery((string) $delivery['id']);
                 $delivered += $outcome['sent'] + $outcome['gone'];
             }
         }
