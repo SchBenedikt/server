@@ -23,6 +23,11 @@ final class UiMountTest extends TestCase
         self::assertSame(200, $response->status);
         self::assertStringContainsString('id="aloha-social"', $response->body);
         self::assertStringContainsString('/ui/app.js', $response->body);
+        // The module entry must NOT carry a ?v= query: lazy chunks import
+        // "./app.js" bare, and a different query string is a different ES
+        // module URL — the entry would execute twice (two Vue apps) and
+        // every lazy view (settings, admin) would render blank.
+        self::assertStringNotContainsString('/ui/app.js?', $response->body);
         self::assertStringContainsString('/ui/app.css', $response->body);
         self::assertStringContainsString('data-signed-in="0"', $response->body);
         self::assertStringContainsString('data-media="1"', $response->body);
