@@ -17,7 +17,7 @@
 	"devDependencies": {
 		"@vitejs/plugin-vue": "^5.2.1",
 		"jsdom": "^31.3.0",
-		"typescript": "^6.0.3",
+		"typescript": "^7.0.2",
 		"vite": "^6.0.0",
 		"vitest": "^3.2.7",
 		"vue-tsc": "^3.4.1"
