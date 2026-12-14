@@ -18,8 +18,10 @@ export interface NotificationsState {
     clear(): Promise<void>;
 }
 /**
- * The first page of unread notifications. The cursor is the last notification
- * id; the core returns the current unread count with every page, so the badge
- * and list cannot disagree after a dismiss or clear.
+ * The first page of unread notifications. The cursor is the server-issued
+ * `next_before`/`next_before_id` pair; `hasMore` comes from the server, so
+ * a short filtered page does not end the list. A generation guard stops a
+ * late page from resurrecting rows a dismiss/clear already removed, and
+ * disabling the screen resets the list so re-enabling reloads fresh.
  */
 export declare function useNotifications(limit?: number, enabled?: Ref<boolean>): NotificationsState;

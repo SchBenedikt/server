@@ -52,6 +52,25 @@ final class PasswordHasher
         return password_verify($password, $hash);
     }
 
+    private static ?string $dummyHash = null;
+
+    /**
+     * Runs a verification-shaped delay without a real credential.
+     *
+     * Login paths call this when there is no account (or none that may be
+     * checked) so a missing handle costs the same password verification as a
+     * wrong password; answering instantly would turn response timing into an
+     * account-existence oracle. The dummy hash is generated once per process
+     * with the configured algorithm, so its verification cost tracks real
+     * accounts on this host.
+     */
+    public function verifyDummy(string $password): void
+    {
+        self::$dummyHash ??= $this->hash(bin2hex(random_bytes(16)));
+
+        password_verify($password, self::$dummyHash);
+    }
+
     public function needsRehash(string $hash): bool
     {
         return password_needs_rehash($hash, self::algorithm());

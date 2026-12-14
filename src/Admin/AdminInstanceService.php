@@ -18,6 +18,7 @@ use AlohaSocial\Core\Support\Time;
 use AlohaSocial\Server\Config\HostConfig;
 use AlohaSocial\Server\Support\BuildInfo;
 use AlohaSocial\Server\Support\CoreVersion;
+use AlohaSocial\Server\Support\ServerVersion;
 use Closure;
 use Throwable;
 
@@ -143,7 +144,7 @@ final class AdminInstanceService
                 'actor_domain' => parse_url($this->config->instanceUrl, PHP_URL_HOST) ?: 'localhost',
             ],
             'versions' => [
-                'application' => CoreVersion::current(),
+                'application' => ServerVersion::current(),
                 'core' => CoreVersion::current(),
                 'core_reference' => $core['reference'],
                 'server_build' => BuildInfo::server(),

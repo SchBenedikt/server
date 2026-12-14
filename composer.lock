@@ -12,12 +12,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/SchBenedikt/core",
-                "reference": "3c6ee1df5372ea5e4e620675b6f897a8688ac9bd"
+                "reference": "f2967de2c49d8fcef47f852acae93136720d536d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/SchBenedikt/core/zipball/3c6ee1df5372ea5e4e620675b6f897a8688ac9bd",
-                "reference": "3c6ee1df5372ea5e4e620675b6f897a8688ac9bd",
+                "url": "https://api.github.com/repos/SchBenedikt/core/zipball/f2967de2c49d8fcef47f852acae93136720d536d",
+                "reference": "f2967de2c49d8fcef47f852acae93136720d536d",
                 "shasum": ""
             },
             "require": {
@@ -31,6 +31,7 @@
             },
             "require-dev": {
                 "ext-pdo_sqlite": "*",
+                "phpstan/phpstan": "^2.4",
                 "phpunit/phpunit": "^11.5"
             },
             "default-branch": true,
@@ -57,8 +58,10 @@
                     "/SECURITY.md",
                     "/composer.lock",
                     "/docs",
-                    "/intial",
                     "/phpunit.xml",
+                    "/phpstan.neon",
+                    "/phpstan-baseline.neon",
+                    "/.phpstan-cache",
                     "/tests",
                     "/tools",
                     "/ui",
@@ -68,6 +71,9 @@
             "scripts": {
                 "test": [
                     "@php vendor/bin/phpunit"
+                ],
+                "analyse": [
+                    "@php -d memory_limit=1G vendor/bin/phpstan analyse --no-progress"
                 ],
                 "lint": [
                     "bash tools/lint.sh"
@@ -108,6 +114,7 @@
                     "@check:attribution",
                     "@check:links",
                     "@parity:check",
+                    "@analyse",
                     "@test"
                 ]
             },
@@ -121,7 +128,7 @@
                 "at-protocol",
                 "fediverse"
             ],
-            "time": "2026-12-06T12:21:47+00:00"
+            "time": "2026-12-14T16:07:04+00:00"
         },
         {
             "name": "aws/aws-crt-php",
@@ -400,8 +407,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-10T17:25:01+00:00",
-            "published-time": "2026-12-10T17:25:51+00:00"
+            "time": "2026-12-10T17:25:01+00:00"
         },
         {
             "name": "guzzlehttp/promises",
@@ -485,8 +491,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-21T03:45:23+00:00",
-            "published-time": "2026-11-21T03:46:19+00:00"
+            "time": "2026-11-21T03:45:23+00:00"
         },
         {
             "name": "guzzlehttp/psr7",
@@ -605,8 +610,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-06T00:13:21+00:00",
-            "published-time": "2026-12-06T00:14:32+00:00"
+            "time": "2026-12-06T00:13:21+00:00"
         },
         {
             "name": "mtdowling/jmespath.php",
@@ -719,8 +723,7 @@
             "support": {
                 "source": "https://github.com/php-fig/http-client"
             },
-            "time": "2023-09-23T14:17:50+00:00",
-            "published-time": "2023-09-23T14:18:12+00:00"
+            "time": "2023-09-23T14:17:50+00:00"
         },
         {
             "name": "psr/http-factory",
@@ -775,8 +778,7 @@
             "support": {
                 "source": "https://github.com/php-fig/http-factory"
             },
-            "time": "2024-04-15T12:06:14+00:00",
-            "published-time": "2024-05-10T07:32:19+00:00"
+            "time": "2024-04-15T12:06:14+00:00"
         },
         {
             "name": "psr/http-message",
@@ -829,8 +831,7 @@
             "support": {
                 "source": "https://github.com/php-fig/http-message/tree/2.0"
             },
-            "time": "2023-04-04T09:54:51+00:00",
-            "published-time": "2023-04-04T09:55:35+00:00"
+            "time": "2023-04-04T09:54:51+00:00"
         },
         {
             "name": "psr/log",
@@ -924,8 +925,7 @@
                 "issues": "https://github.com/ralouphie/getallheaders/issues",
                 "source": "https://github.com/ralouphie/getallheaders/tree/develop"
             },
-            "time": "2019-03-08T08:55:37+00:00",
-            "published-time": "2019-03-08T09:01:32+00:00"
+            "time": "2019-03-08T08:55:37+00:00"
         },
         {
             "name": "symfony/deprecation-contracts",
@@ -996,8 +996,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-09-16T14:15:10+00:00",
-            "published-time": "2026-11-04T11:25:34+00:00"
+            "time": "2026-09-16T14:15:10+00:00"
         },
         {
             "name": "symfony/filesystem",
@@ -1319,8 +1318,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-09-25T15:50:05+00:00",
-            "published-time": "2026-09-30T10:23:35+00:00"
+            "time": "2026-09-25T15:50:05+00:00"
         }
     ],
     "packages-dev": [
@@ -1621,8 +1619,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-04T09:27:29+00:00",
-            "published-time": "2026-12-04T09:28:08+00:00"
+            "time": "2026-12-04T09:27:29+00:00"
         },
         {
             "name": "phpunit/php-code-coverage",
@@ -3174,5 +3171,5 @@
     "platform-overrides": {
         "php": "8.4.0"
     },
-    "plugin-api-version": "2.11.0"
+    "plugin-api-version": "2.9.0"
 }

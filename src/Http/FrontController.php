@@ -168,6 +168,18 @@ final class FrontController
             $response = $response->withHeader('Cache-Control', 'no-store, max-age=0');
         }
 
+        // Defense in depth on every API/ActivityPub/JSON response, not only
+        // the HTML host pages that already set a CSP: browsers must never
+        // MIME-sniff a document into HTML, and must not leak instance URLs
+        // (which can carry post/token paths) to federated link targets.
+        if ($response->header('X-Content-Type-Options') === null) {
+            $response = $response->withHeader('X-Content-Type-Options', 'nosniff');
+        }
+
+        if ($response->header('Referrer-Policy') === null) {
+            $response = $response->withHeader('Referrer-Policy', 'no-referrer');
+        }
+
         return $response
             ->withHeader('CDN-Cache-Control', 'no-store')
             ->withHeader('Cloudflare-CDN-Cache-Control', 'no-store');

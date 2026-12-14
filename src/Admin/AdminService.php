@@ -18,6 +18,7 @@ use AlohaSocial\Server\Accounts\Account;
 use AlohaSocial\Server\Accounts\AccountRepository;
 use AlohaSocial\Server\Accounts\EmailChangeService;
 use AlohaSocial\Server\Accounts\Invitations;
+use AlohaSocial\Server\Auth\MfaService;
 use AlohaSocial\Server\Auth\PasswordHasher;
 use AlohaSocial\Server\Auth\SessionManager;
 use AlohaSocial\Server\Config\HostConfig;
@@ -126,6 +127,7 @@ final class AdminService
         private readonly ?Mailer $mailer = null,
         private readonly ?Invitations $invitations = null,
         private readonly ?MailOutbox $mailOutbox = null,
+        private readonly ?MfaService $mfa = null,
     ) {
         $this->jobsService = new AdminJobsService(
             $db,
@@ -178,6 +180,7 @@ final class AdminService
             $emailChange,
             $mailOutbox,
             fn (string $actor, string $action, ?string $targetType, ?string $targetId, array $details) => $this->record($actor, $action, $targetType, $targetId, $details),
+            $this->mfa,
         );
         $this->instanceService = new AdminInstanceService(
             $db,
