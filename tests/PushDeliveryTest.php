@@ -49,7 +49,7 @@ final class PushDeliveryTest extends TestCase
         $server->createAccount('alice', 'alice@example.test', TestServer::PASSWORD, true);
 
         $push = $server->runtime->pushSubscriptions;
-        $sink = new NotificationPushSink($push, $server->runtime->preferences, 'Test Instance');
+        $sink = new NotificationPushSink($push, $server->runtime->community->preferences, 'Test Instance');
         $sink->emit(new Notification(
             'n1',
             'alice',
@@ -75,12 +75,12 @@ final class PushDeliveryTest extends TestCase
         $server = new TestServer();
         $server->createAccount('alice', 'alice@example.test', TestServer::PASSWORD, true);
 
-        $server->runtime->preferences->update('alice', [
+        $server->runtime->community->preferences->update('alice', [
             'notify_follows' => false,
             'notify_mentions' => false,
         ]);
 
-        $sink = new NotificationPushSink($server->runtime->pushSubscriptions, $server->runtime->preferences, 'Test Instance');
+        $sink = new NotificationPushSink($server->runtime->pushSubscriptions, $server->runtime->community->preferences, 'Test Instance');
 
         foreach ([NotificationType::Follow, NotificationType::Mention] as $type) {
             $sink->emit(new Notification(

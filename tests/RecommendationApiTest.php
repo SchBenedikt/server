@@ -231,7 +231,7 @@ final class RecommendationApiTest extends TestCase
         );
 
         // Bob turns "Profile discoverable" off through the host preference.
-        $this->server->runtime->preferences->update('bob', ['discoverable' => false]);
+        $this->server->runtime->community->preferences->update('bob', ['discoverable' => false]);
 
         $aliceFeed = $this->decoded($this->server->send('GET', '/api/v1/recommendations', [
             'cookies' => $this->aliceCookies,

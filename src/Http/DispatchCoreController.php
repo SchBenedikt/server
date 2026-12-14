@@ -345,7 +345,7 @@ final class DispatchCoreController
         if ($authenticated->userId !== null
             && $request->method === 'GET'
             && $request->path === '/api/v1/timelines/home'
-            && $this->runtime->preferences->forAccount($authenticated->userId)['show_boosts'] === false
+            && $this->runtime->community->preferences->forAccount($authenticated->userId)['show_boosts'] === false
         ) {
             $authenticated = $authenticated->withQuery(
                 array_merge($authenticated->query, ['hide_boosts' => '1']),

@@ -557,6 +557,41 @@ final class ApplicationFactory
             atprotoHandleVerifier: new HandleVerifier($httpClient, $targetGuard),
         );
 
+        $communityRuntime = new CommunityRuntime(
+            announcements: new Announcements($database, $clock),
+            featuredTags: $featuredTags,
+            trends: new Trends(
+                $database,
+                $clock,
+                new StoredModerationPolicy($moderationActions),
+                $socialGraph,
+            ),
+            memories: new Memories($database, $clock),
+            stories: new Stories($database, $clock, $socialGraph),
+            collections: new Collections($database, $clock, $app->posts),
+            starterPacks: new StarterPacks($database, $clock, $accounts, $remoteDirectory),
+            drafts: new Drafts($database, $clock),
+            archives: new Archives($database, $clock, $app->posts),
+            preferences: $preferences,
+            exports: new Exports($database, $clock, $preferences, $this->config),
+            imports: $imports,
+            importJobs: new ImportJobs($database, $clock, $imports, $accounts, $this->secretBox(), $this->config),
+            followRequests: new FollowRequests(
+                $database,
+                $clock,
+                $app->followers,
+                new ActivityFactory($this->config->coreConfig()),
+                $app->notifications ?? throw new RuntimeException('The core notification service is not available.'),
+                $app->followRequests,
+            ),
+            pinnedPosts: new PinnedPosts(
+                $database,
+                $app->pins ?? throw new RuntimeException('The core pin service is not available.'),
+            ),
+            kokua: new KokuaBoard($database, $clock),
+            liveUpdates: new LiveUpdates($database, $clock, $socialGraph),
+        );
+
         return new Runtime(
             config: $this->config,
             database: $database,
@@ -574,6 +609,7 @@ final class ApplicationFactory
             clock: $clock,
             interactions: $interactions,
             federation: $federationRuntime,
+            community: $communityRuntime,
             admin: new AdminService(
                 $database,
                 $clock,
@@ -600,20 +636,6 @@ final class ApplicationFactory
                 $clock,
                 $logger,
             ),
-            announcements: new Announcements($database, $clock),
-            featuredTags: $featuredTags,
-            trends: new Trends(
-                $database,
-                $clock,
-                new StoredModerationPolicy($moderationActions),
-                $socialGraph,
-            ),
-            memories: new Memories($database, $clock),
-            stories: new Stories($database, $clock, $socialGraph),
-            collections: new Collections($database, $clock, $app->posts),
-            starterPacks: new StarterPacks($database, $clock, $accounts, $remoteDirectory),
-            drafts: new Drafts($database, $clock),
-            archives: new Archives($database, $clock, $app->posts),
             forYou: new ForYouAdapter(
                 $database,
                 $clock,
@@ -622,26 +644,8 @@ final class ApplicationFactory
                 new FeedInterests($database, $clock),
                 new ForYouFeed($database, $clock),
             ),
-            liveUpdates: new LiveUpdates($database, $clock, $socialGraph),
-            preferences: $preferences,
-            exports: new Exports($database, $clock, $preferences, $this->config),
-            imports: $imports,
-            importJobs: new ImportJobs($database, $clock, $imports, $accounts, $this->secretBox(), $this->config),
-            followRequests: new FollowRequests(
-                $database,
-                $clock,
-                $app->followers,
-                new ActivityFactory($this->config->coreConfig()),
-                $app->notifications ?? throw new RuntimeException('The core notification service is not available.'),
-                $app->followRequests,
-            ),
             postRevisions: new PdoPostRevisionRepository($database),
             metrics: $metrics,
-            pinnedPosts: new PinnedPosts(
-                $database,
-                $app->pins ?? throw new RuntimeException('The core pin service is not available.'),
-            ),
-            kokua: new KokuaBoard($database, $clock),
             setup: new SetupService(
                 $this->config,
                 $database,

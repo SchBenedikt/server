@@ -186,7 +186,7 @@ function drainQueue(Runtime $runtime, int $limit): int
 function runImportJobs(Runtime $runtime): void
 {
     try {
-        $processed = $runtime->importJobs->runBatch(2);
+        $processed = $runtime->community->importJobs->runBatch(2);
         $runtime->admin->taskSuccess('imports');
         if ($processed > 0) {
             fwrite(STDOUT, 'Processed ' . $processed . " import job(s).\n");

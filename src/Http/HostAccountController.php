@@ -54,9 +54,9 @@ final class HostAccountController
                 if ($request->method === 'DELETE') {
                     // Withdrawing a request must also clear the pending row; the
                     // core unfollow below handles an already accepted edge.
-                    $this->runtime->followRequests->withdraw($target->id, $userId);
-                } elseif ($this->runtime->preferences->forAccount($target->id)['locked'] === true) {
-                    $request = $this->runtime->followRequests->requestFromLocal($target->id, $userId);
+                    $this->runtime->community->followRequests->withdraw($target->id, $userId);
+                } elseif ($this->runtime->community->preferences->forAccount($target->id)['locked'] === true) {
+                    $request = $this->runtime->community->followRequests->requestFromLocal($target->id, $userId);
 
                     return Response::json([
                         'requested' => true,

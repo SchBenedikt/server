@@ -281,7 +281,7 @@ final class KokuaTest extends TestCase
             $this->aliceCsrf,
         );
         self::assertSame(200, $deleted->status);
-        self::assertNull($this->server->runtime->kokua->find($request['id']));
+        self::assertNull($this->server->runtime->community->kokua->find($request['id']));
     }
 
     public function testValidationRejectsInvalidOrAnonymousCards(): void

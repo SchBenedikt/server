@@ -103,7 +103,7 @@ final class LiveUpdatesTest extends TestCase
             ['stamp' => $stamp, 'id' => $post->id],
         );
 
-        $changes = $server->runtime->liveUpdates->changes('alice', $stamp);
+        $changes = $server->runtime->community->liveUpdates->changes('alice', $stamp);
 
         self::assertContains($post->id, $changes['created']);
     }
@@ -133,11 +133,11 @@ final class LiveUpdatesTest extends TestCase
         }
 
         $before = Time::format($server->runtime->clock->now()->modify('-120 seconds'));
-        $first = $server->runtime->liveUpdates->changes('alice', $before);
+        $first = $server->runtime->community->liveUpdates->changes('alice', $before);
         self::assertCount(LiveUpdates::MAX_ITEMS, $first['created']);
         self::assertStringContainsString('~', $first['cursor'], 'Overflow must pin a composite cursor.');
 
-        $second = $server->runtime->liveUpdates->changes('alice', $first['cursor']);
+        $second = $server->runtime->community->liveUpdates->changes('alice', $first['cursor']);
         $reported = array_values(array_unique(array_merge($first['created'], $second['created'])));
         sort($reported);
         $expected = $ids;
@@ -165,7 +165,7 @@ final class LiveUpdatesTest extends TestCase
             ['published' => $published, 'stamp' => $stamp, 'id' => $post->id],
         );
 
-        $changes = $server->runtime->liveUpdates->changes('alice', $stamp);
+        $changes = $server->runtime->community->liveUpdates->changes('alice', $stamp);
 
         self::assertContains($post->id, $changes['edited']);
         self::assertNotContains($post->id, $changes['created']);
@@ -182,7 +182,7 @@ final class LiveUpdatesTest extends TestCase
             ['stamp' => $stamp, 'id' => $fresh->id],
         );
 
-        $changes = $server->runtime->liveUpdates->changes('alice', $stamp);
+        $changes = $server->runtime->community->liveUpdates->changes('alice', $stamp);
 
         self::assertContains($fresh->id, $changes['created']);
         self::assertContains($fresh->id, $changes['edited']);

@@ -135,7 +135,7 @@ final class EngagementTest extends TestCase
             $this->aliceCsrf,
         );
         self::assertSame(200, $deleted->status);
-        self::assertSame(0, count($this->server->runtime->drafts->forAccount('alice')));
+        self::assertSame(0, count($this->server->runtime->community->drafts->forAccount('alice')));
     }
 
     public function testDraftsValidateContentVisibilityAndPoll(): void

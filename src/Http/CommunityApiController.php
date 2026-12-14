@@ -113,7 +113,7 @@ final class CommunityApiController
             }
 
             if ($method === 'GET' && $path === '/api/v1/host/kokua') {
-                return Response::json($this->runtime->kokua->page(
+                return Response::json($this->runtime->community->kokua->page(
                     $userId,
                     trim((string) ($request->queryParam('kind') ?? 'all')),
                     trim((string) ($request->queryParam('category') ?? 'all')),
@@ -130,12 +130,12 @@ final class CommunityApiController
                 }
 
                 return Response::json([
-                    'kokua' => $this->runtime->kokua->create($userId, $this->jsonBody($request)),
+                    'kokua' => $this->runtime->community->kokua->create($userId, $this->jsonBody($request)),
                 ], 201);
             }
 
             if (preg_match('#^/api/v1/host/kokua/([^/]+)$#', $path, $matches) === 1 && $method === 'GET') {
-                $entry = $this->runtime->kokua->find(rawurldecode($matches[1]), $userId, $isAdmin);
+                $entry = $this->runtime->community->kokua->find(rawurldecode($matches[1]), $userId, $isAdmin);
                 if ($entry === null) {
                     return $this->error(404, 'not_found', 'This Kokua does not exist.');
                 }
@@ -151,7 +151,7 @@ final class CommunityApiController
                 $body = $this->jsonBody($request);
 
                 return Response::json([
-                    'kokua' => $this->runtime->kokua->setStatus(
+                    'kokua' => $this->runtime->community->kokua->setStatus(
                         rawurldecode($matches[1]),
                         $userId,
                         $body['status'] ?? null,
@@ -164,7 +164,7 @@ final class CommunityApiController
                     return $this->error(401, 'not_authenticated', 'You must be signed in for this action.');
                 }
 
-                $this->runtime->kokua->delete(rawurldecode($matches[1]), $userId);
+                $this->runtime->community->kokua->delete(rawurldecode($matches[1]), $userId);
 
                 return Response::json(['deleted' => true]);
             }
@@ -177,7 +177,7 @@ final class CommunityApiController
                 $body = $this->jsonBody($request);
 
                 return Response::json([
-                    'kokua' => $this->runtime->kokua->help(
+                    'kokua' => $this->runtime->community->kokua->help(
                         rawurldecode($matches[1]),
                         $userId,
                         $body['message'] ?? null,
@@ -191,7 +191,7 @@ final class CommunityApiController
                 }
 
                 return Response::json([
-                    'kokua' => $this->runtime->kokua->withdrawHelp(rawurldecode($matches[1]), $userId),
+                    'kokua' => $this->runtime->community->kokua->withdrawHelp(rawurldecode($matches[1]), $userId),
                 ]);
             }
 
@@ -201,10 +201,10 @@ final class CommunityApiController
                         return $this->error(403, 'admin_required', 'This list is reserved for the administration.');
                     }
 
-                    return Response::json(['announcements' => $this->runtime->announcements->all()]);
+                    return Response::json(['announcements' => $this->runtime->community->announcements->all()]);
                 }
 
-                return Response::json(['announcements' => $this->runtime->announcements->active()]);
+                return Response::json(['announcements' => $this->runtime->community->announcements->active()]);
             }
 
             if ($method === 'POST' && $path === '/api/v1/host/announcements') {
@@ -215,7 +215,7 @@ final class CommunityApiController
                 $body = $this->jsonBody($request);
 
                 return Response::json([
-                    'announcement' => $this->runtime->announcements->create(
+                    'announcement' => $this->runtime->community->announcements->create(
                         (string) $userId,
                         $body['content'] ?? null,
                         $body['expires_at'] ?? null,
@@ -232,7 +232,7 @@ final class CommunityApiController
 
                 $id = rawurldecode($matches[1]);
                 if ($method === 'DELETE') {
-                    $this->runtime->announcements->delete($id);
+                    $this->runtime->community->announcements->delete($id);
 
                     return Response::json(['deleted' => true]);
                 }
@@ -240,7 +240,7 @@ final class CommunityApiController
                 $body = $this->jsonBody($request);
 
                 return Response::json([
-                    'announcement' => $this->runtime->announcements->update(
+                    'announcement' => $this->runtime->community->announcements->update(
                         $id,
                         $body['content'] ?? null,
                         $body['active'] ?? null,
@@ -316,7 +316,7 @@ final class CommunityApiController
                     return $this->error(404, 'account_not_found', 'This profile does not exist.');
                 }
 
-                return Response::json(['tags' => $this->runtime->featuredTags->forAccount($account->id)]);
+                return Response::json(['tags' => $this->runtime->community->featuredTags->forAccount($account->id)]);
             }
 
             if ($method === 'PUT' && $path === '/api/v1/host/featured-tags') {
@@ -331,7 +331,7 @@ final class CommunityApiController
                 }
 
                 return Response::json([
-                    'tags' => $this->runtime->featuredTags->replace($userId, $tags),
+                    'tags' => $this->runtime->community->featuredTags->replace($userId, $tags),
                 ]);
             }
 
@@ -340,7 +340,7 @@ final class CommunityApiController
                     return $limited;
                 }
 
-                return Response::json($this->runtime->trends->trends(
+                return Response::json($this->runtime->community->trends->trends(
                     $this->intParam($request, 'days', 7, 1, 30),
                     $this->intParam($request, 'limit', 10, 1, 25),
                 ));
@@ -351,7 +351,7 @@ final class CommunityApiController
                     return $this->error(401, 'not_authenticated', 'Sign in to see your memories.');
                 }
 
-                return Response::json($this->runtime->memories->forAccount($userId));
+                return Response::json($this->runtime->community->memories->forAccount($userId));
             }
 
             if ($method === 'GET' && $path === '/api/v1/host/following') {
@@ -387,7 +387,7 @@ final class CommunityApiController
                     return Response::json(['stories' => [], 'groups' => []]);
                 }
 
-                return Response::json($this->runtime->stories->active($userId));
+                return Response::json($this->runtime->community->stories->active($userId));
             }
 
             if ($method === 'POST' && $path === '/api/v1/host/stories') {
@@ -398,7 +398,7 @@ final class CommunityApiController
                 $body = $this->jsonBody($request);
 
                 return Response::json([
-                    'story' => $this->runtime->stories->create(
+                    'story' => $this->runtime->community->stories->create(
                         $userId,
                         $body['content'] ?? null,
                         $body['background'] ?? null,
@@ -407,7 +407,7 @@ final class CommunityApiController
             }
 
             if (preg_match('#^/api/v1/host/stories/([^/]+)/background$#', $path, $matches) === 1 && $method === 'GET') {
-                $story = $this->runtime->stories->find(rawurldecode($matches[1]));
+                $story = $this->runtime->community->stories->find(rawurldecode($matches[1]));
                 if ($story === null) {
                     return $this->error(404, 'not_found', 'This story no longer exists.');
                 }
@@ -415,7 +415,7 @@ final class CommunityApiController
                 return new Response(200, [
                     'Content-Type' => 'image/svg+xml; charset=utf-8',
                     'Cache-Control' => 'private, max-age=3600',
-                ], $this->runtime->stories->backgroundSvg((string) $story['background']));
+                ], $this->runtime->community->stories->backgroundSvg((string) $story['background']));
             }
 
             if (preg_match('#^/api/v1/host/stories/([^/]+)$#', $path, $matches) === 1 && $method === 'DELETE') {
@@ -423,7 +423,7 @@ final class CommunityApiController
                     return $this->error(401, 'not_authenticated', 'You must be signed in for this action.');
                 }
 
-                $this->runtime->stories->delete(rawurldecode($matches[1]), $userId);
+                $this->runtime->community->stories->delete(rawurldecode($matches[1]), $userId);
 
                 return Response::json(['deleted' => true]);
             }
@@ -439,7 +439,7 @@ final class CommunityApiController
                     : [];
 
                 return Response::json([
-                    'seen' => $this->runtime->stories->markSeen($userId, $ids),
+                    'seen' => $this->runtime->community->stories->markSeen($userId, $ids),
                 ]);
             }
 
@@ -449,8 +449,8 @@ final class CommunityApiController
                 }
 
                 return Response::json([
-                    'mine' => $this->runtime->starterPacks->forAccount($userId),
-                    'discover' => $this->runtime->starterPacks->discover($userId),
+                    'mine' => $this->runtime->community->starterPacks->forAccount($userId),
+                    'discover' => $this->runtime->community->starterPacks->discover($userId),
                 ]);
             }
 
@@ -462,7 +462,7 @@ final class CommunityApiController
                 }
 
                 return Response::json([
-                    'starter_pack' => $this->runtime->starterPacks->removeMember(
+                    'starter_pack' => $this->runtime->community->starterPacks->removeMember(
                         rawurldecode($matches[1]),
                         $userId,
                         rawurldecode($matches[2]),
@@ -483,7 +483,7 @@ final class CommunityApiController
                 $body = $this->jsonBody($request);
 
                 return Response::json([
-                    'starter_pack' => $this->runtime->starterPacks->addMember(
+                    'starter_pack' => $this->runtime->community->starterPacks->addMember(
                         rawurldecode($matches[1]),
                         $userId,
                         $body['member'] ?? null,
@@ -494,7 +494,7 @@ final class CommunityApiController
             if (preg_match('#^/api/v1/host/starter-packs/([^/]+)$#', $path, $matches) === 1) {
                 $packId = rawurldecode($matches[1]);
                 if ($method === 'GET') {
-                    $pack = $this->runtime->starterPacks->find($packId);
+                    $pack = $this->runtime->community->starterPacks->find($packId);
                     if ($pack === null) {
                         return $this->error(404, 'not_found', 'This starter pack does not exist.');
                     }
@@ -507,7 +507,7 @@ final class CommunityApiController
                         return $this->error(401, 'not_authenticated', 'You must be signed in for this action.');
                     }
                     if ($method === 'DELETE') {
-                        $this->runtime->starterPacks->delete($packId, $userId);
+                        $this->runtime->community->starterPacks->delete($packId, $userId);
 
                         return Response::json(['deleted' => true]);
                     }
@@ -515,7 +515,7 @@ final class CommunityApiController
                     $body = $this->jsonBody($request);
 
                     return Response::json([
-                        'starter_pack' => $this->runtime->starterPacks->update(
+                        'starter_pack' => $this->runtime->community->starterPacks->update(
                             $packId,
                             $userId,
                             $body['title'] ?? null,
@@ -536,7 +536,7 @@ final class CommunityApiController
                 $body = $this->jsonBody($request);
 
                 return Response::json([
-                    'starter_pack' => $this->runtime->starterPacks->create(
+                    'starter_pack' => $this->runtime->community->starterPacks->create(
                         $userId,
                         $body['title'] ?? null,
                         $body['description'] ?? '',
@@ -553,7 +553,7 @@ final class CommunityApiController
                 $owner = $account->id === $userId;
 
                 return Response::json([
-                    'collections' => $this->runtime->collections->forAccount($account->id, $owner, $userId),
+                    'collections' => $this->runtime->community->collections->forAccount($account->id, $owner, $userId),
                 ]);
             }
 
@@ -563,7 +563,7 @@ final class CommunityApiController
                     return $this->error(422, 'validation_failed', 'The collection ID is missing.');
                 }
 
-                $collection = $this->runtime->collections->find($id, $userId);
+                $collection = $this->runtime->community->collections->find($id, $userId);
                 if ($collection === null) {
                     return $this->error(404, 'not_found', 'This collection does not exist.');
                 }
@@ -579,7 +579,7 @@ final class CommunityApiController
                 $body = $this->jsonBody($request);
 
                 return Response::json([
-                    'collection' => $this->runtime->collections->create(
+                    'collection' => $this->runtime->community->collections->create(
                         $userId,
                         $body['title'] ?? null,
                         $body['description'] ?? '',
@@ -597,7 +597,7 @@ final class CommunityApiController
 
                 $id = rawurldecode($matches[1]);
                 if ($method === 'DELETE') {
-                    $this->runtime->collections->delete($id, $userId);
+                    $this->runtime->community->collections->delete($id, $userId);
 
                     return Response::json(['deleted' => true]);
                 }
@@ -605,7 +605,7 @@ final class CommunityApiController
                 $body = $this->jsonBody($request);
 
                 return Response::json([
-                    'collection' => $this->runtime->collections->update(
+                    'collection' => $this->runtime->community->collections->update(
                         $id,
                         $userId,
                         $body['title'] ?? null,
@@ -627,7 +627,7 @@ final class CommunityApiController
                 }
 
                 return Response::json([
-                    'collection' => $this->runtime->collections->addItem(rawurldecode($matches[1]), $userId, $postId),
+                    'collection' => $this->runtime->community->collections->addItem(rawurldecode($matches[1]), $userId, $postId),
                 ]);
             }
 
@@ -639,7 +639,7 @@ final class CommunityApiController
                 }
 
                 return Response::json([
-                    'collection' => $this->runtime->collections->removeItem(
+                    'collection' => $this->runtime->community->collections->removeItem(
                         rawurldecode($matches[1]),
                         $userId,
                         rawurldecode($matches[2]),
@@ -680,7 +680,7 @@ final class CommunityApiController
                     return $this->error(401, 'not_authenticated', 'Sign in to see your drafts.');
                 }
 
-                return Response::json(['drafts' => $this->runtime->drafts->forAccount($userId)]);
+                return Response::json(['drafts' => $this->runtime->community->drafts->forAccount($userId)]);
             }
 
             if ($method === 'POST' && $path === '/api/v1/host/drafts') {
@@ -689,7 +689,7 @@ final class CommunityApiController
                 }
 
                 return Response::json([
-                    'draft' => $this->runtime->drafts->save($userId, $this->jsonBody($request)),
+                    'draft' => $this->runtime->community->drafts->save($userId, $this->jsonBody($request)),
                 ], 201);
             }
 
@@ -699,7 +699,7 @@ final class CommunityApiController
                 }
 
                 return Response::json([
-                    'draft' => $this->runtime->drafts->delete(rawurldecode($matches[1]), $userId),
+                    'draft' => $this->runtime->community->drafts->delete(rawurldecode($matches[1]), $userId),
                 ]);
             }
 
@@ -708,7 +708,7 @@ final class CommunityApiController
                     return $this->error(401, 'not_authenticated', 'Sign in to see your archive.');
                 }
 
-                return Response::json(['archived' => $this->runtime->archives->forAccount($userId)]);
+                return Response::json(['archived' => $this->runtime->community->archives->forAccount($userId)]);
             }
 
             if ($method === 'POST' && $path === '/api/v1/host/archived') {
@@ -720,7 +720,7 @@ final class CommunityApiController
                 $postId = is_string($body['post_id'] ?? null) ? $body['post_id'] : '';
 
                 return Response::json([
-                    'archived' => $this->runtime->archives->archive($userId, $postId),
+                    'archived' => $this->runtime->community->archives->archive($userId, $postId),
                 ], 201);
             }
 
@@ -730,7 +730,7 @@ final class CommunityApiController
                 }
 
                 return Response::json([
-                    'archived' => $this->runtime->archives->restore($userId, rawurldecode($matches[1])),
+                    'archived' => $this->runtime->community->archives->restore($userId, rawurldecode($matches[1])),
                 ]);
             }
 
@@ -740,8 +740,8 @@ final class CommunityApiController
                 }
 
                 return Response::json([
-                    'requests' => $this->runtime->followRequests->forAccount($userId),
-                    'locked' => (bool) $this->runtime->preferences->forAccount($userId)['locked'],
+                    'requests' => $this->runtime->community->followRequests->forAccount($userId),
+                    'locked' => (bool) $this->runtime->community->preferences->forAccount($userId)['locked'],
                 ]);
             }
 
@@ -754,8 +754,8 @@ final class CommunityApiController
 
                 $requestId = rawurldecode($matches[1]);
                 $request = $matches[2] === 'accept'
-                    ? $this->runtime->followRequests->accept($requestId, $userId)
-                    : $this->runtime->followRequests->reject($requestId, $userId);
+                    ? $this->runtime->community->followRequests->accept($requestId, $userId)
+                    : $this->runtime->community->followRequests->reject($requestId, $userId);
 
                 return Response::json(['request' => $request]);
             }
@@ -768,7 +768,7 @@ final class CommunityApiController
 
                 return Response::json([
                     'account_id' => $account->id,
-                    'pins' => $this->runtime->pinnedPosts->idsFor($account->id),
+                    'pins' => $this->runtime->community->pinnedPosts->idsFor($account->id),
                 ]);
             }
 
@@ -780,7 +780,7 @@ final class CommunityApiController
                 $body = $this->jsonBody($request);
 
                 return Response::json([
-                    'pin' => $this->runtime->pinnedPosts->pin(
+                    'pin' => $this->runtime->community->pinnedPosts->pin(
                         $userId,
                         is_string($body['post_id'] ?? null) ? $body['post_id'] : '',
                     ),
@@ -793,7 +793,7 @@ final class CommunityApiController
                 }
 
                 return Response::json([
-                    'pin' => $this->runtime->pinnedPosts->unpin($userId, rawurldecode($matches[1])),
+                    'pin' => $this->runtime->community->pinnedPosts->unpin($userId, rawurldecode($matches[1])),
                 ]);
             }
 
@@ -1032,7 +1032,7 @@ final class CommunityApiController
                     return $this->error(401, 'not_authenticated', 'Sign in to see your settings.');
                 }
 
-                return Response::json(['preferences' => $this->runtime->preferences->forAccount($userId)]);
+                return Response::json(['preferences' => $this->runtime->community->preferences->forAccount($userId)]);
             }
 
             if (in_array($method, ['PATCH', 'PUT'], true) && $path === '/api/v1/host/preferences') {
@@ -1042,7 +1042,7 @@ final class CommunityApiController
 
                 $payload = $this->jsonBody($request);
                 $cleanupPending = [];
-                $preferences = $this->runtime->preferences->update($userId, $payload);
+                $preferences = $this->runtime->community->preferences->update($userId, $payload);
                 foreach ([
                     'mirror_likes_to_atproto' => 'like',
                     'mirror_boosts_to_atproto' => 'repost',
@@ -1085,7 +1085,7 @@ final class CommunityApiController
                 $stamp = $this->runtime->clock->now()->format('Ymd-His');
                 $filename = 'aloha-export-' . preg_replace('/[^a-z0-9_-]+/i', '-', $account->handle) . '-' . $stamp . '.json';
 
-                $export = $this->runtime->exports->build($account);
+                $export = $this->runtime->community->exports->build($account);
                 $export['core_archive'] = $this->runtime->app->accountData?->export($userId);
                 $export['linked_bluesky_account'] = $this->runtime->federation->blueskyAccounts->status($userId);
 
@@ -1105,7 +1105,7 @@ final class CommunityApiController
                 }
 
                 return Response::json([
-                    'preview' => $this->runtime->imports->preview($this->jsonBody($request)),
+                    'preview' => $this->runtime->community->imports->preview($this->jsonBody($request)),
                 ]);
             }
 
@@ -1129,7 +1129,7 @@ final class CommunityApiController
                     : null;
 
                 return Response::json([
-                    'import' => $this->runtime->imports->apply($account, $document, $sections),
+                    'import' => $this->runtime->community->imports->apply($account, $document, $sections),
                 ]);
             }
 
@@ -1150,7 +1150,7 @@ final class CommunityApiController
                     : null;
 
                 return Response::json(
-                    ['job' => $this->runtime->importJobs->create($account, $document, $sections)],
+                    ['job' => $this->runtime->community->importJobs->create($account, $document, $sections)],
                     202,
                 );
             }
@@ -1161,7 +1161,7 @@ final class CommunityApiController
                 }
 
                 return Response::json([
-                    'jobs' => $this->runtime->importJobs->listFor($userId),
+                    'jobs' => $this->runtime->community->importJobs->listFor($userId),
                 ]);
             }
 
@@ -1170,7 +1170,7 @@ final class CommunityApiController
                     return $this->error(401, 'not_authenticated', 'Sign in to manage imports.');
                 }
                 if ($method === 'GET' && ($matches[2] ?? '') === '') {
-                    $job = $this->runtime->importJobs->find($userId, $matches[1]);
+                    $job = $this->runtime->community->importJobs->find($userId, $matches[1]);
                     if ($job === null) {
                         return $this->error(404, 'not_found', 'This import job does not exist.');
                     }
@@ -1179,17 +1179,17 @@ final class CommunityApiController
                 }
                 if ($method === 'POST' && ($matches[2] ?? '') === 'cancel') {
                     return Response::json([
-                        'job' => $this->runtime->importJobs->cancel($userId, $matches[1]),
+                        'job' => $this->runtime->community->importJobs->cancel($userId, $matches[1]),
                     ]);
                 }
                 if ($method === 'POST' && ($matches[2] ?? '') === 'resume') {
                     return Response::json([
-                        'job' => $this->runtime->importJobs->resume($userId, $matches[1]),
+                        'job' => $this->runtime->community->importJobs->resume($userId, $matches[1]),
                     ]);
                 }
                 if ($method === 'POST' && ($matches[2] ?? '') === 'rollback') {
                     return Response::json([
-                        'job' => $this->runtime->importJobs->rollback($userId, $matches[1]),
+                        'job' => $this->runtime->community->importJobs->rollback($userId, $matches[1]),
                     ]);
                 }
             }

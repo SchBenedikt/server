@@ -768,7 +768,7 @@ final class BlueskyAccountTest extends TestCase
         self::assertSame(200, $localLike->status, $localLike->body);
         self::assertSame([], $this->http->requests, 'A local like must stay local before opt-in.');
 
-        $this->server->runtime->preferences->update('alice', [
+        $this->server->runtime->community->preferences->update('alice', [
             'mirror_likes_to_atproto' => true,
             'mirror_atproto_account_did' => 'did:plc:alice123',
         ]);
@@ -816,7 +816,7 @@ final class BlueskyAccountTest extends TestCase
             static fn (array $request): bool => str_contains($request['url'], 'com.atproto.repo.deleteRecord'),
         ));
 
-        $this->server->runtime->preferences->update('alice', ['mirror_boosts_to_atproto' => true]);
+        $this->server->runtime->community->preferences->update('alice', ['mirror_boosts_to_atproto' => true]);
         $boostPath = '/api/v1/posts/' . rawurlencode($post->id) . '/boost';
         $boost = $this->server->json('POST', $boostPath, [], $auth['cookies'], $auth['csrf']);
         self::assertSame(200, $boost->status, $boost->body);
@@ -861,7 +861,7 @@ final class BlueskyAccountTest extends TestCase
             $auth['cookies'],
             $auth['csrf'],
         );
-        $this->server->runtime->preferences->update('alice', [
+        $this->server->runtime->community->preferences->update('alice', [
             'mirror_likes_to_atproto' => true,
             'mirror_boosts_to_atproto' => true,
             'mirror_atproto_account_did' => 'did:plc:alice123',
@@ -936,7 +936,7 @@ final class BlueskyAccountTest extends TestCase
         self::assertSame(201, $published->status, $published->body);
         self::assertNotSame('did:plc:alice123', $nativeIdentity['did']);
 
-        $this->server->runtime->preferences->update('alice', [
+        $this->server->runtime->community->preferences->update('alice', [
             'mirror_likes_to_atproto' => true,
             'mirror_atproto_account_did' => 'did:plc:alice123',
         ]);
