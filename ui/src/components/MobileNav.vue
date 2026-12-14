@@ -21,11 +21,12 @@ const moreActive = computed(() => (
 	|| sheetGroups.value.some((group) => group.items.some((item) => isActive(item.name)))
 ));
 
+// Bottom bar slots: home, explore, [compose], notifications, more.
+// Messages keeps its href in the More sheet (account group below).
 const primaryItems = [
 	{ name: 'home', label: 'Start', labelKey: 'nav.home', icon: 'home', href: '#/' },
 	{ name: 'explore', label: 'Explore', labelKey: 'nav.explore', icon: 'compass', href: '#/explore' },
 	{ name: 'notifications', label: 'Notifications', labelKey: 'nav.notifications', icon: 'bell', href: '#/notifications' },
-	{ name: 'messages', label: 'Messages', labelKey: 'nav.messages', icon: 'message', href: '#/messages' },
 ];
 
 // The unread badge is visible text, so the accessible name must carry the
@@ -53,6 +54,7 @@ const sheetGroups = computed(() => {
 			title: 'Your account', titleKey: 'nav.group.account',
 			items: [
 				{ name: 'profile', label: 'Profile', labelKey: 'nav.profile', icon: 'user', href: `#/u/${encodeURIComponent(handle.value)}` },
+				{ name: 'messages', label: 'Messages', labelKey: 'nav.messages', icon: 'message', href: '#/messages' },
 				{ name: 'settings', label: 'Settings', labelKey: 'nav.settings', icon: 'settings', href: '#/settings' },
 				{ name: 'follow-requests', label: 'Follow requests', labelKey: 'nav.followRequests', icon: 'lock', href: '#/follow-requests' },
 			],
@@ -164,23 +166,27 @@ watch(route, () => {
 
 <template>
 	<nav class="a-mobile-nav" :aria-label="t('common.mobileNavigation')">
-		<a
-			v-for="item in primaryItems"
-			:key="item.name"
-			:href="item.href"
-			class="a-mobile-nav__item"
-			:class="{ 'a-mobile-nav__item--active': isActive(item.name) }"
-			:aria-label="navLabel(item)"
-			:aria-current="isActive(item.name) ? 'page' : undefined"
-		>
-			<span class="a-mobile-nav__icon">
-				<AppIcon :name="item.icon" :size="21" />
-				<span v-if="item.name === 'notifications' && appState.unread > 0" class="a-nav__badge">
-					{{ appState.unread > 9 ? '9+' : appState.unread }}
+		<template v-for="(item, index) in primaryItems" :key="item.name">
+			<a
+				:href="item.href"
+				class="a-mobile-nav__item"
+				:class="{ 'a-mobile-nav__item--active': isActive(item.name) }"
+				:aria-label="navLabel(item)"
+				:aria-current="isActive(item.name) ? 'page' : undefined"
+			>
+				<span class="a-mobile-nav__icon">
+					<AppIcon :name="item.icon" :size="21" />
+					<span v-if="item.name === 'notifications' && appState.unread > 0" class="a-nav__badge">
+						{{ appState.unread > 9 ? '9+' : appState.unread }}
+					</span>
 				</span>
-			</span>
-			<span>{{ labelFor(item) }}</span>
-		</a>
+				<span>{{ labelFor(item) }}</span>
+			</a>
+			<!-- Center compose slot; class kept from the former floating FAB. -->
+			<button v-if="index === 1 && signedIn" type="button" class="a-mobile-fab" :aria-label="t('common.newPost')" @click="compose">
+				<AppIcon name="pen" :size="21" />
+			</button>
+		</template>
 
 		<button
 			type="button"
@@ -193,10 +199,6 @@ watch(route, () => {
 		>
 			<span class="a-mobile-nav__icon"><AppIcon name="list" :size="21" /></span>
 			<span>{{ t('common.more') }}</span>
-		</button>
-
-		<button v-if="signedIn" type="button" class="a-mobile-fab" :aria-label="t('common.newPost')" @click="compose">
-			<AppIcon name="pen" :size="21" />
 		</button>
 	</nav>
 

@@ -3551,17 +3551,7 @@ dialog.a-modal::backdrop {
 	backdrop-filter: blur(8px);
 }
 
-.a-modal__panel {
-	display: flex;
-	flex-direction: column;
-	max-height: calc(100dvh - 28px);
-	border: 1px solid var(--a-border-strong);
-	border-radius: 24px;
-	background: var(--a-surface-raised);
-	box-shadow: none;
-	overflow: hidden;
-	animation: a-dialog 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
+/* .a-modal__panel visuals and layout live in design.css (final layer). */
 
 .a-modal__head {
 	display: flex;
@@ -3585,9 +3575,11 @@ dialog.a-modal::backdrop {
 }
 
 .a-composer__body {
-	display: grid;
+	display: flex;
+	flex-direction: column;
 	gap: 11px;
-	padding: 15px 18px 18px;
+	min-height: 0;
+	padding: 15px 18px 0;
 	overflow-y: auto;
 }
 
@@ -3637,11 +3629,11 @@ dialog.a-modal::backdrop {
 .a-composer__textarea {
 	width: 100%;
 	min-height: 130px;
-	padding: 12px 13px;
-	border: 1px solid var(--a-border);
-	border-radius: 14px;
+	padding: 6px 2px;
+	border: 0;
+	border-radius: 0;
 	outline: 0;
-	background: var(--a-bg-soft);
+	background: transparent;
 	color: var(--a-text);
 	font-size: 15px;
 	line-height: 1.55;
@@ -3650,7 +3642,7 @@ dialog.a-modal::backdrop {
 }
 
 .a-composer__textarea:focus {
-	border-color: var(--a-primary);
+	border-color: transparent;
 	box-shadow: none;
 }
 
@@ -3876,14 +3868,36 @@ dialog.a-modal::backdrop {
 	height: 230px;
 }
 
+/* Alt field is collapsed behind its toggle until focused or filled. */
 .a-composer__image label {
-	display: grid;
+	display: none;
 	gap: 3px;
+}
+
+.a-composer__image:focus-within label,
+.a-composer__image--alt-filled label {
+	display: grid;
+}
+
+.a-composer__alt-toggle {
+	justify-self: start;
+}
+
+.a-composer__image:focus-within .a-composer__alt-toggle,
+.a-composer__image--alt-filled .a-composer__alt-toggle,
+.a-composer__image:focus-within .a-composer__alt-hint {
+	display: none;
+}
+
+.a-composer__alt-hint {
+	color: var(--a-faint);
+	font-size: var(--text-xs);
+	font-weight: 650;
 }
 
 .a-composer__image label span {
 	color: var(--a-faint);
-	font-size: 9.5px;
+	font-size: var(--text-xs);
 	font-weight: 650;
 }
 
@@ -3894,7 +3908,7 @@ dialog.a-modal::backdrop {
 	border-radius: 6px;
 	outline: 0;
 	background: var(--a-surface);
-	font-size: 10.5px;
+	font-size: var(--text-xs);
 }
 
 .a-composer__image-remove {
@@ -3912,11 +3926,47 @@ dialog.a-modal::backdrop {
 	color: var(--a-sand);
 }
 
+/* Two-row toolbar; the whole block sticks to the bottom of the panel
+   scroll area (flex child of .a-composer__body) with auto margin for
+   short content. */
 .a-composer__tools {
+	position: sticky;
+	bottom: 0;
+	display: grid;
+	gap: 8px;
+	margin: auto -18px 0;
+	padding: 8px 18px 14px;
+	border-top: 1px solid var(--a-border);
+	background: var(--a-surface);
+}
+
+.a-composer__tools-row {
 	display: flex;
 	align-items: center;
 	gap: 3px;
-	padding-top: 4px;
+}
+
+.a-composer__tools-row--icons .a-icon-btn {
+	flex: none;
+	width: 40px;
+	height: 40px;
+}
+
+.a-composer__tools-row--footer {
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.a-composer__tools-left,
+.a-composer__tools-right {
+	display: flex;
+	align-items: center;
+	gap: 3px;
+	min-width: 0;
+}
+
+.a-composer__tools-right {
+	margin-left: auto;
 }
 
 .a-composer__visibility {
@@ -3928,6 +3978,7 @@ dialog.a-modal::backdrop {
 	border: 1px solid var(--a-border);
 	border-radius: 999px;
 	color: var(--a-mint);
+	font-size: var(--text-sm);
 }
 
 .a-composer__visibility select {
@@ -3937,15 +3988,15 @@ dialog.a-modal::backdrop {
 	outline: 0;
 	background: transparent;
 	color: var(--a-text);
-	font-size: 10.5px;
+	font-size: var(--text-sm);
 	font-weight: 600;
 }
 
 .a-composer__count {
-	margin-left: auto;
 	color: var(--a-faint);
-	font-size: 10.5px;
+	font-size: var(--text-xs);
 	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
 }
 
 .a-form-error {
@@ -4459,11 +4510,6 @@ dialog.a-modal::backdrop {
 		max-height: calc(100dvh - 18px);
 	}
 
-	.a-modal__panel {
-		max-height: calc(100dvh - 18px);
-		border-radius: 20px;
-	}
-
 	.a-composer__images {
 		grid-template-columns: 1fr;
 	}
@@ -4472,16 +4518,9 @@ dialog.a-modal::backdrop {
 		height: 150px;
 	}
 
-	.a-composer__tools {
+	.a-composer__tools-row--footer,
+	.a-composer__tools-left {
 		flex-wrap: wrap;
-	}
-
-	.a-composer__count {
-		margin-left: auto;
-	}
-
-	.a-composer__tools .a-btn {
-		margin-left: auto;
 	}
 }
 

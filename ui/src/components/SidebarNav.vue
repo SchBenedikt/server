@@ -226,6 +226,7 @@ onUnmounted(() => {
 				class="a-nav__item"
 				:class="{ 'a-nav__item--active': isActive(item.id) }"
 				:aria-label="navLabel(item)"
+				:title="navLabel(item)"
 				:aria-current="isActive(item.id) ? 'page' : undefined"
 			>
 				<span class="a-nav__icon">
@@ -251,7 +252,7 @@ onUnmounted(() => {
 			</a>
 		</nav>
 
-		<button type="button" class="a-btn a-btn--primary a-sidebar__compose" :aria-label="signedIn ? t('common.newPost') : t('nav.signIn')" @click="compose">
+		<button type="button" class="a-btn a-btn--primary a-sidebar__compose" :aria-label="signedIn ? t('common.newPost') : t('nav.signIn')" :title="signedIn ? t('common.newPost') : t('nav.signIn')" @click="compose">
 			<AppIcon name="pen" :size="18" />
 			<span>{{ signedIn ? t('common.newPost') : t('nav.signIn') }}</span>
 		</button>
@@ -264,6 +265,7 @@ onUnmounted(() => {
 				:aria-expanded="moreOpen"
 				aria-haspopup="menu"
 				:aria-label="t('common.moreSections')"
+				:title="t('common.moreSections')"
 				@click.stop="moreOpen = !moreOpen"
 			>
 				<span class="a-nav__icon"><AppIcon name="list" :size="21" /></span>
@@ -300,6 +302,7 @@ onUnmounted(() => {
 			class="a-sidebar__guest"
 			href="/login"
 			:aria-label="t('common.signInToTakePart')"
+			:title="t('common.signInToTakePart')"
 		>
 			<AppIcon name="globe" :size="17" />
 			<span>{{ t('common.guestTakePart') }}</span>
@@ -313,6 +316,7 @@ onUnmounted(() => {
 				class="a-profile-menu__trigger"
 				:aria-expanded="menuOpen"
 				aria-haspopup="menu"
+				:title="t('common.accountMenu')"
 				@click="menuOpen = !menuOpen"
 			>
 				<span class="a-visually-hidden">{{ t('common.accountMenu') }}</span>
@@ -342,7 +346,7 @@ onUnmounted(() => {
 			</div>
 		</div>
 
-		<button v-else type="button" class="a-theme-toggle" :aria-label="t('common.toggleTheme')" @click="toggleTheme">
+		<button v-else type="button" class="a-theme-toggle" :aria-label="t('common.toggleTheme')" :title="t('common.toggleTheme')" @click="toggleTheme">
 			<AppIcon :name="appState.theme === 'dark' ? 'sun' : 'moon'" :size="18" />
 			<span>{{ appState.theme === 'dark' ? t('common.lightMode') : t('common.darkMode') }}</span>
 		</button>
