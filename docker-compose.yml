@@ -48,7 +48,9 @@ services:
       interval: 30s
       timeout: 5s
       retries: 5
-      start_period: 25s
+      # Covers a cold-start backup + migration: Apache only starts after the
+      # entrypoint's guarded update, which can legitimately take minutes.
+      start_period: 300s
 
   worker:
     <<: *app-service

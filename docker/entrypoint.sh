@@ -31,18 +31,29 @@ log() {
     printf '[aloha] %s\n' "$*" >&2
 }
 
-# Migrations always run through the guarded updater, backup included: the
-# image ships the PostgreSQL client for exactly this, and an unbacked
-# migration on a live instance is a data-loss risk no boot fast-path justifies.
-update_args="--quiet"
+# Two phases, deliberately not conflated: first wait until the database
+# ANSWERS a trivial probe (it may still be starting), then run the guarded
+# updater exactly once. A backup or migration failure is permanent until
+# an operator fixes its cause — retrying it as "not ready" for minutes
+# would only hide the reason and keep Apache from ever starting. The image
+# ships the PostgreSQL client for the backup, and the updater receives the
+# same conninfo PDO connects with, so a configured instance backs up
+# successfully instead of failing deterministically.
+database_answers() {
+    php -r '
+        require "vendor/autoload.php";
+        $config = AlohaSocial\Server\Config\HostConfig::load(".", []);
+        $pdo = new PDO($config->databaseDsn, $config->databaseUser, $config->databasePassword, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $pdo->query("SELECT 1");
+    ' >/dev/null 2>&1
+}
 
 wait_for_database() {
     attempt=1
     max_attempts="${ALOHASOCIAL_DB_WAIT_ATTEMPTS:-60}"
 
     while :; do
-        # shellcheck disable=SC2086
-        if php bin/update.php $update_args; then
+        if database_answers; then
             return 0
         fi
 
@@ -57,12 +68,22 @@ wait_for_database() {
     done
 }
 
+run_migrations() {
+    if php bin/update.php; then
+        return 0
+    fi
+
+    log "database update failed (see the error above); refusing to boot on an unmigrated or unbacked database — fix the cause and restart"
+    return 1
+}
+
 # Only the HTTP process owns migrations. The worker waits for the app's
 # healthcheck in docker-compose, so two containers never migrate concurrently.
 # The updater backs up the database before applying a pending migration and
 # refuses to continue when the account count drops.
 if [ "${1:-}" = "apache2-foreground" ]; then
     wait_for_database
+    run_migrations
 
     if [ -n "${ALOHASOCIAL_ADMIN_HANDLE:-}" ] && [ -n "${ALOHASOCIAL_ADMIN_PASSWORD:-}" ]; then
         admin_email="${ALOHASOCIAL_ADMIN_EMAIL:-${ALOHASOCIAL_ADMIN_HANDLE}@example.invalid}"
