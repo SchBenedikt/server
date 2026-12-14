@@ -117,6 +117,7 @@ final class Migrations
             new Version202611300003ModerationMediaBlocks(),
             new Version202612010001TotpReplayGuard(),
             new Version202612010002ImportJobSingleActive(),
+            new Version202612140001PdsBlobReferences(),
         ];
     }
 }
