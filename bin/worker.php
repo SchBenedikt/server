@@ -26,14 +26,14 @@ function syncAtproto(Runtime $runtime): void
 
     // Reconciliation is local work over records already stored in the
     // database, so it must continue while a relay pull is backed off or fails.
-    if ($runtime->atprotoBackoff === null || $runtime->atprotoBackoff->ready()) {
+    if ($runtime->federation->atprotoBackoff === null || $runtime->federation->atprotoBackoff->ready()) {
         try {
             $runtime->app->atprotoSync->sync(100);
-            $runtime->atprotoBackoff?->recordSuccess();
+            $runtime->federation->atprotoBackoff?->recordSuccess();
             $runtime->admin->taskSuccess('atproto-sync');
         } catch (Throwable $exception) {
             $runtime->admin->taskFailure('atproto-sync', $exception->getMessage());
-            $delay = $runtime->atprotoBackoff?->recordFailure() ?? 0;
+            $delay = $runtime->federation->atprotoBackoff?->recordFailure() ?? 0;
             fwrite(
                 STDERR,
                 'AT Protocol sync failed: ' . $exception->getMessage()
@@ -42,9 +42,9 @@ function syncAtproto(Runtime $runtime): void
         }
     }
 
-    if ($runtime->atprotoReconciler !== null) {
+    if ($runtime->federation->atprotoReconciler !== null) {
         try {
-            $runtime->atprotoReconciler->run();
+            $runtime->federation->atprotoReconciler->run();
             $runtime->admin->taskSuccess('atproto-reconcile');
         } catch (Throwable $exception) {
             $runtime->admin->taskFailure('atproto-reconcile', $exception->getMessage());
@@ -62,7 +62,7 @@ function syncAtproto(Runtime $runtime): void
 function refreshRemoteEngagement(Runtime $runtime, int $limit = 10): void
 {
     try {
-        $runtime->remoteEngagementRefresher->refresh($limit);
+        $runtime->federation->remoteEngagementRefresher->refresh($limit);
         $runtime->admin->taskSuccess('engagement');
     } catch (Throwable $exception) {
         $runtime->admin->taskFailure('engagement', $exception->getMessage());
@@ -79,7 +79,7 @@ function refreshRemoteEngagement(Runtime $runtime, int $limit = 10): void
 function refreshRemoteActorProfiles(Runtime $runtime, int $limit = 8): void
 {
     try {
-        $runtime->remoteActorProfiles->refreshStale($limit);
+        $runtime->federation->remoteActorProfiles->refreshStale($limit);
         $runtime->admin->taskSuccess('actor-profiles');
     } catch (Throwable $exception) {
         $runtime->admin->taskFailure('actor-profiles', $exception->getMessage());

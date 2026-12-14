@@ -57,11 +57,11 @@ final class LiveUpdatesTest extends TestCase
             );
         }
 
-        $server->runtime->remoteEngagement->rememberCounts(
+        $server->runtime->federation->remoteEngagement->rememberCounts(
             'https://remote.example/objects/1',
             ['likes' => 5, 'boosts' => 1, 'replies' => 2],
         );
-        $server->runtime->remoteEngagement->rememberCounts(
+        $server->runtime->federation->remoteEngagement->rememberCounts(
             'https://remote.example/objects/2',
             ['likes' => 9, 'boosts' => 4, 'replies' => 3],
         );

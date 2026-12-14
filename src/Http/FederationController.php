@@ -173,7 +173,7 @@ final class FederationController
             return $this->notFound();
         }
 
-        $identity = $this->runtime->pdsRepository->identityByHandle($handle);
+        $identity = $this->runtime->federation->pdsRepository->identityByHandle($handle);
         if ($identity === null || $this->runtime->database->fetchValue(
             'SELECT 1 FROM account WHERE id = :account AND disabled_at IS NULL',
             ['account' => $identity->localUserId],

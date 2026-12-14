@@ -122,11 +122,11 @@ final class AtprotoOAuthControllerTest extends TestCase
             'oauth-refresh', 'atproto', new \DateTimeImmutable('+1 hour'),
         );
 
-        $status = $server->runtime->blueskyAccounts->storeOAuth(
+        $status = $server->runtime->federation->blueskyAccounts->storeOAuth(
             'alice', 'alice.bsky.social', 'https://pds.example.test',
             'https://auth.example.test', $session, $pem,
         );
-        $account = $server->runtime->blueskyAccounts->resolve('alice');
+        $account = $server->runtime->federation->blueskyAccounts->resolve('alice');
 
         self::assertSame('oauth', $status['auth_method']);
         self::assertSame('linked', $status['kind']);
@@ -143,7 +143,7 @@ final class AtprotoOAuthControllerTest extends TestCase
     {
         $server = new TestServer([], new FakeOAuthDiscoveryClient(), new FakeOAuthHostResolver());
         $server->createAccount('alice');
-        $url = $server->runtime->atprotoOAuth->begin('alice', str_repeat('a', 64), 'alice.bsky.social');
+        $url = $server->runtime->federation->atprotoOAuth->begin('alice', str_repeat('a', 64), 'alice.bsky.social');
         $flow = $server->runtime->database->fetchOne('SELECT * FROM atproto_oauth_flow');
 
         self::assertStringStartsWith('https://auth.example.test/authorize?', $url);
@@ -161,17 +161,17 @@ final class AtprotoOAuthControllerTest extends TestCase
         $browserSession = str_repeat('b', 64);
         $server = new TestServer([], $http, new FakeOAuthHostResolver());
         $server->createAccount('alice');
-        $server->runtime->atprotoOAuth->begin('alice', $browserSession, 'alice.bsky.social');
+        $server->runtime->federation->atprotoOAuth->begin('alice', $browserSession, 'alice.bsky.social');
 
         try {
-            $server->runtime->atprotoOAuth->complete('alice', str_repeat('c', 64), $http->state, 'auth-code', 'https://auth.example.test');
+            $server->runtime->federation->atprotoOAuth->complete('alice', str_repeat('c', 64), $http->state, 'auth-code', 'https://auth.example.test');
             self::fail('A callback from another browser session must be rejected.');
         } catch (BlueskyException $error) {
             self::assertSame('bluesky_oauth_state_invalid', $error->errorCode);
         }
 
-        $server->runtime->atprotoOAuth->complete('alice', $browserSession, $http->state, 'auth-code', 'https://auth.example.test');
-        self::assertSame('oauth', $server->runtime->blueskyAccounts->status('alice')['auth_method']);
+        $server->runtime->federation->atprotoOAuth->complete('alice', $browserSession, $http->state, 'auth-code', 'https://auth.example.test');
+        self::assertSame('oauth', $server->runtime->federation->blueskyAccounts->status('alice')['auth_method']);
         self::assertSame('authorization_code', $http->tokenForm['grant_type']);
         self::assertSame('auth-code', $http->tokenForm['code']);
         self::assertNotEmpty($http->tokenForm['code_verifier']);
@@ -179,7 +179,7 @@ final class AtprotoOAuthControllerTest extends TestCase
         self::assertSame(0, $server->runtime->database->execute('DELETE FROM atproto_oauth_flow'));
 
         try {
-            $server->runtime->atprotoOAuth->complete('alice', $browserSession, $http->state, 'auth-code', 'https://auth.example.test');
+            $server->runtime->federation->atprotoOAuth->complete('alice', $browserSession, $http->state, 'auth-code', 'https://auth.example.test');
             self::fail('A consumed callback state must not be reusable.');
         } catch (BlueskyException $error) {
             self::assertSame('bluesky_oauth_state_invalid', $error->errorCode);
@@ -199,16 +199,16 @@ final class AtprotoOAuthControllerTest extends TestCase
             'http://localhost:3000/oauth/atproto/client-metadata.json', 'old-access',
             'old-refresh', 'atproto', new \DateTimeImmutable('-1 hour'),
         );
-        $server->runtime->blueskyAccounts->storeOAuth('alice', 'alice.bsky.social', 'https://pds.example.test', 'https://auth.example.test', $session, $pem);
+        $server->runtime->federation->blueskyAccounts->storeOAuth('alice', 'alice.bsky.social', 'https://pds.example.test', 'https://auth.example.test', $session, $pem);
 
-        $account = $server->runtime->blueskyAccounts->resolve('alice');
+        $account = $server->runtime->federation->blueskyAccounts->resolve('alice');
         $stored = $server->runtime->database->fetchOne('SELECT * FROM atproto_account WHERE account_id = :id', ['id' => 'alice']);
 
         self::assertNotNull($account);
         self::assertSame('oauth-refreshed-access', $account->accessToken);
         self::assertSame('refresh_token', $http->tokenForm['grant_type']);
         self::assertNotEmpty($http->tokenDpopProof);
-        self::assertSame('oauth', $server->runtime->blueskyAccounts->status('alice')['auth_method']);
+        self::assertSame('oauth', $server->runtime->federation->blueskyAccounts->status('alice')['auth_method']);
         self::assertStringNotContainsString('oauth-refreshed-refresh', (string) $stored['refresh_token']);
     }
 
@@ -220,7 +220,7 @@ final class AtprotoOAuthControllerTest extends TestCase
         $server->createAccount('alice');
 
         try {
-            $server->runtime->atprotoOAuth->begin('alice', str_repeat('a', 64), 'alice.bsky.social');
+            $server->runtime->federation->atprotoOAuth->begin('alice', str_repeat('a', 64), 'alice.bsky.social');
             self::fail('OAuth must not start when the PDS authorization metadata is unavailable.');
         } catch (AtprotoOAuthException) {
             self::assertNull($server->runtime->database->fetchOne('SELECT * FROM atproto_oauth_flow'));
@@ -239,10 +239,10 @@ final class AtprotoOAuthControllerTest extends TestCase
             'http://localhost:3000/oauth/atproto/client-metadata.json', 'access-to-remove',
             'refresh-to-remove', 'atproto', new \DateTimeImmutable('+1 hour'),
         );
-        $server->runtime->blueskyAccounts->storeOAuth('alice', 'alice.bsky.social', 'https://pds.example.test', 'https://auth.example.test', $session, $pem);
+        $server->runtime->federation->blueskyAccounts->storeOAuth('alice', 'alice.bsky.social', 'https://pds.example.test', 'https://auth.example.test', $session, $pem);
 
-        self::assertTrue($server->runtime->blueskyAccounts->disconnect('alice'));
-        self::assertFalse($server->runtime->blueskyAccounts->status('alice')['connected']);
+        self::assertTrue($server->runtime->federation->blueskyAccounts->disconnect('alice'));
+        self::assertFalse($server->runtime->federation->blueskyAccounts->status('alice')['connected']);
         self::assertNull($server->runtime->database->fetchOne('SELECT * FROM atproto_account WHERE account_id = :id', ['id' => 'alice']));
         self::assertNull($server->runtime->database->fetchOne('SELECT * FROM atproto_oauth_account WHERE account_id = :id', ['id' => 'alice']));
     }
@@ -260,7 +260,7 @@ final class AtprotoOAuthControllerTest extends TestCase
             'http://localhost:3000/oauth/atproto/client-metadata.json', 'oauth-publish-access',
             'oauth-publish-refresh', 'atproto', new \DateTimeImmutable('+1 hour'),
         );
-        $server->runtime->blueskyAccounts->storeOAuth('alice', 'alice.bsky.social', 'https://pds.example.test', 'https://auth.example.test', $session, $pem);
+        $server->runtime->federation->blueskyAccounts->storeOAuth('alice', 'alice.bsky.social', 'https://pds.example.test', 'https://auth.example.test', $session, $pem);
         $post = $server->runtime->app->posts->create(new \AlohaSocial\Core\Service\CreatePost('alice', 'published with OAuth'));
         $auth = $server->signIn('alice');
 

@@ -107,7 +107,7 @@ final class DisposablePdsTest extends TestCase
         $this->server = new TestServer([], new LoopbackPdsHttpClient($this->pdsBase), $resolver);
         $this->server->createAccount('alice', 'alice@example.test');
         $this->server->createAccount('bob', 'bob@example.test');
-        $this->bluesky = $this->server->runtime->blueskyAccounts;
+        $this->bluesky = $this->server->runtime->federation->blueskyAccounts;
     }
 
     protected function tearDown(): void

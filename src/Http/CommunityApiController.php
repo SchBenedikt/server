@@ -803,7 +803,7 @@ final class CommunityApiController
                 }
 
                 return Response::json([
-                    'account' => $this->runtime->blueskyAccounts->status($userId),
+                    'account' => $this->runtime->federation->blueskyAccounts->status($userId),
                     'publish_enabled' => $this->runtime->config->atprotoPublish,
                 ]);
             }
@@ -814,7 +814,7 @@ final class CommunityApiController
                 }
 
                 return Response::json([
-                    'diagnostics' => $this->runtime->blueskyAccounts->diagnose($userId),
+                    'diagnostics' => $this->runtime->federation->blueskyAccounts->diagnose($userId),
                 ]);
             }
 
@@ -823,7 +823,7 @@ final class CommunityApiController
                     return $this->error(401, 'not_authenticated', 'Sign in to manage Bluesky app passwords.');
                 }
 
-                return Response::json($this->runtime->blueskyAccounts->appPasswords($userId));
+                return Response::json($this->runtime->federation->blueskyAccounts->appPasswords($userId));
             }
 
             if ($method === 'POST' && $path === '/api/v1/host/bluesky/app-passwords') {
@@ -832,7 +832,7 @@ final class CommunityApiController
                 }
 
                 $body = $this->jsonBody($request);
-                $password = $this->runtime->blueskyAccounts->createAppPassword(
+                $password = $this->runtime->federation->blueskyAccounts->createAppPassword(
                     $userId,
                     is_string($body['name'] ?? null) ? $body['name'] : '',
                 );
@@ -850,7 +850,7 @@ final class CommunityApiController
                 }
 
                 return Response::json(
-                    $this->runtime->blueskyAccounts->revokeAppPassword($userId, rawurldecode($matches[1])),
+                    $this->runtime->federation->blueskyAccounts->revokeAppPassword($userId, rawurldecode($matches[1])),
                 );
             }
 
@@ -859,7 +859,7 @@ final class CommunityApiController
                     return $this->error(401, 'not_authenticated', 'Sign in to see your Bluesky sessions.');
                 }
 
-                return Response::json($this->runtime->blueskyAccounts->pdsSessions($userId));
+                return Response::json($this->runtime->federation->blueskyAccounts->pdsSessions($userId));
             }
 
             if ($method === 'GET' && $path === '/api/v1/host/bluesky/publication-status') {
@@ -873,8 +873,8 @@ final class CommunityApiController
                     return $this->error(422, 'invalid_request', 'A post ID and linked Bluesky identity are required.');
                 }
 
-                $identity = $this->runtime->pdsRepository->identityForUser($userId);
-                $external = $this->runtime->blueskyAccounts->status($userId);
+                $identity = $this->runtime->federation->pdsRepository->identityForUser($userId);
+                $external = $this->runtime->federation->blueskyAccounts->status($userId);
                 $allowedDids = array_values(array_filter([
                     $identity?->did,
                     ($external['connected'] ?? false) === true ? ($external['did'] ?? null) : null,
@@ -971,7 +971,7 @@ final class CommunityApiController
                 $body = $this->jsonBody($request);
 
                 return Response::json([
-                    'account' => $this->runtime->blueskyAccounts->connect(
+                    'account' => $this->runtime->federation->blueskyAccounts->connect(
                         $userId,
                         is_string($body['handle'] ?? null) ? $body['handle'] : '',
                         is_string($body['app_password'] ?? null) ? $body['app_password'] : '',
@@ -985,7 +985,7 @@ final class CommunityApiController
                 }
 
                 return Response::json([
-                    'disconnected' => $this->runtime->blueskyAccounts->disconnect($userId),
+                    'disconnected' => $this->runtime->federation->blueskyAccounts->disconnect($userId),
                 ]);
             }
 
@@ -1087,7 +1087,7 @@ final class CommunityApiController
 
                 $export = $this->runtime->exports->build($account);
                 $export['core_archive'] = $this->runtime->app->accountData?->export($userId);
-                $export['linked_bluesky_account'] = $this->runtime->blueskyAccounts->status($userId);
+                $export['linked_bluesky_account'] = $this->runtime->federation->blueskyAccounts->status($userId);
 
                 return Response::text(
                     Exports::toJson($export),

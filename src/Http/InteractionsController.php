@@ -96,12 +96,12 @@ final class InteractionsController
             }
             $accountDid ??= $this->runtime->preferences->forAccount($userId)['mirror_atproto_account_did'];
             if (AtprotoRemoteInteractions::supports($postId)) {
-                if ($this->runtime->atprotoRemoteInteractions === null) {
+                if ($this->runtime->federation->atprotoRemoteInteractions === null) {
                     return $this->apiError(503, 'atproto_interactions_not_configured', 'AT Protocol interactions are not available.');
                 }
 
                 try {
-                    $this->runtime->atprotoRemoteInteractions->change(
+                    $this->runtime->federation->atprotoRemoteInteractions->change(
                         $userId,
                         $postId,
                         AtprotoInteractionRecord::REPOST,
@@ -133,8 +133,8 @@ final class InteractionsController
                     // signed Announce and resolves the inbox itself.
                     $objectId = $this->hostApis->remoteObjectId($postId);
                     $interaction = $request->method === 'POST'
-                        ? $this->runtime->remoteReactions->boost($userId, $objectId)
-                        : $this->runtime->remoteReactions->unboost($userId, $objectId);
+                        ? $this->runtime->federation->remoteReactions->boost($userId, $objectId)
+                        : $this->runtime->federation->remoteReactions->unboost($userId, $objectId);
 
                     return Response::json([
                         'interaction' => $this->hostApis->remoteInteractionWithCounts($interaction, $objectId),
@@ -205,12 +205,12 @@ final class InteractionsController
             }
             $accountDid ??= $this->runtime->preferences->forAccount($userId)['mirror_atproto_account_did'];
             if (AtprotoRemoteInteractions::supports($postId)) {
-                if ($this->runtime->atprotoRemoteInteractions === null) {
+                if ($this->runtime->federation->atprotoRemoteInteractions === null) {
                     return $this->apiError(503, 'atproto_interactions_not_configured', 'AT Protocol interactions are not available.');
                 }
 
                 try {
-                    $result = $this->runtime->atprotoRemoteInteractions->change(
+                    $result = $this->runtime->federation->atprotoRemoteInteractions->change(
                         $userId,
                         $postId,
                         AtprotoInteractionRecord::LIKE,
@@ -239,8 +239,8 @@ final class InteractionsController
                 try {
                     $objectId = $this->hostApis->remoteObjectId($postId);
                     $interaction = $request->method === 'POST'
-                        ? $this->runtime->remoteReactions->like($userId, $objectId)
-                        : $this->runtime->remoteReactions->unlike($userId, $objectId);
+                        ? $this->runtime->federation->remoteReactions->like($userId, $objectId)
+                        : $this->runtime->federation->remoteReactions->unlike($userId, $objectId);
 
                     return Response::json([
                         'interaction' => $this->hostApis->remoteInteractionWithCounts($interaction, $objectId),
@@ -372,7 +372,7 @@ final class InteractionsController
         }
 
         try {
-            $post = $this->runtime->remoteReplies->create(
+            $post = $this->runtime->federation->remoteReplies->create(
                 $userId,
                 $target,
                 $content,

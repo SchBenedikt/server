@@ -98,8 +98,8 @@ final class AtprotoIdentityController
      */
     private function status(string $userId): array
     {
-        $identity = $this->runtime->pdsRepository->identityForUser($userId);
-        $external = $this->runtime->blueskyAccounts->status($userId);
+        $identity = $this->runtime->federation->pdsRepository->identityForUser($userId);
+        $external = $this->runtime->federation->blueskyAccounts->status($userId);
 
         return [
             'enabled' => $this->runtime->config->atprotoPds,
@@ -129,14 +129,14 @@ final class AtprotoIdentityController
 
     private function verifyHandle(string $userId): Response
     {
-        $identity = $this->runtime->pdsRepository->identityForUser($userId);
+        $identity = $this->runtime->federation->pdsRepository->identityForUser($userId);
         if ($identity === null) {
             return Response::json([
                 'error' => ['code' => 'not_found', 'message' => 'This account has no AT Protocol identity.'],
             ], 404);
         }
 
-        $verifier = $this->runtime->atprotoHandleVerifier;
+        $verifier = $this->runtime->federation->atprotoHandleVerifier;
         if ($verifier === null) {
             return Response::json([
                 'error' => ['code' => 'atproto_verify_unavailable', 'message' => 'Handle verification is not available on this host.'],
@@ -151,7 +151,7 @@ final class AtprotoIdentityController
 
     private function createIdentity(Request $request, string $userId): Response
     {
-        if ($this->runtime->pds === null) {
+        if ($this->runtime->federation->pds === null) {
             return Response::json([
                 'error' => [
                     'code' => 'pds_disabled',
@@ -160,7 +160,7 @@ final class AtprotoIdentityController
             ], 409);
         }
 
-        $existing = $this->runtime->pdsRepository->identityForUser($userId);
+        $existing = $this->runtime->federation->pdsRepository->identityForUser($userId);
         if ($existing !== null) {
             return Response::json(['identity' => [
                 'did' => $existing->did,
@@ -170,19 +170,19 @@ final class AtprotoIdentityController
 
         $body = json_decode($request->body, true);
         $handle = is_array($body) && is_string($body['handle'] ?? null) ? trim($body['handle']) : '';
-        $identity = $this->runtime->pds->createIdentity($userId, $handle === '' ? null : $handle);
+        $identity = $this->runtime->federation->pds->createIdentity($userId, $handle === '' ? null : $handle);
 
         return Response::json(['identity' => $identity], 201);
     }
 
     private function rotate(string $userId): Response
     {
-        if ($this->runtime->pds === null) {
+        if ($this->runtime->federation->pds === null) {
             return Response::json([
                 'error' => ['code' => 'pds_disabled', 'message' => 'This instance does not host a native PDS.'],
             ], 409);
         }
 
-        return Response::json(['identity' => $this->runtime->pds->rotateKeys($userId)]);
+        return Response::json(['identity' => $this->runtime->federation->pds->rotateKeys($userId)]);
     }
 }

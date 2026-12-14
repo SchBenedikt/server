@@ -154,7 +154,7 @@ final class AtprotoIngestionTest extends TestCase
             4,
         );
 
-        $reconciler = $this->server->runtime->atprotoReconciler;
+        $reconciler = $this->server->runtime->federation->atprotoReconciler;
         self::assertNotNull($reconciler);
 
         $result = $reconciler->run();
@@ -295,7 +295,7 @@ final class AtprotoIngestionTest extends TestCase
             ],
         );
 
-        $this->server->runtime->atprotoReconciler?->run();
+        $this->server->runtime->federation->atprotoReconciler?->run();
 
         $interactions = $this->server->runtime->interactions->forPosts([$this->localPostId], null)[$this->localPostId];
         self::assertSame(1, $interactions['favourites_count']);
@@ -379,7 +379,7 @@ final class AtprotoIngestionTest extends TestCase
             1,
         );
 
-        $this->server->runtime->atprotoReconciler?->run();
+        $this->server->runtime->federation->atprotoReconciler?->run();
 
         self::assertSame(0, (int) $this->db->fetchValue(
             'SELECT COUNT(*) FROM social_remote_post WHERE activity_id = :uri',
@@ -438,7 +438,7 @@ final class AtprotoIngestionTest extends TestCase
             2,
         );
 
-        $this->server->runtime->atprotoReconciler?->run();
+        $this->server->runtime->federation->atprotoReconciler?->run();
         $entries = $this->server->runtime->app->timelines->home($alice->id, 20);
         $ids = array_map(static fn ($entry): string => $entry->id, $entries);
 

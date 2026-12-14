@@ -44,7 +44,7 @@ final class RemoteActorProfileCacheTest extends TestCase
             'outbox' => 'https://peer.example/@bob/outbox',
         ]);
 
-        self::assertSame(1, $this->server->runtime->remoteActorProfiles->refreshStale(5));
+        self::assertSame(1, $this->server->runtime->federation->remoteActorProfiles->refreshStale(5));
 
         $response = $this->server->send('GET', '/api/v1/host/federated');
         self::assertSame(200, $response->status, $response->body);
@@ -64,13 +64,13 @@ final class RemoteActorProfileCacheTest extends TestCase
         $this->seed('https://peer.example/activities/1', 'https://peer.example/notes/1', 'Hello');
         $this->http->html('https://peer.example/@bob', 'gone', 410);
 
-        self::assertSame(0, $this->server->runtime->remoteActorProfiles->refreshStale(5));
+        self::assertSame(0, $this->server->runtime->federation->remoteActorProfiles->refreshStale(5));
         $requestsAfterFailure = count($this->http->requests);
         self::assertSame(1, $requestsAfterFailure);
 
         // The six-hour failure backoff must keep the next tick from retrying
         // an actor that just refused the request.
-        self::assertSame(0, $this->server->runtime->remoteActorProfiles->refreshStale(5));
+        self::assertSame(0, $this->server->runtime->federation->remoteActorProfiles->refreshStale(5));
         self::assertCount($requestsAfterFailure, $this->http->requests);
 
         $response = $this->server->send('GET', '/api/v1/host/federated');
@@ -103,7 +103,7 @@ final class RemoteActorProfileCacheTest extends TestCase
             'inbox' => 'https://peer.example/@bob/inbox',
         ]);
 
-        self::assertSame(1, $this->server->runtime->remoteActorProfiles->refreshStale(5));
+        self::assertSame(1, $this->server->runtime->federation->remoteActorProfiles->refreshStale(5));
 
         $response = $this->server->send('GET', '/api/v1/host/federated');
         /** @var array{posts: list<array<string, mixed>>} $body */
