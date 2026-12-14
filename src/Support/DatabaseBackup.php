@@ -35,6 +35,7 @@ use function proc_open;
 use function rtrim;
 use function str_contains;
 use function str_replace;
+use function strpbrk;
 use function stream_get_contents;
 use function strlen;
 use function substr;
@@ -302,25 +303,18 @@ final class DatabaseBackup
 
     private function backupPostgres(string $path): void
     {
-        [$host, $port, $database] = self::postgresTarget($this->config->databaseDsn);
+        // One conninfo argument built from the SAME DSN PDO connected with:
+        // reconstructing host/port/dbname by hand silently dropped embedded
+        // user/password, sslmode and URI-form DSNs, so pg_dump authenticated
+        // as the OS user (or not at all) against databases PDO reached fine.
         $command = [
             'pg_dump',
             '--format=custom',
             '--no-owner',
             '--no-acl',
             '--file=' . $path,
-            '--dbname=' . $database,
+            '--dbname=' . self::postgresConnInfo($this->config->databaseDsn, $this->config->databaseUser, $this->config->databasePassword),
         ];
-
-        if ($host !== '') {
-            $command[] = '--host=' . $host;
-        }
-        if ($port !== '') {
-            $command[] = '--port=' . $port;
-        }
-        if ($this->config->databaseUser !== null) {
-            $command[] = '--username=' . $this->config->databaseUser;
-        }
 
         $environment = getenv();
         if (!is_array($environment)) {
@@ -329,26 +323,34 @@ final class DatabaseBackup
         if ($this->config->databasePassword !== null) {
             $environment['PGPASSWORD'] = $this->config->databasePassword;
         }
+        $environment['PGCONNECT_TIMEOUT'] ??= '10';
 
+        // Output goes to temp files, not pipes: draining stdout before stderr
+        // deadlocks when pg_dump floods stderr, and there is no wall-clock
+        // timeout to rescue a wedged attempt.
+        $stdoutFile = tempnam(sys_get_temp_dir(), 'aloha-dump-out-');
+        $stderrFile = tempnam(sys_get_temp_dir(), 'aloha-dump-err-');
         $descriptors = [
             0 => ['pipe', 'r'],
-            1 => ['pipe', 'w'],
-            2 => ['pipe', 'w'],
+            1 => ['file', $stdoutFile, 'w'],
+            2 => ['file', $stderrFile, 'w'],
         ];
 
         $process = @proc_open($command, $descriptors, $pipes, null, $environment);
         if (!is_resource($process)) {
+            @unlink($stdoutFile);
+            @unlink($stderrFile);
             throw new RuntimeException(
                 'pg_dump is not available. Install the PostgreSQL client or use bin/backup.php on a host that has it.',
             );
         }
 
         fclose($pipes[0]);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
         $status = proc_close($process);
+        $stdout = @file_get_contents($stdoutFile);
+        $stderr = @file_get_contents($stderrFile);
+        @unlink($stdoutFile);
+        @unlink($stderrFile);
 
         if ($status !== 0) {
             @unlink($path);
@@ -359,6 +361,79 @@ final class DatabaseBackup
 
             throw new RuntimeException('pg_dump failed: ' . ($detail !== '' ? $detail : 'exit code ' . $status));
         }
+    }
+
+    /**
+     * The libpq conninfo string pg_dump/pg_restore should connect with.
+     *
+     * The configured DSN (minus the `pgsql:` prefix) is passed through
+     * verbatim — key=value form with sslmode/hostaddr/etc. intact, or URI
+     * form as-is — and only credentials the DSN itself lacks are appended
+     * from the separate config values. That keeps the backup transport
+     * identical to the PDO transport instead of a lossy reconstruction.
+     */
+    public static function postgresConnInfo(string $dsn, ?string $user, ?string $password): string
+    {
+        $conn = trim($dsn);
+        if (str_starts_with($conn, 'pgsql:')) {
+            $conn = substr($conn, strlen('pgsql:'));
+        }
+
+        if (preg_match('#^postgres(?:ql)?://#i', $conn) === 1) {
+            $parts = parse_url($conn);
+            if ($parts === false || ($parts['path'] ?? '') === '' || $parts['path'] === '/') {
+                throw new RuntimeException('The PostgreSQL DSN has no dbname.');
+            }
+
+            if (($parts['user'] ?? '') === '' && $user !== null && $user !== '') {
+                $auth = rawurlencode($user)
+                    . ($password !== null && $password !== '' ? ':' . rawurlencode($password) : '');
+                $schemeEnd = strpos($conn, '://');
+                $conn = substr($conn, 0, $schemeEnd + 3) . $auth . '@' . substr($conn, $schemeEnd + 3);
+            }
+
+            return $conn;
+        }
+
+        // PDO spells conninfo with semicolons, libpq with spaces: rebuild
+        // the string pair by pair (preserving order and every key — sslmode,
+        // hostaddr, options and friends ride along) instead of passing the
+        // PDO form through, which libpq would misparse.
+        $pairs = [];
+        $values = [];
+        foreach (explode(';', $conn) as $part) {
+            if (!str_contains($part, '=')) {
+                continue;
+            }
+            [$key, $value] = explode('=', $part, 2);
+            $key = strtolower(trim($key));
+            $value = trim($value);
+            $pairs[] = [$key, $value];
+            $values[$key] = $value;
+        }
+
+        if (($values['dbname'] ?? '') === '') {
+            throw new RuntimeException('The PostgreSQL DSN has no dbname.');
+        }
+
+        foreach (['user' => $user, 'password' => $password] as $key => $credential) {
+            if (!isset($values[$key]) && $credential !== null && $credential !== '') {
+                $pairs[] = [$key, $credential];
+            }
+        }
+
+        $quote = static function (string $value): string {
+            if ($value === '' || strpbrk($value, " \t\n\r'\\") !== false) {
+                return "'" . str_replace(['\\', "'"], ['\\\\', "\\'"], $value) . "'";
+            }
+
+            return $value;
+        };
+
+        return implode(' ', array_map(
+            static fn (array $pair): string => $pair[0] . '=' . $quote($pair[1]),
+            $pairs,
+        ));
     }
 
     /**

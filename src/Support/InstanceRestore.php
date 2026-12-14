@@ -476,26 +476,23 @@ final class InstanceRestore
 
     private function applyPostgres(string $source): string
     {
-        [$host, $port, $database] = DatabaseBackup::postgresTarget($this->config->databaseDsn);
+        [, , $database] = DatabaseBackup::postgresTarget($this->config->databaseDsn);
 
+        // Same conninfo the backup path builds: libpq parses the configured
+        // DSN (credentials, sslmode, URI form) exactly as PDO did.
         $command = [
             'pg_restore',
             '--clean',
             '--if-exists',
             '--no-owner',
             '--no-acl',
-            '--dbname=' . $database,
+            '--dbname=' . DatabaseBackup::postgresConnInfo(
+                $this->config->databaseDsn,
+                $this->config->databaseUser,
+                $this->config->databasePassword,
+            ),
+            $source,
         ];
-        if ($host !== '') {
-            $command[] = '--host=' . $host;
-        }
-        if ($port !== '') {
-            $command[] = '--port=' . $port;
-        }
-        if ($this->config->databaseUser !== null) {
-            $command[] = '--username=' . $this->config->databaseUser;
-        }
-        $command[] = $source;
 
         $environment = getenv();
         if (!is_array($environment)) {
@@ -504,19 +501,30 @@ final class InstanceRestore
         if ($this->config->databasePassword !== null) {
             $environment['PGPASSWORD'] = $this->config->databasePassword;
         }
+        $environment['PGCONNECT_TIMEOUT'] ??= '10';
 
-        $descriptors = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
+        // Temp-file output instead of pipes: draining stdout before stderr
+        // deadlocks when the tool floods stderr.
+        $stdoutFile = tempnam(sys_get_temp_dir(), 'aloha-restore-out-');
+        $stderrFile = tempnam(sys_get_temp_dir(), 'aloha-restore-err-');
+        $descriptors = [
+            0 => ['pipe', 'r'],
+            1 => ['file', $stdoutFile, 'w'],
+            2 => ['file', $stderrFile, 'w'],
+        ];
         $process = @proc_open($command, $descriptors, $pipes, null, $environment);
         if (!is_resource($process)) {
+            @unlink($stdoutFile);
+            @unlink($stderrFile);
             throw new \RuntimeException('pg_restore is not available. Install the PostgreSQL client tools.');
         }
 
         fclose($pipes[0]);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
         $status = proc_close($process);
+        $stdout = @file_get_contents($stdoutFile);
+        $stderr = @file_get_contents($stderrFile);
+        @unlink($stdoutFile);
+        @unlink($stderrFile);
 
         if ($status !== 0) {
             $detail = trim((string) $stderr);

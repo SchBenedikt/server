@@ -304,14 +304,19 @@ docker compose up -d
 docker compose exec app php bin/doctor.php
 ```
 
-The entrypoint runs `php bin/update.php` before Apache starts. On the SQLite
-default it writes a verified backup into the volume before applying pending
-migrations and compares content-table row counts before and after; if the backup
-cannot be created, the container stops instead of risking the data. The
-PostgreSQL overlay relies on the database volume for persistence and passes
-`--allow-unbacked` because the PHP image does not ship a matching `pg_dump`;
-use the `db` container for PostgreSQL backups (above). The worker is recreated
-after the app is healthy. If you pinned `ALOHASOCIAL_IMAGE_TAG`, update the tag.
+The entrypoint waits for the database to answer, then runs
+`php bin/update.php` once before Apache starts. On the SQLite default it
+writes a verified backup into the volume before applying pending migrations
+and compares content-table row counts before and after; on PostgreSQL the
+image ships a current `pg_dump` and the backup runs over the same conninfo
+PDO connected with (separate `ALOHASOCIAL_DB_USER`/`ALOHASOCIAL_DB_PASSWORD`
+or credentials embedded in the DSN, URI form included). If the backup or a
+migration fails, the container stops immediately with the reason in its log
+instead of retrying a permanent failure as "database not ready" — fix the
+cause (permissions, credentials, client/server versions) and restart.
+`--allow-unbacked` remains the manual last-resort flag on `bin/update.php`
+itself. The worker is recreated after the app is healthy. If you pinned
+`ALOHASOCIAL_IMAGE_TAG`, update the tag.
 To follow a source change instead of the published image, use
 `docker compose up -d --build` (and rebuild the UI bundle first, see below).
 

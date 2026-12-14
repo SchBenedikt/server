@@ -36,11 +36,15 @@ FROM php:8.4-apache@sha256:95c1a1dfaaffef4bcfee563838c50620457a3c00196c4bf5ddb66
 # pdo_sqlite ships with the official image; PostgreSQL and GD need the
 # matching headers. Both database drivers are installed so the same image can
 # run the SQLite default and the PostgreSQL compose profile.
-# postgresql-client-17 provides pg_dump, which the backup path requires —
-# without it, Docker+PostgreSQL updates silently ran unbacked migrations.
+# postgresql-client-18 (falling back to -17 where the distribution does not
+# carry it) provides a pg_dump new enough for current servers — pg_dump
+# refuses databases newer than itself. Without it, Docker+PostgreSQL updates
+# silently ran unbacked migrations.
 # intl ships here too so production matches the CI extension set exactly
 # (IDN handling previously degraded silently via a function_exists guard).
 RUN apt-get update \
+    && (apt-get install -y --no-install-recommends postgresql-client-18 \
+        || apt-get install -y --no-install-recommends postgresql-client-17) \
     && apt-get install -y --no-install-recommends \
         libcurl4-openssl-dev \
         libfreetype6-dev \
@@ -48,7 +52,6 @@ RUN apt-get update \
         libjpeg62-turbo-dev \
         libpng-dev \
         libpq-dev \
-        postgresql-client-17 \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install -j"$(nproc)" curl gd intl pdo_pgsql opcache \
     && a2enmod expires headers rewrite proxy proxy_wstunnel \
@@ -77,7 +80,7 @@ RUN chmod 0755 /usr/local/bin/aloha-entrypoint \
 
 EXPOSE 80
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=5 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=300s --retries=5 \
     CMD php -r "exit(@file_get_contents('http://127.0.0.1/healthz') === false ? 1 : 0);"
 
 ENTRYPOINT ["/usr/local/bin/aloha-entrypoint"]

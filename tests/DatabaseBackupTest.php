@@ -16,6 +16,56 @@ use PHPUnit\Framework\TestCase;
 
 final class DatabaseBackupTest extends TestCase
 {
+    /**
+     * The backup transport must be the connection PDO actually used: a
+     * hand-rebuilt host/port/dbname dropped DSN-embedded credentials and
+     * sslmode, so pg_dump failed against databases the app connected to
+     * fine — and every boot looped on it.
+     */
+    public function testPostgresConnInfoPreservesTheConfiguredDsn(): void
+    {
+        // Embedded credentials and sslmode survive verbatim; config values
+        // only fill gaps.
+        self::assertSame(
+            'host=db.internal port=5433 dbname=aloha user=aloha password=s3cr3t sslmode=require',
+            DatabaseBackup::postgresConnInfo(
+                'pgsql:host=db.internal;port=5433;dbname=aloha;user=aloha;password=s3cr3t;sslmode=require',
+                'ignored-user',
+                'ignored-pass',
+            ),
+        );
+
+        // Semicolon DSN without credentials gains them from the config.
+        self::assertSame(
+            'host=db.internal dbname=aloha user=aloha password=s3cr3t',
+            DatabaseBackup::postgresConnInfo('pgsql:host=db.internal;dbname=aloha', 'aloha', 's3cr3t'),
+        );
+
+        // URI form passes through, with config credentials injected only
+        // when the URI carries none.
+        self::assertSame(
+            'postgresql://aloha:s3cr3t@db.internal:5432/aloha?sslmode=require',
+            DatabaseBackup::postgresConnInfo('postgresql://db.internal:5432/aloha?sslmode=require', 'aloha', 's3cr3t'),
+        );
+        self::assertSame(
+            'postgres://aloha:s3cr3t@db.internal/aloha',
+            DatabaseBackup::postgresConnInfo('postgres://aloha:s3cr3t@db.internal/aloha', 'other', 'ignored'),
+        );
+
+        // Credentials needing quoting are escaped as libpq conninfo values.
+        self::assertSame(
+            "host=db.internal dbname=aloha user='alo ha' password='s3cr\\'et'",
+            DatabaseBackup::postgresConnInfo('pgsql:host=db.internal;dbname=aloha', 'alo ha', "s3cr'et"),
+        );
+    }
+
+    public function testPostgresConnInfoRequiresADatabaseName(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('The PostgreSQL DSN has no dbname.');
+        DatabaseBackup::postgresConnInfo('pgsql:host=db.internal', null, null);
+    }
+
     public function testSqliteBackupIsVerifiedAndRecordsTheAccountCount(): void
     {
         $server = new TestServer();
