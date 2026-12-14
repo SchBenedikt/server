@@ -98,13 +98,17 @@ body.app-shell {
 	box-shadow: var(--a-shadow);
 }
 
+/* Horizontal page padding is owned by the view (.a-page), not here:
+   sections that used to bleed with negative margins now sit inside
+   the view padding, so their content stays at --page-pad. */
 .a-main__inner {
 	min-height: calc(100dvh - 48px);
-	padding: 0 24px 56px;
+	padding: 0 0 56px;
 }
 
 .a-page {
 	padding-top: 0;
+	padding-inline: var(--page-pad);
 	animation: none;
 }
 
@@ -425,15 +429,15 @@ body.app-shell {
 .a-page-header {
 	position: sticky;
 	top: 0;
-	z-index: 30;
+	z-index: var(--z-header);
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	min-height: 64px;
-	margin: 0 -24px;
-	padding: 10px 24px;
+	min-height: var(--page-header-h);
+	margin: 0;
+	padding: 10px 0;
 	border-bottom: 1px solid var(--a-border);
-	border-radius: var(--a-radius-xl) var(--a-radius-xl) 0 0;
+	border-radius: 0;
 	background: color-mix(in srgb, var(--a-main) 91%, transparent);
 	backdrop-filter: blur(16px) saturate(1.25);
 }
@@ -489,8 +493,8 @@ body.app-shell {
 
 .a-welcome {
 	position: relative;
-	margin: 0 -24px;
-	padding: 34px 24px 30px;
+	margin: 0;
+	padding: 34px 0 30px;
 	overflow: visible;
 	border: 0;
 	border-bottom: 1px solid var(--a-border);
@@ -570,9 +574,9 @@ body.app-shell {
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	width: calc(100% + 48px);
-	margin: 0 -24px;
-	padding: 14px 24px;
+	width: auto;
+	margin: 0;
+	padding: 14px 0;
 	border: 0;
 	border-bottom: 1px solid var(--a-border);
 	border-radius: 0;
@@ -612,8 +616,8 @@ body.app-shell {
    uninterrupted reading surface, so stories, composer and tabs are rules
    inside the column, never cards stacked on top of it. */
 .a-home .a-stories {
-	margin: 0 -24px;
-	padding: 13px 24px 11px;
+	margin: 0;
+	padding: 13px 0 11px;
 	border: 0;
 	border-bottom: 1px solid var(--a-border);
 	border-radius: 0;
@@ -667,9 +671,9 @@ body.app-shell {
 }
 
 .a-home .a-inline-compose {
-	width: calc(100% + 48px);
-	margin: 0 -24px;
-	padding: 14px 24px;
+	width: auto;
+	margin: 0;
+	padding: 14px 0;
 	border: 0;
 	border-bottom: 1px solid var(--a-border);
 	border-radius: 0;
@@ -691,15 +695,15 @@ body.app-shell {
 
 .a-tabs {
 	position: sticky;
-	top: 64px;
-	z-index: 20;
+	top: var(--page-header-h);
+	z-index: var(--z-nav);
 	display: flex;
 	flex-wrap: nowrap;
 	gap: 3px;
 	width: auto;
 	max-width: none;
-	margin: 0 -24px;
-	padding: 8px 18px;
+	margin: 0;
+	padding: 8px 0;
 	overflow-x: auto;
 	border: 0;
 	border-bottom: 1px solid var(--a-border);
@@ -755,11 +759,11 @@ body.app-shell {
 
 .a-home .a-tabs {
 	position: sticky;
-	top: 64px;
+	top: var(--page-header-h);
 	flex-wrap: nowrap;
 	gap: 3px;
-	margin: 0 -24px;
-	padding: 8px 18px;
+	margin: 0;
+	padding: 8px 0;
 	overflow-x: auto;
 	border: 0;
 	border-bottom: 1px solid var(--a-border);
@@ -802,45 +806,58 @@ body.app-shell {
 .aloha-root .a-feed__list,
 .aloha-root .a-feed--cards .a-feed__list {
 	display: grid;
-	gap: 0;
-	width: calc(100% + 48px);
-	margin: 0 -24px;
+	gap: var(--space-4);
+	width: auto;
+	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
+/* A post is a real card: surface, strong border and large radius,
+   spaced by the feed gap above. Inner blocks (media, quote, poll)
+   lose the old avatar-gutter offset and nested card shadow. */
 .a-feed--cards .a-post,
 .a-feed__list > li .a-post,
 .a-post {
-	--a-post-gutter: 56px;
+	--a-post-gutter: 0;
 	position: relative;
 	width: auto;
 	margin: 0;
-	padding: 18px 24px;
-	border: 0;
-	border-bottom: 1px solid var(--a-border);
-	border-radius: 0;
-	background: transparent;
+	padding: var(--space-4) 20px;
+	border: 1px solid var(--a-border-strong);
+	border-radius: var(--a-radius-lg);
+	background: var(--a-surface);
 	box-shadow: none;
-	transition: background 0.13s ease;
+	transition: background 0.13s ease, border-color 0.13s ease, box-shadow 0.13s ease;
 }
 
 .a-feed--cards .a-post:hover,
 .a-feed__list > li .a-post:hover,
 .a-post:hover {
-	border-color: var(--a-border);
-	background: color-mix(in srgb, var(--a-surface) 94%, var(--a-text) 6%);
+	background: var(--a-surface);
 	box-shadow: none;
 }
 
+@media (hover: hover) {
+	.a-feed--cards .a-post:hover,
+	.a-feed__list > li .a-post:hover,
+	.a-post:hover {
+		background: var(--a-surface-hover);
+		box-shadow: var(--a-shadow-soft);
+	}
+}
+
 .a-post--boost {
-	border: 0;
-	border-bottom: 1px solid var(--a-border);
+	border: 1px solid var(--a-border-strong);
+}
+
+.a-post--detail {
+	margin: 0;
 }
 
 .a-post__boosted-by {
 	gap: 6px;
-	margin: -3px 0 10px var(--a-post-gutter);
+	margin: 0 0 10px;
 	color: var(--a-faint);
 	font-family: var(--a-font-mono);
 	font-size: 9.5px;
@@ -932,7 +949,7 @@ body.app-shell {
 .a-post .a-post__content,
 .a-post .a-rich-text {
 	margin-top: 6px !important;
-	margin-left: var(--a-post-gutter);
+	margin-left: 0;
 	color: var(--a-text);
 	font-family: var(--a-font-sans);
 	font-size: 15px;
@@ -957,8 +974,8 @@ body.app-shell {
 	align-items: center;
 	justify-content: space-between;
 	gap: 2px;
-	max-width: 430px;
-	margin: 9px 0 0 var(--a-post-gutter);
+	max-width: none;
+	margin: var(--space-3) 0 0;
 	padding: 0;
 	border-top: 0;
 }
@@ -969,9 +986,10 @@ body.app-shell {
 	justify-content: center;
 	gap: 5px;
 	width: auto;
-	min-width: 34px;
-	height: 34px;
-	padding: 0 8px;
+	min-width: 44px;
+	min-height: 44px;
+	height: 44px;
+	padding: 0 10px;
 	border: 0;
 	border-radius: 8px;
 	background: transparent;
@@ -988,37 +1006,66 @@ body.app-shell {
 	stroke-width: 1.8;
 }
 
-.a-post__action:hover {
-	background: var(--a-primary-soft);
-	color: var(--a-primary);
-}
-
-.a-post__action--like:hover {
-	background: var(--a-rose-soft);
-	color: var(--a-rose);
-}
-
-.a-post__action--liked,
-.a-post__action--liked:hover {
+.a-post__action--liked {
 	background: transparent;
 	color: var(--a-rose);
 }
 
-.a-post__action--active,
-.a-post__action--active:hover {
+.a-post__action--active {
 	background: transparent;
 	color: var(--a-primary);
+}
+
+/* Touch devices have no hover: cancel the earlier sheets' hover fills
+   here (this sheet loads last) and only paint hover on hover-capable
+   pointers below. Liked/active keep their filled colour either way. */
+.a-post__action:not(.a-post__action--liked):not(.a-post__action--active):hover {
+	background: transparent;
+	color: var(--a-faint);
+}
+
+@media (hover: hover) {
+	.a-post__action:hover {
+		background: var(--a-primary-soft);
+		color: var(--a-primary);
+	}
+
+	.a-post__action--like:hover {
+		background: var(--a-rose-soft);
+		color: var(--a-rose);
+	}
+
+	.a-post__action--liked:hover {
+		background: transparent;
+		color: var(--a-rose);
+	}
+
+	.a-post__action--active:hover {
+		background: transparent;
+		color: var(--a-primary);
+	}
+
+	.a-post__action--static:hover {
+		background: transparent;
+		color: var(--a-faint);
+	}
 }
 
 .a-post__action-count {
 	color: inherit;
 	font-size: 12px;
 	font-weight: 550;
+	font-variant-numeric: tabular-nums;
 	line-height: 1;
 }
 
-.a-post__action--static .a-post__action-count,
-.a-post__action--static:hover {
+/* Zero counts are always rendered so the bar does not jump when the
+   batched interaction counts arrive; they sit in the faint colour. */
+.a-post__action-count--zero {
+	color: var(--a-faint);
+}
+
+.a-post__action--static .a-post__action-count {
 	color: var(--a-faint);
 }
 
@@ -1045,8 +1092,14 @@ body.app-shell {
 
 .a-post__reply-context,
 .a-post__poll,
-.a-post__quote {
-	margin-left: var(--a-post-gutter);
+.a-post__quote,
+.a-media,
+.a-quote-embed,
+.a-post__reactions,
+.a-post__cw,
+.a-post__confirm,
+.a-post__mirror-status {
+	margin-left: 0;
 }
 
 .a-feed__interests {
@@ -1085,9 +1138,9 @@ body.app-shell {
 }
 
 .aloha-root .a-feed__end {
-	width: calc(100% + 48px);
-	margin: 0 -24px;
-	padding: 24px;
+	width: auto;
+	margin: 0;
+	padding: 24px 0;
 	border-top: 1px solid var(--a-border);
 	color: var(--a-faint);
 	font-family: var(--a-font-mono);
@@ -1719,7 +1772,7 @@ body.app-shell {
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
-		height: 58px;
+		height: var(--header-h);
 		margin: 0;
 		padding: 0 16px;
 		border-bottom: 1px solid var(--a-border);
@@ -1752,7 +1805,7 @@ body.app-shell {
 	}
 
 	.a-main {
-		min-height: calc(100dvh - 58px);
+		min-height: calc(100dvh - var(--header-h));
 		border: 0;
 		border-radius: 0;
 		background: var(--a-main);
@@ -1760,15 +1813,15 @@ body.app-shell {
 	}
 
 	.a-main__inner {
-		min-height: calc(100dvh - 58px);
-		padding: 0 16px 32px;
+		min-height: calc(100dvh - var(--header-h));
+		padding: 0 0 32px;
 	}
 
 	.a-page-header {
-		top: 58px;
-		min-height: 56px;
-		margin: 0 -16px;
-		padding: 8px 16px;
+		top: var(--header-h);
+		min-height: var(--page-header-h);
+		margin: 0;
+		padding: 8px 0;
 		border-radius: 0;
 		background: color-mix(in srgb, var(--a-main) 92%, transparent);
 	}
@@ -1782,8 +1835,8 @@ body.app-shell {
 	}
 
 	.a-welcome {
-		margin: 0 -16px;
-		padding: 26px 16px 24px;
+		margin: 0;
+		padding: 26px 0 24px;
 	}
 
 	.aloha-root .a-welcome h2 {
@@ -1795,9 +1848,9 @@ body.app-shell {
 	}
 
 	.a-inline-compose {
-		width: calc(100% + 32px);
-		margin: 0 -16px;
-		padding: 12px 16px;
+		width: auto;
+		margin: 0;
+		padding: 12px 0;
 	}
 
 	.a-inline-compose__tools .a-icon {
@@ -1805,14 +1858,14 @@ body.app-shell {
 	}
 
 	.a-home .a-stories {
-		margin: 0 -16px;
-		padding: 10px 16px 8px;
+		margin: 0;
+		padding: 10px 0 8px;
 	}
 
 	.a-home .a-inline-compose {
-		width: calc(100% + 32px);
-		margin: 0 -16px;
-		padding: 12px 16px;
+		width: auto;
+		margin: 0;
+		padding: 12px 0;
 		border-radius: 0;
 	}
 
@@ -1823,10 +1876,13 @@ body.app-shell {
 
 	.a-tabs,
 	.a-home .a-tabs {
-		top: 58px;
+		/* Below the mobile head (--header-h) and the sticky page
+		   header (--page-header-h); they used to share top:58px
+		   with the header and slide underneath it. */
+		top: calc(var(--header-h) + var(--page-header-h));
 		flex-wrap: nowrap;
-		margin: 0 -16px;
-		padding: 7px 12px;
+		margin: 0;
+		padding: 7px 0;
 		overflow-x: auto;
 	}
 
@@ -1842,21 +1898,21 @@ body.app-shell {
 
 	.aloha-root .a-feed__list,
 	.aloha-root .a-feed--cards .a-feed__list {
-		width: calc(100% + 32px);
-		margin: 0 -16px;
+		width: auto;
+		margin: 0;
 	}
 
 	.a-feed--cards .a-post,
 	.a-feed__list > li .a-post,
 	.a-post {
-		--a-post-gutter: 50px;
-		padding: 15px 16px;
-		border-radius: 0;
+		--a-post-gutter: 0;
+		padding: var(--space-4);
+		border-radius: var(--a-radius-lg);
 	}
 
 	.aloha-root .a-feed__end {
-		width: calc(100% + 32px);
-		margin: 0 -16px;
+		width: auto;
+		margin: 0;
 	}
 
 	.a-post__header {
@@ -1876,30 +1932,30 @@ body.app-shell {
 	.a-rich-text,
 	.a-post .a-post__content,
 	.a-post .a-rich-text {
-		margin-left: 50px;
+		margin-left: 0;
 		font-size: 14.5px;
 		line-height: 1.55;
 	}
 
 	.a-post {
-		--a-post-gutter: 50px;
+		--a-post-gutter: 0;
 	}
 
 	.a-post__actions {
-		margin-left: 50px;
+		margin-left: 0;
 		max-width: 100%;
 	}
 
 	.a-post__action {
-		min-width: 32px;
-		height: 34px;
-		padding: 0 6px;
+		min-width: 44px;
+		min-height: 44px;
+		height: 44px;
+		padding: 0 8px;
 	}
 
 	.a-post--detail {
 		margin: 0;
-		padding: 16px;
-		border-bottom: 1px solid var(--a-border);
+		padding: var(--space-4);
 	}
 
 	.a-post--detail .a-post__content,
@@ -2359,23 +2415,19 @@ body.app-shell {
 	color: var(--a-text);
 }
 
-/* Media, quotes and polls sit inside the post gutter; give them a touch of
-   depth and rounded corners consistent with the card system. */
+/* Media, quotes and polls are borderless inset blocks inside the
+   post card: no gutter offset (above), no nested shadow card. */
 .a-media,
 .a-quote-embed,
 .a-post__poll {
-	border-color: var(--a-border);
-	border-radius: 14px;
-	background: var(--a-surface);
-	box-shadow: var(--a-shadow-soft);
+	border: 0;
+	border-radius: var(--a-radius-md);
+	background: var(--a-bg-soft);
+	box-shadow: none;
 }
 
 .a-media {
 	transition: box-shadow var(--a-t-med) var(--a-ease);
-}
-
-.a-media:hover {
-	box-shadow: var(--a-shadow);
 }
 
 .a-media__item img,
@@ -2390,9 +2442,10 @@ body.app-shell {
 		background var(--a-t-fast) var(--a-ease);
 }
 
-.a-quote-embed:hover {
-	border-color: var(--a-border-strong);
-	background: var(--a-surface-raised);
+@media (hover: hover) {
+	.a-quote-embed:hover {
+		background: var(--a-surface-raised);
+	}
 }
 
 .a-post__poll-choice {
@@ -2431,7 +2484,7 @@ body.app-shell {
 }
 
 .a-post__cw {
-	margin-left: var(--a-post-gutter);
+	margin-left: 0;
 }
 
 .a-post__cw summary {
@@ -2483,17 +2536,18 @@ body.app-shell {
 	animation: a-shimmer 1.4s linear infinite;
 }
 
-/* Timeline skeletons mirror the feed row: avatar rail + text lines, no card. */
+/* Timeline skeletons mirror the post card: avatar rail + text lines
+   inside the same surface, border, radius and padding as .a-post. */
 .a-skeleton-card {
 	display: flex;
 	gap: 12px;
-	width: calc(100% + 48px);
-	margin: 0 -24px;
-	padding: 18px 24px;
-	border: 0;
-	border-bottom: 1px solid var(--a-border);
-	border-radius: 0;
-	background: transparent;
+	width: auto;
+	margin: 0;
+	padding: var(--space-4) 20px;
+	border: 1px solid var(--a-border-strong);
+	border-radius: var(--a-radius-lg);
+	background: var(--a-surface);
+	box-shadow: none;
 }
 
 .a-skeleton-card__avatar {
@@ -2722,7 +2776,15 @@ dialog.a-modal .a-modal__panel,
 /* --------------------------------------------------------- notifications */
 
 .aloha-root .a-notifications {
+	margin: 0;
+	padding-inline: 0;
 	border: 0;
+}
+
+/* Sender-request panel: a bordered card inside the padded view; its
+   own internal padding stays, only the page bleed margin goes. */
+.a-notification-requests {
+	margin: 0 0 12px;
 }
 
 .a-notification {
@@ -2745,30 +2807,59 @@ dialog.a-modal .a-modal__panel,
 /* -------------------------------------------------------------- profile */
 
 .a-profile {
-	margin: 0 -24px;
+	margin: 0;
 	border-bottom: 1px solid var(--a-border);
+}
+
+/* Profile body text sat at the page pad via the old bleed margin;
+   with the view owning the padding, the body's own side padding
+   (modern.css) would double it, so it goes. */
+.a-profile__body {
+	padding: 0 0 16px;
+}
+
+.a-profile__tabs {
+	margin: 0;
+}
+
+/* Thread sections in PostView: rows lose their bleed-compensating
+   side padding; the remote-detail panel keeps its internal cushion. */
+.a-parent {
+	margin: 0;
+	padding: 12px 0;
+}
+
+.a-replies,
+.a-engagement {
+	margin: 12px 0;
+	padding: 16px 0;
+}
+
+.a-remote-detail {
+	margin: 12px 0;
+	padding-inline: var(--space-4);
 }
 
 @media (max-width: 900px) {
 	.a-profile {
-		margin: 0 -16px;
+		margin: 0;
 	}
 
 	.a-skeleton-card {
-		width: calc(100% + 32px);
-		margin: 0 -16px;
-		padding: 15px 16px;
+		width: auto;
+		margin: 0;
+		padding: var(--space-4);
 	}
 }
 
 @media (max-width: 560px) {
 	.a-profile {
-		margin: 0 -14px;
+		margin: 0;
 	}
 
 	.a-skeleton-card {
-		padding-right: 14px;
-		padding-left: 14px;
+		padding-right: var(--space-4);
+		padding-left: var(--space-4);
 	}
 }
 
