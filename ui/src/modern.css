@@ -71,7 +71,7 @@ body.app-shell {
 	letter-spacing: -0.025em;
 }
 
-.aloha-root a:not(.a-btn) {
+.aloha-root a:not(.a-btn):not(.a-follow) {
 	color: inherit;
 }
 
@@ -876,7 +876,10 @@ body.app-shell {
 	border: 0;
 	border-radius: 12px;
 	background: var(--a-sea);
-	color: var(--a-bg);
+	/* Sea is dark in both themes; --a-bg flips with the theme and would
+	   put dark text on it in dark mode. */
+	color: #ffffff;
+	text-decoration: none;
 	font-size: 13px;
 	font-weight: 700;
 }

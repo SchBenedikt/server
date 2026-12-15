@@ -52,7 +52,9 @@ body.app-shell {
 	letter-spacing: -0.03em;
 }
 
-.aloha-root a:not(.a-btn) {
+/* Follow links carry their own button colors; the inherit rule would
+   otherwise win on specificity and leave dark text on the sea fill. */
+.aloha-root a:not(.a-btn):not(.a-follow) {
 	color: inherit;
 	text-decoration: none;
 }
