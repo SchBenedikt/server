@@ -18,7 +18,10 @@ import { t } from '../lib/i18n';
 // public posts through the core public timeline's media filter.
 const videos = computed(() => route.value.name === 'media' && route.value.media === 'videos');
 const media = computed(() => (videos.value ? 'video' as const : 'image' as const));
-const local = ref(false);
+// Local is the landing scope: on a small or fresh instance the
+// federated media feed is usually empty, which reads as broken.
+// Federated stays one click away.
+const local = ref(true);
 const kind = computed(() => (local.value ? 'public' as const : 'federated' as const));
 // Shorts is a vertical video surface, so it only exists on the Videos tab;
 // a persisted 'shorts' choice falls back to list on Photos.
