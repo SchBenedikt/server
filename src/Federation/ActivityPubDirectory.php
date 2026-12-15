@@ -256,6 +256,18 @@ final class ActivityPubDirectory
             $note = $note['object'];
         }
 
+        // The document served at this URL must identify as this object;
+        // a redirect (or confused peer) serving a different note must not
+        // be presented — or counted — as the requested post.
+        $noteId = $this->values->link($note['id'] ?? null);
+        if ($noteId !== null && rtrim($noteId, '/') !== rtrim($url, '/')) {
+            throw new RemoteDirectoryException(
+                'remote_post_mismatch',
+                'The document does not identify the requested post.',
+                502,
+            );
+        }
+
         $authorUrl = $this->values->firstLink($note['attributedTo'] ?? null);
         $profile = $authorUrl !== null ? $this->resolveActorProfile($authorUrl, false) : null;
 
@@ -284,6 +296,14 @@ final class ActivityPubDirectory
                 $parentNote = $this->transport->fetchJson($parentUrl, RemoteHttpTransport::ACTIVITY_ACCEPT);
                 if (isset($parentNote['object']) && is_array($parentNote['object'])) {
                     $parentNote = $parentNote['object'];
+                }
+                $parentId = $this->values->link($parentNote['id'] ?? null);
+                if ($parentId !== null && rtrim($parentId, '/') !== rtrim($parentUrl, '/')) {
+                    throw new RemoteDirectoryException(
+                        'remote_post_mismatch',
+                        'The parent document does not identify the requested post.',
+                        502,
+                    );
                 }
                 $parentAuthor = $this->values->firstLink($parentNote['attributedTo'] ?? null);
                 $parent = $this->post(
@@ -621,6 +641,14 @@ final class ActivityPubDirectory
 
             $type = strtolower($this->values->string($object['type'] ?? null) ?? '');
             if (!in_array($type, ['note', 'article', 'page', 'question', 'video'], true)) {
+                continue;
+            }
+
+            // An outbox page belongs to the profile actor: an item naming
+            // a different author is foreign content mixed into the page
+            // and must not be presented under this profile's handle.
+            $author = $this->values->firstLink($object['attributedTo'] ?? null);
+            if ($author === null || rtrim($author, '/') !== rtrim((string) ($profile['id'] ?? ''), '/')) {
                 continue;
             }
 
