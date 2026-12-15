@@ -5,6 +5,9 @@ const MARKER_PATH = '/api/v1/markers/public';
 
 async function signIn(page: Page, handle: string): Promise<string> {
 	await page.goto('/login');
+	// Land straight on the Local feed: the default Following tab would
+	// itself visit (and mark) the home feed before the test starts.
+	await page.evaluate(() => localStorage.setItem('aloha.home-tab.v3', 'public'));
 	await page.locator('input[name="handle"]').fill(handle);
 	await page.locator('input[name="password"]').fill(PASSWORD);
 	await page.locator('button[type="submit"], button:has-text("Sign in")').first().click();
@@ -79,6 +82,7 @@ test.describe('feed read markers across devices (#173)', () => {
 			// means nothing shows as unread even though B never visited before.
 			const csrfB = await signIn(pageB, 'bob');
 			expect(csrfB).not.toBe('');
+			const homeBaseline = (await (await pageB.request.get('/api/v1/markers/home')).json()).marker ?? null;
 			await openLocalFeed(pageB);
 			await expect(pageB.locator('.a-feed__list').getByText(first)).toBeVisible({ timeout: 15_000 });
 			await expect(pageB.locator('.a-feed__unread')).toHaveCount(0);
@@ -99,10 +103,13 @@ test.describe('feed read markers across devices (#173)', () => {
 			await expect(dividerB).toBeVisible({ timeout: 10_000 });
 			await expect(dividerB).toContainText('1 new post');
 
-			// Per-feed anchors stay independent: the home feed was never
-			// visited, so its marker does not exist and cannot be disturbed.
-			const homeMarker = await (await pageB.request.get('/api/v1/markers/home')).json();
-			expect(homeMarker.marker ?? null).toBeNull();
+			// Per-feed anchors stay independent: working on the public feed
+			// must not disturb the home anchor. Earlier specs in the same
+			// suite may already have written one (bob's home visits), so
+			// compare against the value captured before this test ran its
+			// public-feed visits instead of demanding null.
+			const homeAfter = await (await pageB.request.get('/api/v1/markers/home')).json();
+			expect(homeAfter.marker ?? null).toEqual(homeBaseline);
 		} finally {
 			await contextPosts.close();
 			await contextB.close();

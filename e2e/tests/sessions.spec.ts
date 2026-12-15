@@ -60,11 +60,20 @@ test.describe('session management (#184)', () => {
 		const secondPage = await second.newPage();
 
 		await signIn(firstPage);
+		// Capture this page's own session id while it is still the current
+		// one. Picking "the first non-current entry" later is unreliable on
+		// a shared instance: second-precision timestamps tie, and stale
+		// sessions from earlier specs crowd the list.
+		const beforeList = await firstPage.request.get('/api/v1/host/sessions');
+		const beforeSessions = (await beforeList.json()).sessions as Array<{ id: string; current: boolean }>;
+		const firstSession = beforeSessions.find((s) => s.current);
+		expect(firstSession, 'first session is listed as current').toBeTruthy();
+
 		const csrf = await signIn(secondPage);
 
 		const list = await secondPage.request.get('/api/v1/host/sessions');
 		const sessions = (await list.json()).sessions as Array<{ id: string; current: boolean }>;
-		const other = sessions.find((s) => !s.current);
+		const other = sessions.find((s) => s.id === firstSession!.id);
 		expect(other, 'the list exposes the other session id').toBeTruthy();
 
 		const revoke = await secondPage.request.delete(`/api/v1/host/sessions/${other!.id}`, {

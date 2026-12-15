@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const PASSWORD = 'e2e-smoke-password';
-// The home view opens on the "For you" tab, which reads this endpoint.
-const FEED_API = '**/api/v1/host/for-you*';
+// The home view opens on the "Following" tab, which reads this endpoint.
+const FEED_API = '**/api/v1/timelines/home*';
 
 async function signIn(page: Page, handle = 'alice'): Promise<void> {
 	await page.goto('/login');
