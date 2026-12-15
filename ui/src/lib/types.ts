@@ -187,6 +187,22 @@ export interface BlueskyDiagnosticsCheck {
 	ok: boolean;
 	code?: string;
 	detail?: string;
+	name?: string;
+	expected?: string;
+	observed?: string | null;
+	status?: number | null;
+	server_did?: string | null;
+	available_user_domains?: string[];
+	auth_method?: 'app_password' | 'oauth';
+	access_expires_at?: string | null;
+	refreshable?: boolean;
+}
+
+export interface BlueskyDiagnosticsSummary {
+	ok: number;
+	failed: number;
+	total: number;
+	failed_checks: string[];
 }
 
 export interface BlueskyDiagnostics {
@@ -195,12 +211,17 @@ export interface BlueskyDiagnostics {
 	handle?: string;
 	pds_url?: string;
 	auth_method?: 'app_password' | 'oauth';
+	checked_at?: string;
+	access_expires_at?: string | null;
 	checks?: {
 		handle?: BlueskyDiagnosticsCheck;
 		pds?: BlueskyDiagnosticsCheck;
+		session?: BlueskyDiagnosticsCheck;
+		pds_server?: BlueskyDiagnosticsCheck;
 	};
 	handle_verified?: boolean;
 	healthy?: boolean;
+	summary?: BlueskyDiagnosticsSummary;
 }
 
 export interface BlueskyData {

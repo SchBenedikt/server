@@ -33,6 +33,9 @@ final class AtprotoPublicationDeliveryStatusTest extends TestCase
 		$pending = $this->fetchStatus($server, $session['cookies'], $post->id);
 		self::assertSame('pending', $this->decoded($pending)['state']);
 		self::assertSame(2, $this->decoded($pending)['attempts']);
+		self::assertSame('publish-pending', $this->decoded($pending)['job_id']);
+		self::assertSame('2026-11-24T11:00:00Z', $this->decoded($pending)['next_attempt_at']);
+		self::assertNull($this->decoded($pending)['last_error']);
 
 		$server->runtime->database->execute('DELETE FROM social_job');
 		$this->insertPublication($server, $post->id);
@@ -40,12 +43,16 @@ final class AtprotoPublicationDeliveryStatusTest extends TestCase
 		self::assertSame('published', $this->decoded($published)['state']);
 		self::assertNotNull($this->decoded($published)['publication']);
 
-		$this->insertJob($server, $post->id, 'publish-dead', '2026-11-24T12:00:00Z');
+		$this->insertJob($server, $post->id, 'publish-dead', '2026-11-24T12:00:00Z', 'PDS refused the record');
 		$failed = $this->fetchStatus($server, $session['cookies'], $post->id);
 		self::assertSame(200, $failed->status, $failed->body);
 		self::assertSame('failed', $this->decoded($failed)['state']);
 		self::assertTrue($this->decoded($failed)['retryable']);
 		self::assertNotNull($this->decoded($failed)['publication']);
+		self::assertSame('publish-dead', $this->decoded($failed)['job_id']);
+		self::assertSame('PDS refused the record', $this->decoded($failed)['last_error']);
+		self::assertSame('2026-11-24T12:00:00Z', $this->decoded($failed)['dead_at']);
+		self::assertNull($this->decoded($failed)['next_attempt_at']);
 
 		$server->runtime->database->execute(
 			'UPDATE social_atproto_publication SET published_at = :published WHERE post_id = :post',
@@ -108,12 +115,59 @@ final class AtprotoPublicationDeliveryStatusTest extends TestCase
 		);
 	}
 
-	private function insertJob(TestServer $server, string $postId, string $id, ?string $deadAt): void
+	public function testRetryRequeuesADeadDeliveryJobOnce(): void
+	{
+		$server = new TestServer(['atproto_publish' => true]);
+		$server->createAccount('alice');
+		$session = $server->signIn('alice');
+		$post = $server->runtime->app->posts->create(new CreatePost('alice', 'Retry post', Visibility::Public));
+		$this->connectBluesky($server);
+
+		$notFailed = $this->retryStatus($server, [], null, $post->id);
+		self::assertSame(401, $notFailed->status);
+
+		$notFailed = $this->retryStatus($server, $session['cookies'], $session['csrf'], $post->id);
+		self::assertSame(409, $notFailed->status, $notFailed->body);
+		self::assertSame('not_retryable', $this->decoded($notFailed)['error']['code']);
+
+		$this->insertJob($server, $post->id, 'publish-retry', '2026-11-24T12:00:00Z', 'Rate limited by PDS');
+		$retried = $this->retryStatus($server, $session['cookies'], $session['csrf'], $post->id);
+		self::assertSame(200, $retried->status, $retried->body);
+		self::assertSame('pending', $this->decoded($retried)['state']);
+		self::assertSame(0, $this->decoded($retried)['attempts']);
+		self::assertFalse($this->decoded($retried)['retryable']);
+		self::assertNull($this->decoded($retried)['dead_at']);
+		self::assertNotNull($this->decoded($retried)['next_attempt_at']);
+
+		$job = $server->runtime->database->fetchOne(
+			'SELECT attempts, dead_at, reserved_at, available_at FROM social_job WHERE id = :id',
+			['id' => 'publish-retry'],
+		);
+		self::assertNotNull($job);
+		self::assertSame(0, (int) $job['attempts']);
+		self::assertNull($job['dead_at']);
+		self::assertNull($job['reserved_at']);
+
+		$again = $this->retryStatus($server, $session['cookies'], $session['csrf'], $post->id);
+		self::assertSame(409, $again->status, $again->body);
+		self::assertSame('not_retryable', $this->decoded($again)['error']['code']);
+	}
+
+	/** @param array<string, string> $cookies */
+	private function retryStatus(TestServer $server, array $cookies, ?string $csrf, string $postId): \AlohaSocial\Core\Http\Response
+	{
+		return $server->json('POST', '/api/v1/host/bluesky/publication-status/retry', [
+			'post_id' => $postId,
+			'account_did' => 'did:plc:alice123',
+		], $cookies, $csrf);
+	}
+
+	private function insertJob(TestServer $server, string $postId, string $id, ?string $deadAt, ?string $lastError = null): void
 	{
 		$server->runtime->database->execute(
 			'INSERT INTO social_job'
-			. ' (id, type, payload, available_at, attempts, reserved_at, dead_at, subject_type, subject_id)'
-			. ' VALUES (:id, :type, :payload, :available, :attempts, NULL, :dead, :subject_type, :subject_id)',
+			. ' (id, type, payload, available_at, attempts, reserved_at, dead_at, subject_type, subject_id, last_error)'
+			. ' VALUES (:id, :type, :payload, :available, :attempts, NULL, :dead, :subject_type, :subject_id, :last_error)',
 			[
 				'id' => $id,
 				'type' => JobType::ATPROTO_PUBLISH,
@@ -127,6 +181,7 @@ final class AtprotoPublicationDeliveryStatusTest extends TestCase
 				'dead' => $deadAt,
 				'subject_type' => 'account',
 				'subject_id' => 'alice',
+				'last_error' => $lastError,
 			],
 		);
 	}

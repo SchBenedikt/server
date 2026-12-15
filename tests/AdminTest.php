@@ -12,6 +12,7 @@ namespace AlohaSocial\Server\Tests;
 use AlohaSocial\Core\Platform\Storage\S3CompatibleClient;
 use AlohaSocial\Core\Platform\Storage\S3ObjectPage;
 use AlohaSocial\Core\Jobs\JobSubject;
+use AlohaSocial\Core\Jobs\JobType;
 use AlohaSocial\Server\Accounts\Account;
 use AlohaSocial\Server\Support\RuntimeLogger;
 use AlohaSocial\Server\Tests\Support\TestServer;
@@ -1415,5 +1416,98 @@ final class AdminTest extends TestCase
             '/api/v1/host/admin/media-blocks/example.com',
             ['cookies' => $mod['cookies']],
         )->status);
+    }
+
+    public function testAdminAtprotoStatusReportsReadinessAndCounts(): void
+    {
+        $server = new TestServer([
+            'instance_url' => 'https://social.example',
+            'atproto_publish' => true,
+            'atproto_pds' => true,
+            'atproto_pds_url' => 'https://social.example',
+            'atproto_pds_handle_domain' => 'social.example',
+            'atproto_plc_url' => 'https://plc.directory',
+        ]);
+        $server->createAccount('alice', 'alice@example.test', TestServer::PASSWORD, true);
+        $server->createAccount('mod', 'mod@example.test', TestServer::PASSWORD, false, Account::ROLE_MODERATOR);
+        $session = $server->signIn('alice');
+        $mod = $server->signIn('mod');
+        $db = $server->runtime->database;
+        $db->execute(
+            'INSERT INTO social_pds_identity'
+            . ' (local_user_id, did, handle, signing_key_id, rotation_key_id, head_cid, head_rev, seq, created_at, updated_at)'
+            . " VALUES ('alice', 'did:plc:native', 'alice.social.example', 'sign', 'rotate', NULL, NULL, 0,"
+            . " '2026-11-18T10:00:00Z', '2026-11-18T10:00:00Z')",
+        );
+        $db->execute(
+            'INSERT INTO atproto_account'
+            . ' (account_id, did, handle, pds_url, access_token, refresh_token, expires_at, active, created_at, updated_at)'
+            . " VALUES ('alice', 'did:plc:external', 'alice.bsky.social', 'https://pds.example.test', 'sealed', 'sealed', 0, 1,"
+            . " '2026-11-18T10:00:00Z', '2026-11-18T10:00:00Z')",
+        );
+        $db->execute(
+            'INSERT INTO social_job'
+            . ' (id, type, payload, available_at, attempts, reserved_at, dead_at, subject_type, subject_id, last_error)'
+            . ' VALUES (:id, :type, :payload, :available, 3, NULL, :dead, :subject_type, :subject_id, :last_error)',
+            [
+                'id' => 'job-admin-status',
+                'type' => JobType::ATPROTO_PUBLISH,
+                'payload' => json_encode([
+                    'user_id' => 'alice',
+                    'post_id' => 'post-1',
+                    'account_did' => 'did:plc:external',
+                ], JSON_THROW_ON_ERROR),
+                'available' => '2026-11-24T11:00:00Z',
+                'dead' => '2026-11-24T12:00:00Z',
+                'subject_type' => 'account',
+                'subject_id' => 'alice',
+                'last_error' => 'RuntimeException: PDS unavailable',
+            ],
+        );
+
+        self::assertSame(403, $server->send('GET', '/api/v1/host/admin/atproto', ['cookies' => $mod['cookies']])->status);
+
+        $response = $server->send('GET', '/api/v1/host/admin/atproto', ['cookies' => $session['cookies']]);
+        self::assertSame(200, $response->status, $response->body);
+        $atproto = $this->decoded($response)['atproto'];
+
+        self::assertSame('https://social.example', $atproto['readiness']['instance_origin']);
+        self::assertTrue($atproto['readiness']['pds']['ready']);
+        self::assertTrue($atproto['readiness']['ready']);
+        self::assertSame(1, $atproto['identities']['native']);
+        self::assertSame(1, $atproto['identities']['linked_bluesky_active']);
+        self::assertSame(1, $atproto['identities']['linked_bluesky_app_password']);
+        self::assertSame(0, $atproto['identities']['linked_bluesky_oauth']);
+        self::assertSame(1, $atproto['jobs'][JobType::ATPROTO_PUBLISH]['dead']);
+        self::assertSame('job-admin-status', $atproto['failures'][0]['id']);
+        self::assertSame('post-1', $atproto['failures'][0]['post_id']);
+        self::assertSame('RuntimeException: PDS unavailable', $atproto['failures'][0]['last_error']);
+        self::assertContains('atproto_jobs_dead', array_column($atproto['issues'], 'code'));
+        self::assertFalse($atproto['healthy']);
+    }
+
+    public function testAdminAtprotoStatusFlagsMismatchedAndInsecureConfiguration(): void
+    {
+        $server = new TestServer([
+            'instance_url' => 'http://localhost:3000',
+            'atproto_publish' => false,
+            'atproto_pds' => true,
+            'atproto_pds_url' => 'https://social.example',
+            'atproto_pds_handle_domain' => 'social.example',
+            'atproto_plc_url' => 'https://plc.directory',
+        ]);
+        $server->createAccount('root', 'root@example.test', TestServer::PASSWORD, true);
+        $session = $server->signIn('root');
+
+        $response = $server->send('GET', '/api/v1/host/admin/atproto', ['cookies' => $session['cookies']]);
+        self::assertSame(200, $response->status, $response->body);
+        $atproto = $this->decoded($response)['atproto'];
+        $codes = array_column($atproto['issues'], 'code');
+
+        self::assertFalse($atproto['healthy']);
+        self::assertFalse($atproto['readiness']['pds']['ready']);
+        self::assertContains('atproto_origin_insecure', $codes);
+        self::assertContains('atproto_pds_url_mismatch', $codes);
+        self::assertContains('atproto_publish_disabled', $codes);
     }
 }

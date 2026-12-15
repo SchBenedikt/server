@@ -11,6 +11,7 @@ use AlohaSocial\Core\Domain\Atproto\PdoAtprotoInboundRepository;
 use AlohaSocial\Core\Support\Time;
 use AlohaSocial\Server\Bootstrap\ApplicationFactory;
 use AlohaSocial\Server\Config\HostConfig;
+use AlohaSocial\Server\Federation\Atproto\AtprotoStatusReport;
 
 $root = dirname(__DIR__);
 require $root . '/vendor/autoload.php';
@@ -71,6 +72,8 @@ $lag = $checkpoint?->lastEventAt === null
     ? null
     : max(0, $now - $checkpoint->lastEventAt->getTimestamp());
 
+$status = (new AtprotoStatusReport($runtime->database, $runtime->config, $runtime->clock))->build();
+
 $report = [
     'source' => $source,
     'configured' => $runtime->config->atprotoJetstreamUrl !== '',
@@ -85,6 +88,7 @@ $report = [
     'last_error' => $checkpoint?->lastError,
     'backoff_ready' => $runtime->federation->atprotoBackoff?->ready() ?? true,
     'records' => $records,
+    'status' => $status,
 ];
 
 if ($json) {
@@ -112,6 +116,35 @@ $line('Last error', $report['last_error'] ?? 'none');
 
 foreach ($report['records'] as $collection => $total) {
     $line('Records', $collection . ': ' . $total);
+}
+
+$readiness = $status['readiness'];
+$line('ATProto', $status['healthy'] ? 'healthy' : 'needs attention');
+$line('Publishing', $readiness['publish_enabled'] ? 'enabled' : 'disabled');
+$line('Native PDS', $readiness['pds']['enabled']
+    ? ($readiness['pds']['ready'] ? 'enabled and ready' : 'enabled, needs attention')
+    : 'disabled');
+if ($readiness['pds']['enabled']) {
+    $line('PDS URL', (string) $readiness['pds']['url']);
+    $line('Handle domain', (string) $readiness['pds']['handle_domain']);
+}
+$line('Native identities', (string) $status['identities']['native']);
+$line('Linked Bluesky', $status['identities']['linked_bluesky_active'] . ' active / ' . $status['identities']['linked_bluesky_total'] . ' total ('
+    . $status['identities']['linked_bluesky_oauth'] . ' OAuth, '
+    . $status['identities']['linked_bluesky_app_password'] . ' app password)');
+$line('PDS sessions', $status['sessions']['native_active'] . ' active, ' . $status['sessions']['oauth_flows_pending'] . ' OAuth flows pending');
+$line('Publications', $status['publications']['total'] . ' total, ' . $status['publications']['last_24h'] . ' in 24h; latest: '
+    . ($status['publications']['latest_published_at'] ?? 'never'));
+foreach ($status['jobs'] as $type => $counts) {
+    $shortType = $type === 'atproto.publish' ? 'publish' : 'delete';
+    $line('Jobs ' . $shortType, $counts['pending'] . ' pending, ' . $counts['running'] . ' running, ' . $counts['dead'] . ' dead');
+}
+foreach ($status['failures'] as $failure) {
+    $line('Failed job', $failure['type'] . ' ' . ($failure['post_id'] ?? '-') . ' after ' . $failure['attempts']
+        . ' attempt(s): ' . ($failure['last_error'] ?? 'no error recorded'));
+}
+foreach ($status['issues'] as $issue) {
+    $line('Issue', '[' . $issue['severity'] . '] ' . $issue['code'] . ': ' . $issue['message']);
 }
 
 fwrite(STDOUT, "\nRecovery: --reset clears the cursor, --reconcile forces a full pass.\n");

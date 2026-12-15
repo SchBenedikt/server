@@ -42,6 +42,12 @@ final class AtprotoHandleVerifierTest extends TestCase
         self::assertTrue($result['verified']);
         self::assertTrue($result['checks'][0]['ok']);
         self::assertFalse($result['checks'][1]['ok']);
+        self::assertMatchesRegularExpression('/\A\d{4}-\d{2}-\d{2}T/', $result['checked_at']);
+        self::assertSame('_atproto.' . self::HANDLE, $result['checks'][0]['name']);
+        self::assertSame(self::DID, $result['checks'][0]['expected']);
+        self::assertSame(self::DID, $result['checks'][0]['observed']);
+        self::assertSame('https://' . self::HANDLE . '/.well-known/atproto-did', $result['checks'][1]['url']);
+        self::assertNull($result['checks'][1]['observed']);
     }
 
     public function testDidWebDidVerifiesThroughTheSameProofs(): void
@@ -76,6 +82,8 @@ final class AtprotoHandleVerifierTest extends TestCase
         self::assertTrue($result['verified']);
         self::assertFalse($result['checks'][0]['ok']);
         self::assertTrue($result['checks'][1]['ok']);
+        self::assertSame(200, $result['checks'][1]['status']);
+        self::assertSame(self::DID, $result['checks'][1]['observed']);
     }
 
     public function testMismatchedDocumentsDoNotVerify(): void
@@ -90,6 +98,9 @@ final class AtprotoHandleVerifierTest extends TestCase
         self::assertFalse($result['verified']);
         self::assertFalse($result['checks'][0]['ok']);
         self::assertFalse($result['checks'][1]['ok']);
+        self::assertSame('did:plc:someoneelse', $result['checks'][0]['observed']);
+        self::assertSame('did:plc:someoneelse', $result['checks'][1]['observed']);
+        self::assertSame(200, $result['checks'][1]['status']);
     }
 
     public function testTransportFailureIsReportedNotFatal(): void
@@ -103,6 +114,8 @@ final class AtprotoHandleVerifierTest extends TestCase
 
         self::assertFalse($result['verified']);
         self::assertStringContainsString('did not answer', $result['checks'][1]['detail']);
+        self::assertNull($result['checks'][1]['status']);
+        self::assertNull($result['checks'][1]['observed']);
     }
 
     public function testHttpErrorStatusIsReported(): void
@@ -116,6 +129,8 @@ final class AtprotoHandleVerifierTest extends TestCase
 
         self::assertFalse($result['verified']);
         self::assertStringContainsString('HTTP 404', $result['checks'][1]['detail']);
+        self::assertSame(404, $result['checks'][1]['status']);
+        self::assertNull($result['checks'][1]['observed']);
     }
 }
 

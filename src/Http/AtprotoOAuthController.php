@@ -6,12 +6,19 @@ declare(strict_types=1);
 
 namespace AlohaSocial\Server\Http;
 
+use AlohaSocial\Core\Domain\Atproto\AtprotoOAuthException;
 use AlohaSocial\Core\Http\Request;
 use AlohaSocial\Core\Http\Response;
 use AlohaSocial\Server\Auth\AuthenticatedSession;
 use AlohaSocial\Server\Bootstrap\Runtime;
 use AlohaSocial\Server\Federation\BlueskyException;
 use Throwable;
+
+use function in_array;
+use function json_decode;
+use function rawurlencode;
+use function stripos;
+use function trim;
 
 final class AtprotoOAuthController
 {
@@ -25,6 +32,14 @@ final class AtprotoOAuthController
         if ($request->method === 'POST' && $request->path === '/api/v1/host/bluesky/oauth') {
             $userId = $session?->userId();
             if ($userId === null) return Response::json(['error' => ['code' => 'not_authenticated', 'message' => 'Sign in first.']], 401);
+            $retryAfter = $this->runtime->rateLimiter->attempt('host.bluesky_oauth_begin', $userId, 10, 900);
+            if ($retryAfter !== null) {
+                return Response::json(
+                    ['error' => ['code' => 'rate_limited', 'message' => 'Too many Bluesky sign-in attempts. Try again later.']],
+                    429,
+                    ['Retry-After' => (string) $retryAfter],
+                );
+            }
             $body = json_decode($request->body, true);
             $handle = is_array($body) && is_string($body['handle'] ?? null) ? $body['handle'] : '';
             try {
@@ -32,6 +47,8 @@ final class AtprotoOAuthController
                 return Response::json(['authorization_url' => $url]);
             } catch (BlueskyException $error) {
                 return Response::json(['error' => ['code' => $error->errorCode, 'message' => $error->getMessage()]], $error->status);
+            } catch (AtprotoOAuthException $error) {
+                return self::oauthStartFailure($error);
             } catch (Throwable) {
                 return Response::json(['error' => ['code' => 'bluesky_oauth_unavailable', 'message' => 'Bluesky authorization could not be started.']], 502);
             }
@@ -79,10 +96,41 @@ final class AtprotoOAuthController
         return null;
     }
 
+    private static function oauthStartFailure(AtprotoOAuthException $error): Response
+    {
+        if ($error->errorCode === 'oauth_client_not_configured') {
+            return Response::json(['error' => ['code' => 'bluesky_oauth_not_configured', 'message' => 'Bluesky sign-in is not configured on this instance.']], 503);
+        }
+        if ($error->errorCode === 'access_denied') {
+            return Response::json(['error' => ['code' => 'bluesky_oauth_denied', 'message' => 'Bluesky authorization was denied.']], 403);
+        }
+        if ($error->errorCode === 'transport_error' || $error->errorCode === 'invalid_response' || $error->errorCode === 'dpop_nonce_missing') {
+            return Response::json(['error' => ['code' => 'bluesky_oauth_unreachable', 'message' => 'Bluesky authorization could not be reached. Try again.']], 502);
+        }
+        if ($error->errorCode === 'oauth_unsupported') {
+            return Response::json(['error' => ['code' => 'bluesky_oauth_unsupported', 'message' => 'This server does not support the required Bluesky sign-in method.']], 502);
+        }
+
+        return Response::json(['error' => ['code' => 'bluesky_oauth_refused', 'message' => 'Bluesky refused the authorization request. Try again.']], 502);
+    }
+
     private static function failureReason(Throwable $error, bool $denied): string
     {
         if ($denied) {
             return 'denied';
+        }
+        if ($error instanceof AtprotoOAuthException) {
+            if ($error->errorCode === 'invalid_response' && stripos($error->getMessage(), 'issuer does not match') !== false) {
+                return 'invalid';
+            }
+            if ($error->errorCode === 'access_denied') {
+                return 'denied';
+            }
+            if (in_array($error->errorCode, ['transport_error', 'invalid_response', 'dpop_nonce_missing', 'oauth_unsupported', 'oauth_client_not_configured'], true)) {
+                return 'unavailable';
+            }
+
+            return 'exchange';
         }
         if (!$error instanceof BlueskyException) {
             return 'unavailable';
@@ -95,6 +143,11 @@ final class AtprotoOAuthController
             'bluesky_identity_mismatch' => 'mismatch',
             'bluesky_handle_invalid' => 'invalid_handle',
             'bluesky_handle_unknown' => 'unknown_handle',
+            'bluesky_oauth_denied' => 'denied',
+            'bluesky_oauth_issuer_mismatch' => 'invalid',
+            'bluesky_oauth_unreachable', 'bluesky_oauth_invalid_response',
+            'bluesky_oauth_unsupported', 'bluesky_oauth_not_configured' => 'unavailable',
+            'bluesky_oauth_refused' => 'exchange',
             default => 'exchange',
         };
     }

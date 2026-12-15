@@ -80,15 +80,26 @@ const blueskyCheckEntries = computed(() => {
 	return [
 		{ kind: 'handle' as const, check: checks.handle },
 		{ kind: 'pds' as const, check: checks.pds },
+		{ kind: 'session' as const, check: checks.session },
+		{ kind: 'pds_server' as const, check: checks.pds_server },
 	].filter((entry) => entry.check !== undefined);
 });
 
-function blueskyCheckLabel(kind: 'handle' | 'pds', check: BlueskyDiagnosticsCheck | undefined): string {
+const blueskyCheckedAt = computed(() => blueskyDiagnostics.value?.checked_at ?? '');
+
+const blueskyCheckOkKeys: Record<'handle' | 'pds' | 'session' | 'pds_server', string> = {
+	handle: 'settings.bskyCheckHandleOk',
+	pds: 'settings.bskyCheckPdsOk',
+	session: 'settings.bskyCheckSessionOk',
+	pds_server: 'settings.bskyCheckPdsServerOk',
+};
+
+function blueskyCheckLabel(kind: 'handle' | 'pds' | 'session' | 'pds_server', check: BlueskyDiagnosticsCheck | undefined): string {
 	if (check === undefined) {
 		return '';
 	}
 	if (check.ok) {
-		return t(kind === 'handle' ? 'settings.bskyCheckHandleOk' : 'settings.bskyCheckPdsOk');
+		return t(blueskyCheckOkKeys[kind]);
 	}
 	switch (check.code) {
 		case 'bluesky_did_mismatch':
@@ -100,6 +111,18 @@ function blueskyCheckLabel(kind: 'handle' | 'pds', check: BlueskyDiagnosticsChec
 		case 'bluesky_unreachable':
 		case 'bluesky_identity_unavailable':
 			return t('settings.bskyCheckUnreachable');
+		case 'bluesky_session_inactive':
+			return t('settings.bskyCheckSessionInactive');
+		case 'bluesky_session_unreadable':
+			return t('settings.bskyCheckSessionUnreadable');
+		case 'bluesky_session_incomplete':
+			return t('settings.bskyCheckSessionIncomplete');
+		case 'bluesky_oauth_key_invalid':
+			return t('settings.bskyCheckOauthKeyInvalid');
+		case 'bluesky_pds_unreachable':
+			return t('settings.bskyCheckPdsUnreachable');
+		case 'bluesky_pds_response_invalid':
+			return t('settings.bskyCheckPdsResponseInvalid');
 		default:
 			return check.detail ?? '';
 	}
@@ -152,6 +175,12 @@ const AT_PROTO_ERROR_KEYS: Record<string, string> = {
 	bluesky_did_mismatch: 'settings.error.bluesky_identity_mismatch',
 	bluesky_oauth_state_invalid: 'settings.error.bluesky_oauth_state_invalid',
 	bluesky_oauth_denied: 'settings.error.bluesky_oauth_denied',
+	bluesky_oauth_unreachable: 'settings.error.bluesky_oauth_unreachable',
+	bluesky_oauth_invalid_response: 'settings.error.bluesky_oauth_invalid_response',
+	bluesky_oauth_unsupported: 'settings.error.bluesky_oauth_unsupported',
+	bluesky_oauth_not_configured: 'settings.error.bluesky_oauth_not_configured',
+	bluesky_oauth_refused: 'settings.error.bluesky_oauth_refused',
+	bluesky_oauth_issuer_mismatch: 'settings.error.bluesky_oauth_invalid_response',
 	pds_disabled: 'settings.error.pds_disabled',
 };
 
@@ -1529,6 +1558,15 @@ watch(signedIn, (value) => {
 							<p class="a-settings__hint">{{ t('settings.nativeHint', { domain: atproto.handle_domain }) }}</p>
 						</div>
 					</div>
+					<div v-if="atproto.readiness && atproto.readiness.issues.length > 0" class="a-atproto__warn" role="status">
+						<strong>{{ t('settings.atprotoReadinessIssues', { count: atproto.readiness.issues.length }) }}</strong>
+						<ul class="a-settings__diagnostics">
+							<li v-for="issue in atproto.readiness.issues" :key="issue.code" :class="{ 'a-settings__diagnostics--failed': issue.severity === 'error' }">
+								<AppIcon :name="issue.severity === 'error' ? 'alert' : 'info'" :size="14" />
+								<span>{{ issue.message }}</span>
+							</li>
+						</ul>
+					</div>
 
 					<template v-if="atproto.identity">
 						<div class="a-atproto__identity">
@@ -1744,6 +1782,9 @@ watch(signedIn, (value) => {
 								<span>{{ t('settings.bskyHandleVerified') }}</span>
 							</li>
 						</ul>
+						<p v-if="blueskyCheckedAt !== ''" class="a-settings__hint">
+							{{ t('settings.bskyCheckedAt', { time: relativeTime(blueskyCheckedAt) }) }}
+						</p>
 
 						<div v-if="blueskyNewSecret !== null" class="a-atproto__panel a-atproto__panel--stack">
 							<h3>{{ t('settings.bskyAppPasswordCreatedTitle') }}</h3>

@@ -190,13 +190,14 @@ final class BlueskyAccounts implements AtprotoAccountCollectionResolver
     }
 
     /**
-     * Read-only identity diagnostics: re-resolves the stored handle and DID
-     * document against the public AT Protocol endpoints and reports drift —
-     * a changed handle, a moved PDS or a DID that no longer matches — without
-     * touching the stored credential. Safe to call on demand; never returns
-     * tokens.
+     * Read-only diagnostics: re-resolves the stored handle and DID document
+     * against the public AT Protocol endpoints, checks the stored session and
+     * asks the PDS whether it still answers `describeServer`. Reports drift —
+     * a changed handle, a moved PDS, a dead token or an unreachable host —
+     * without touching the stored credential. Safe to call on demand; never
+     * returns tokens.
      *
-     * @return array{connected: bool, did?: string, handle?: string, pds_url?: string, checks?: array<string, mixed>}
+     * @return array{connected: bool, did?: string, handle?: string, pds_url?: string, auth_method?: string, checked_at?: string, access_expires_at?: string|null, checks?: array<string, mixed>, handle_verified?: bool, healthy?: bool, summary?: array{ok: int, failed: int, total: int, failed_checks: list<string>}}
      */
     public function diagnose(string $localUserId): array
     {
@@ -208,6 +209,7 @@ final class BlueskyAccounts implements AtprotoAccountCollectionResolver
         $did = (string) $status['did'];
         $handle = (string) $status['handle'];
         $pdsUrl = (string) $status['pds_url'];
+        $row = $this->row($localUserId);
         $checks = [];
 
         try {
@@ -228,15 +230,148 @@ final class BlueskyAccounts implements AtprotoAccountCollectionResolver
             $checks['pds'] = ['ok' => false, 'code' => $exception->errorCode, 'detail' => $exception->getMessage()];
         }
 
+        $checks['session'] = $this->diagnoseSession($localUserId, $row);
+        $checks['pds_server'] = $this->diagnosePdsServer($pdsUrl);
+
+        $failed = [];
+        foreach ($checks as $kind => $check) {
+            if (($check['ok'] ?? false) !== true) {
+                $failed[] = $kind;
+            }
+        }
+        $expiresAt = (int) ($row['expires_at'] ?? 0);
+
         return [
             'connected' => true,
             'did' => $did,
             'handle' => $handle,
             'pds_url' => $pdsUrl,
             'auth_method' => $status['auth_method'],
+            'checked_at' => Time::format($this->clock->now()),
+            'access_expires_at' => $expiresAt > 0 ? Time::format(new DateTimeImmutable('@' . $expiresAt)) : null,
             'checks' => $checks,
             'handle_verified' => ($checks['handle']['ok'] ?? false) === true,
-            'healthy' => ($checks['handle']['ok'] ?? false) === true && ($checks['pds']['ok'] ?? false) === true,
+            'healthy' => $failed === [],
+            'summary' => [
+                'ok' => count($checks) - count($failed),
+                'failed' => count($failed),
+                'total' => count($checks),
+                'failed_checks' => $failed,
+            ],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed>|null $row
+     *
+     * @return array<string, mixed>
+     */
+    private function diagnoseSession(string $localUserId, ?array $row): array
+    {
+        if ($row === null || (int) ($row['active'] ?? 0) !== 1) {
+            return [
+                'ok' => false,
+                'code' => 'bluesky_session_inactive',
+                'detail' => 'The linked session is no longer active. Reconnect the account.',
+            ];
+        }
+
+        try {
+            $accessToken = $this->box->open((string) $row['access_token']);
+            $refreshToken = $this->box->open((string) $row['refresh_token']);
+        } catch (SecretBoxException) {
+            return [
+                'ok' => false,
+                'code' => 'bluesky_session_unreadable',
+                'detail' => 'The stored session could not be decrypted. Reconnect the account.',
+            ];
+        }
+
+        $hasDpop = $this->oauthRow($localUserId) !== null;
+        if ($hasDpop && $this->oauthDpop($localUserId) === null) {
+            return [
+                'ok' => false,
+                'code' => 'bluesky_oauth_key_invalid',
+                'detail' => 'The OAuth key for this account is missing. Reconnect the account.',
+            ];
+        }
+        if ($accessToken === '' || $refreshToken === '') {
+            return [
+                'ok' => false,
+                'code' => 'bluesky_session_incomplete',
+                'detail' => 'The stored session is incomplete. Reconnect the account.',
+            ];
+        }
+
+        $expiresAt = (int) ($row['expires_at'] ?? 0);
+        $now = $this->clock->now()->getTimestamp();
+        if ($expiresAt > 0 && $expiresAt <= $now) {
+            return [
+                'ok' => true,
+                'detail' => 'The access token has expired; the refresh token will renew it on the next request.',
+                'auth_method' => $hasDpop ? 'oauth' : 'app_password',
+                'access_expires_at' => Time::format(new DateTimeImmutable('@' . $expiresAt)),
+                'refreshable' => true,
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'detail' => $expiresAt > 0
+                ? 'The stored session is valid and renews automatically before it expires.'
+                : 'The stored session is present.',
+            'auth_method' => $hasDpop ? 'oauth' : 'app_password',
+            'access_expires_at' => $expiresAt > 0 ? Time::format(new DateTimeImmutable('@' . $expiresAt)) : null,
+            'refreshable' => true,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function diagnosePdsServer(string $pdsUrl): array
+    {
+        $url = rtrim($pdsUrl, '/') . '/xrpc/com.atproto.server.describeServer';
+        try {
+            $response = $this->request('GET', $url, ['Accept' => 'application/json']);
+        } catch (BlueskyException $exception) {
+            return [
+                'ok' => false,
+                'code' => 'bluesky_pds_unreachable',
+                'detail' => 'The PDS could not be reached: ' . $exception->getMessage(),
+            ];
+        }
+
+        if (!$response->isSuccessful()) {
+            return [
+                'ok' => false,
+                'code' => 'bluesky_pds_unreachable',
+                'detail' => 'The PDS answered HTTP ' . $response->status . ' on describeServer.',
+            ];
+        }
+
+        try {
+            $data = $this->decode($response);
+        } catch (BlueskyException) {
+            return [
+                'ok' => false,
+                'code' => 'bluesky_pds_response_invalid',
+                'detail' => 'The PDS returned an invalid server description.',
+            ];
+        }
+
+        $domains = [];
+        foreach (is_array($data['availableUserDomains'] ?? null) ? $data['availableUserDomains'] : [] as $domain) {
+            if (is_string($domain) && trim($domain) !== '') {
+                $domains[] = trim($domain);
+            }
+        }
+
+        return [
+            'ok' => true,
+            'detail' => 'The PDS answered describeServer.',
+            'server_did' => is_string($data['did'] ?? null) ? $data['did'] : null,
+            'available_user_domains' => array_values(array_unique($domains)),
         ];
     }
 

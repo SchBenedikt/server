@@ -389,6 +389,101 @@ describe('blueskyAccount', () => {
 	});
 });
 
+describe('bluesky diagnostics and publication retry', () => {
+	it('normalizes the session and PDS server checks with their summary', async () => {
+		let seenPath = '';
+		const bridge = {
+			apiBase: '/api/v1',
+			currentUser: async () => null,
+			request: async (input: { path: string }): Promise<UiResponse> => {
+				seenPath = input.path;
+				return {
+					status: 200,
+					headers: {},
+					body: JSON.stringify({
+						diagnostics: {
+							connected: true,
+							did: 'did:plc:alice123',
+							handle: 'alice.bsky.social',
+							auth_method: 'oauth',
+							checked_at: '2026-12-15T18:00:00Z',
+							access_expires_at: '2026-12-15T19:00:00Z',
+							healthy: false,
+							checks: {
+								handle: { ok: true, detail: 'ok' },
+								pds: { ok: true, detail: 'ok' },
+								session: { ok: true, detail: 'expired but refreshable', auth_method: 'oauth', refreshable: true },
+								pds_server: { ok: false, code: 'bluesky_pds_unreachable', detail: 'HTTP 503', server_did: null },
+							},
+							summary: { ok: 3, failed: 1, total: 4, failed_checks: ['pds_server'] },
+						},
+					}),
+				};
+			},
+			loginUrl: (returnTo: string) => `/login?next=${encodeURIComponent(returnTo)}`,
+			logout: async () => {},
+			navigate: () => {},
+			capabilities: () => ({ media: false, atproto: false }),
+		} as unknown as HostBridge;
+		const api = createApi(bridge, async () => {
+			throw new Error('unused');
+		});
+
+		const diagnostics = await api.blueskyDiagnostics();
+		expect(seenPath).toBe('/api/v1/host/bluesky/diagnostics');
+		expect(diagnostics.checked_at).toBe('2026-12-15T18:00:00Z');
+		expect(diagnostics.checks?.session?.refreshable).toBe(true);
+		expect(diagnostics.checks?.pds_server?.code).toBe('bluesky_pds_unreachable');
+		expect(diagnostics.summary?.failed_checks).toEqual(['pds_server']);
+	});
+
+	it('posts the retry request and keeps the job details', async () => {
+		let seenMethod = '';
+		let seenPath = '';
+		let seenBody: unknown = null;
+		const bridge = {
+			apiBase: '/api/v1',
+			currentUser: async () => null,
+			request: async (input: { method?: string; path: string; body?: unknown }): Promise<UiResponse> => {
+				seenMethod = input.method ?? '';
+				seenPath = input.path;
+				seenBody = input.body ?? null;
+				return {
+					status: 200,
+					headers: {},
+					body: JSON.stringify({
+						state: 'pending',
+						publication: null,
+						attempts: 0,
+						retryable: false,
+						job_id: 'job-1',
+						last_error: 'Rate limited by PDS',
+						next_attempt_at: '2026-12-15T18:05:00Z',
+						dead_at: null,
+					}),
+				};
+			},
+			loginUrl: (returnTo: string) => `/login?next=${encodeURIComponent(returnTo)}`,
+			logout: async () => {},
+			navigate: () => {},
+			capabilities: () => ({ media: false, atproto: false }),
+		} as unknown as HostBridge;
+		const api = createApi(bridge, async () => {
+			throw new Error('unused');
+		});
+
+		const delivery = await api.retryAtprotoPublication('post-1', 'did:plc:alice123');
+		expect(seenMethod).toBe('POST');
+		expect(seenPath).toBe('/api/v1/host/bluesky/publication-status/retry');
+		expect(seenBody).toEqual({ post_id: 'post-1', account_did: 'did:plc:alice123' });
+		expect(delivery.state).toBe('pending');
+		expect(delivery.job_id).toBe('job-1');
+		expect(delivery.last_error).toBe('Rate limited by PDS');
+		expect(delivery.next_attempt_at).toBe('2026-12-15T18:05:00Z');
+		expect(delivery.dead_at).toBeNull();
+	});
+});
+
 describe('loadErrorMessage', () => {
 	it('gives network failures offline-specific copy', async () => {
 		const { loadErrorMessage } = await import('./api');

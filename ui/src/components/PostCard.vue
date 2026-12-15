@@ -290,6 +290,7 @@ const publishingBluesky = ref(false);
 const blueskyPublication = ref<AtprotoPublicationStatus | null>(null);
 const blueskyDeliveryState = ref<AtprotoPublicationLookup['state']>('not_queued');
 const blueskyDeliveryAttempts = ref(0);
+const blueskyDeliveryLastError = ref('');
 const blueskyPublicationLoading = ref(false);
 const blueskyPublicationError = ref('');
 let blueskyPublicationLookup = 0;
@@ -770,7 +771,38 @@ async function publishToBluesky(): Promise<void> {
 		blueskyPublication.value = await getApi().publishToBluesky(localId.value, accountDid);
 		blueskyDeliveryState.value = 'published';
 		blueskyDeliveryAttempts.value = 0;
+		blueskyDeliveryLastError.value = '';
 		showToast(t('card.bskyPublishedToast'), 'success');
+	} catch (error) {
+		showToast(loadErrorMessage(error, t('card.bskyPublishFailed')), 'error');
+	} finally {
+		publishingBluesky.value = false;
+	}
+}
+
+async function retryBlueskyDelivery(): Promise<void> {
+	if (publishingBluesky.value || localId.value === null) {
+		return;
+	}
+	publishingBluesky.value = true;
+	menuOpen.value = false;
+	try {
+		const status = await getApi().atprotoIdentity();
+		if (!status.publish) {
+			showToast(t('card.bskyDisabled'), 'error');
+			return;
+		}
+		const accountDid = status.identity?.did || (status.external.connected ? status.external.did : undefined);
+		if (accountDid === undefined || accountDid === '') {
+			showToast(t('card.bskyConnect'), 'info');
+			return;
+		}
+		const delivery = await getApi().retryAtprotoPublication(localId.value, accountDid);
+		blueskyPublication.value = delivery.publication;
+		blueskyDeliveryState.value = delivery.state;
+		blueskyDeliveryAttempts.value = delivery.attempts;
+		blueskyDeliveryLastError.value = delivery.last_error ?? '';
+		showToast(t('card.bskyRequeuedToast'), 'success');
 	} catch (error) {
 		showToast(loadErrorMessage(error, t('card.bskyPublishFailed')), 'error');
 	} finally {
@@ -787,6 +819,7 @@ async function loadBlueskyPublication(): Promise<void> {
 	blueskyPublication.value = null;
 	blueskyDeliveryState.value = 'not_queued';
 	blueskyDeliveryAttempts.value = 0;
+	blueskyDeliveryLastError.value = '';
 	blueskyPublicationError.value = '';
 	blueskyPublicationLoading.value = true;
 	try {
@@ -806,6 +839,7 @@ async function loadBlueskyPublication(): Promise<void> {
 			blueskyPublication.value = delivery.publication;
 			blueskyDeliveryState.value = delivery.state;
 			blueskyDeliveryAttempts.value = delivery.attempts;
+			blueskyDeliveryLastError.value = delivery.last_error ?? '';
 		}
 	} catch (error) {
 		if (lookup === blueskyPublicationLookup && menuOpen.value) {
@@ -1110,11 +1144,18 @@ onUnmounted(() => {
 						type="button"
 						role="menuitem"
 						:disabled="publishingBluesky"
-						@click.stop="publishToBluesky"
+						@click.stop="retryBlueskyDelivery"
 					>
-						<AppIcon :name="publishingBluesky ? 'refresh' : 'share'" :size="15" :class="{ 'a-spin': publishingBluesky }" />
+						<AppIcon name="refresh" :size="15" :class="{ 'a-spin': publishingBluesky }" />
 						{{ blueskyDeliveryAttempts > 0 ? t('card.bskyRetryAttempts', { count: blueskyDeliveryAttempts }) : t('card.bskyRetry') }}
 					</button>
+					<p
+						v-if="canPublishToBluesky && !blueskyPublicationLoading && blueskyDeliveryState === 'failed' && blueskyDeliveryLastError !== ''"
+						class="a-post__menu-error"
+						role="status"
+					>
+						{{ t('card.bskyLastError', { error: blueskyDeliveryLastError }) }}
+					</p>
 					<button
 						v-if="canPublishToBluesky && !blueskyPublicationLoading && blueskyDeliveryState === 'not_queued'"
 						type="button"

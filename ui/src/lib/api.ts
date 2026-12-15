@@ -150,11 +150,47 @@ export interface TimelinePageData {
 	hasMore: boolean;
 }
 
+export interface AtprotoReadinessIssue {
+	code: string;
+	severity: 'error' | 'warning' | 'info';
+	message: string;
+}
+
+export interface AtprotoReadiness {
+	ready: boolean;
+	publish_enabled: boolean;
+	instance_origin: string;
+	origin_is_https: boolean;
+	secret_key_available: boolean;
+	pds: {
+		enabled: boolean;
+		ready: boolean;
+		url: string;
+		url_is_https: boolean;
+		matches_instance_origin: boolean;
+		handle_domain: string;
+		handle_domain_valid: boolean;
+		plc_url: string;
+		plc_url_is_https: boolean;
+	};
+	jetstream: {
+		configured: boolean;
+		url: string;
+		secure: boolean;
+	};
+	issues: AtprotoReadinessIssue[];
+}
+
 export interface AtprotoIdentityData {
 	enabled: boolean;
 	publish: boolean;
 	handle_domain: string;
 	pds_url: string;
+	readiness?: AtprotoReadiness;
+	stats?: {
+		sessions_active: number;
+		publications: number;
+	};
 	identity: {
 		did: string;
 		handle: string;
@@ -175,18 +211,30 @@ export interface AtprotoSessionEntry {
 	created_at: string;
 	access_expires_at: string;
 	refresh_expires_at: string;
+	current: boolean;
 }
 
 export interface AtprotoHandleCheck {
 	method: string;
 	ok: boolean;
 	detail: string;
+	name?: string;
+	expected?: string;
+	observed?: string | null;
+	status?: number | null;
+	url?: string;
 }
 
 export interface AtprotoHandleVerification {
 	handle: string;
 	did: string;
 	verified: boolean;
+	checked_at?: string;
+	verification?: {
+		dns_name: string;
+		dns_value: string;
+		well_known_url: string;
+	};
 	checks: AtprotoHandleCheck[];
 }
 
@@ -203,6 +251,10 @@ export interface AtprotoPublicationLookup {
 	publication: AtprotoPublicationStatus | null;
 	attempts: number;
 	retryable: boolean;
+	job_id: string | null;
+	last_error: string | null;
+	next_attempt_at: string | null;
+	dead_at: string | null;
 }
 
 export interface ActivityPubDeliveryLookup {
@@ -525,6 +577,7 @@ export interface Api {
 	blueskySessions(): Promise<BlueskyPdsSessionList>;
 	publishToBluesky(postId: string, accountDid?: string): Promise<AtprotoPublicationStatus>;
 	atprotoPublication(postId: string, accountDid: string): Promise<AtprotoPublicationLookup>;
+	retryAtprotoPublication(postId: string, accountDid: string): Promise<AtprotoPublicationLookup>;
 	activityPubDelivery(postId: string): Promise<ActivityPubDeliveryLookup>;
 	retryActivityPubDelivery(postId: string): Promise<ActivityPubDeliveryLookup & { retried: number }>;
 	atprotoIdentity(): Promise<AtprotoIdentityData>;
@@ -1462,6 +1515,23 @@ function normalizeBlueskyPdsSessionList(value: unknown): BlueskyPdsSessionList {
 		: [];
 
 	return { supported: value.supported === true, sessions };
+}
+
+function normalizeAtprotoPublicationLookup(
+	data: Record<string, unknown>,
+	state: AtprotoPublicationLookup['state'],
+	publication: AtprotoPublicationStatus | null,
+): AtprotoPublicationLookup {
+	return {
+		state,
+		publication,
+		attempts: typeof data.attempts === 'number' ? data.attempts : 0,
+		retryable: data.retryable === true,
+		job_id: typeof data.job_id === 'string' ? data.job_id : null,
+		last_error: typeof data.last_error === 'string' ? data.last_error : null,
+		next_attempt_at: typeof data.next_attempt_at === 'string' ? data.next_attempt_at : null,
+		dead_at: typeof data.dead_at === 'string' ? data.dead_at : null,
+	};
 }
 
 function normalizeAtprotoPublication(value: unknown): AtprotoPublicationStatus | null {
@@ -4143,11 +4213,53 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 			const data = await request<Record<string, unknown>>('GET', '/api/v1/host/atproto');
 			const identity = isRecord(data?.identity) ? data.identity : null;
 
+			const readinessValue = isRecord(data?.readiness) ? data.readiness : null;
+			const pdsValue = readinessValue !== null && isRecord(readinessValue.pds) ? readinessValue.pds : null;
+			const jetstreamValue = readinessValue !== null && isRecord(readinessValue.jetstream) ? readinessValue.jetstream : null;
+			const issueValues = readinessValue !== null && Array.isArray(readinessValue.issues) ? readinessValue.issues : [];
+			const statsValue = isRecord(data?.stats) ? data.stats : null;
+
 			return {
 				enabled: data?.enabled === true,
 				publish: data?.publish === true,
 				handle_domain: typeof data?.handle_domain === 'string' ? data.handle_domain : '',
 				pds_url: typeof data?.pds_url === 'string' ? data.pds_url : '',
+				...readinessValue !== null && pdsValue !== null && jetstreamValue !== null ? {
+					readiness: {
+						ready: readinessValue.ready === true,
+						publish_enabled: readinessValue.publish_enabled === true,
+						instance_origin: typeof readinessValue.instance_origin === 'string' ? readinessValue.instance_origin : '',
+						origin_is_https: readinessValue.origin_is_https === true,
+						secret_key_available: readinessValue.secret_key_available === true,
+						pds: {
+							enabled: pdsValue.enabled === true,
+							ready: pdsValue.ready === true,
+							url: typeof pdsValue.url === 'string' ? pdsValue.url : '',
+							url_is_https: pdsValue.url_is_https === true,
+							matches_instance_origin: pdsValue.matches_instance_origin === true,
+							handle_domain: typeof pdsValue.handle_domain === 'string' ? pdsValue.handle_domain : '',
+							handle_domain_valid: pdsValue.handle_domain_valid === true,
+							plc_url: typeof pdsValue.plc_url === 'string' ? pdsValue.plc_url : '',
+							plc_url_is_https: pdsValue.plc_url_is_https === true,
+						},
+						jetstream: {
+							configured: jetstreamValue.configured === true,
+							url: typeof jetstreamValue.url === 'string' ? jetstreamValue.url : '',
+							secure: jetstreamValue.secure === true,
+						},
+						issues: issueValues.filter(isRecord).map((issue) => ({
+							code: typeof issue.code === 'string' ? issue.code : '',
+							severity: (issue.severity === 'error' || issue.severity === 'warning' ? issue.severity : 'info') as AtprotoReadinessIssue['severity'],
+							message: typeof issue.message === 'string' ? issue.message : '',
+						})).filter((issue) => issue.code !== '' && issue.message !== ''),
+					},
+				} : {},
+				...statsValue !== null ? {
+					stats: {
+						sessions_active: typeof statsValue.sessions_active === 'number' ? statsValue.sessions_active : 0,
+						publications: typeof statsValue.publications === 'number' ? statsValue.publications : 0,
+					},
+				} : {},
 				identity: identity === null ? null : {
 					did: typeof identity.did === 'string' ? identity.did : '',
 					handle: typeof identity.handle === 'string' ? identity.handle : '',
@@ -4173,6 +4285,7 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 				created_at: typeof entry.created_at === 'string' ? entry.created_at : '',
 				access_expires_at: typeof entry.access_expires_at === 'string' ? entry.access_expires_at : '',
 				refresh_expires_at: typeof entry.refresh_expires_at === 'string' ? entry.refresh_expires_at : '',
+				current: entry.current === true,
 			})).filter((entry) => entry.id !== '');
 		},
 
@@ -4180,14 +4293,29 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 			const data = await request<Record<string, unknown>>('GET', '/api/v1/host/atproto/identity/verify');
 			const checks = Array.isArray(data?.checks) ? data.checks : [];
 
+			const verificationValue = isRecord(data?.verification) ? data.verification : null;
+
 			return {
 				handle: typeof data?.handle === 'string' ? data.handle : '',
 				did: typeof data?.did === 'string' ? data.did : '',
 				verified: data?.verified === true,
+				...(typeof data?.checked_at === 'string' ? { checked_at: data.checked_at } : {}),
+				...(verificationValue !== null ? {
+					verification: {
+						dns_name: typeof verificationValue.dns_name === 'string' ? verificationValue.dns_name : '',
+						dns_value: typeof verificationValue.dns_value === 'string' ? verificationValue.dns_value : '',
+						well_known_url: typeof verificationValue.well_known_url === 'string' ? verificationValue.well_known_url : '',
+					},
+				} : {}),
 				checks: checks.filter(isRecord).map((check) => ({
 					method: typeof check.method === 'string' ? check.method : '',
 					ok: check.ok === true,
 					detail: typeof check.detail === 'string' ? check.detail : '',
+					...(typeof check.name === 'string' ? { name: check.name } : {}),
+					...(typeof check.expected === 'string' ? { expected: check.expected } : {}),
+					...(check.observed === null || typeof check.observed === 'string' ? { observed: check.observed } : {}),
+					...(check.status === null || typeof check.status === 'number' ? { status: check.status } : {}),
+					...(typeof check.url === 'string' ? { url: check.url } : {}),
 				})).filter((check) => check.method !== ''),
 			};
 		},
@@ -4275,15 +4403,32 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 					return undefined;
 				}
 				const entry = check as Record<string, unknown>;
+				const domains = Array.isArray(entry.available_user_domains)
+					? entry.available_user_domains.filter((domain): domain is string => typeof domain === 'string')
+					: [];
 				return {
 					ok: entry.ok === true,
 					...(typeof entry.code === 'string' ? { code: entry.code } : {}),
 					...(typeof entry.detail === 'string' ? { detail: entry.detail } : {}),
+					...(typeof entry.name === 'string' ? { name: entry.name } : {}),
+					...(typeof entry.expected === 'string' ? { expected: entry.expected } : {}),
+					...(entry.observed === null || typeof entry.observed === 'string' ? { observed: entry.observed as string | null } : {}),
+					...(entry.status === null || typeof entry.status === 'number' ? { status: entry.status as number | null } : {}),
+					...(entry.server_did === null || typeof entry.server_did === 'string' ? { server_did: entry.server_did as string | null } : {}),
+					...(domains.length > 0 ? { available_user_domains: domains } : {}),
+					...(entry.auth_method === 'app_password' || entry.auth_method === 'oauth' ? { auth_method: entry.auth_method } : {}),
+					...(entry.access_expires_at === null || typeof entry.access_expires_at === 'string' ? { access_expires_at: entry.access_expires_at as string | null } : {}),
+					...(typeof entry.refreshable === 'boolean' ? { refreshable: entry.refreshable } : {}),
 				};
 			};
 
 			const handleCheck = checks === undefined ? undefined : normalizeCheck(checks.handle);
 			const pdsCheck = checks === undefined ? undefined : normalizeCheck(checks.pds);
+			const sessionCheck = checks === undefined ? undefined : normalizeCheck(checks.session);
+			const pdsServerCheck = checks === undefined ? undefined : normalizeCheck(checks.pds_server);
+			const summaryValue = value.summary !== null && typeof value.summary === 'object'
+				? value.summary as Record<string, unknown>
+				: null;
 
 			return {
 				connected: value.connected === true,
@@ -4291,16 +4436,30 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 				...(typeof value.handle === 'string' ? { handle: value.handle } : {}),
 				...(typeof value.pds_url === 'string' ? { pds_url: value.pds_url } : {}),
 				...(value.auth_method === 'app_password' || value.auth_method === 'oauth' ? { auth_method: value.auth_method } : {}),
+				...(typeof value.checked_at === 'string' ? { checked_at: value.checked_at } : {}),
+				...(value.access_expires_at === null || typeof value.access_expires_at === 'string' ? { access_expires_at: value.access_expires_at as string | null } : {}),
 				...(checks !== undefined
 					? {
 						checks: {
 							...(handleCheck !== undefined ? { handle: handleCheck } : {}),
 							...(pdsCheck !== undefined ? { pds: pdsCheck } : {}),
+							...(sessionCheck !== undefined ? { session: sessionCheck } : {}),
+							...(pdsServerCheck !== undefined ? { pds_server: pdsServerCheck } : {}),
 						},
 					}
 					: {}),
 				...(typeof value.healthy === 'boolean' ? { healthy: value.healthy } : {}),
 				...(typeof value.handle_verified === 'boolean' ? { handle_verified: value.handle_verified } : {}),
+				...summaryValue !== null ? {
+					summary: {
+						ok: typeof summaryValue.ok === 'number' ? summaryValue.ok : 0,
+						failed: typeof summaryValue.failed === 'number' ? summaryValue.failed : 0,
+						total: typeof summaryValue.total === 'number' ? summaryValue.total : 0,
+						failed_checks: Array.isArray(summaryValue.failed_checks)
+							? summaryValue.failed_checks.filter((item): item is string => typeof item === 'string')
+							: [],
+					},
+				} : {},
 			};
 		},
 
@@ -4375,12 +4534,28 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 				throw new ApiError(502, 'invalid_response', 'The Bluesky publication was not confirmed.');
 			}
 
-			return {
-				state,
-				publication,
-				attempts: typeof data.attempts === 'number' ? data.attempts : 0,
-				retryable: data.retryable === true,
-			};
+			return normalizeAtprotoPublicationLookup(data, state, publication);
+		},
+
+		async retryAtprotoPublication(postId: string, accountDid: string): Promise<AtprotoPublicationLookup> {
+			const data = await request<Record<string, unknown>>(
+				'POST',
+				'/api/v1/host/bluesky/publication-status/retry',
+				undefined,
+				{ post_id: postId, account_did: accountDid },
+			);
+
+			const state = data.state;
+			if (state !== 'published' && state !== 'pending' && state !== 'failed' && state !== 'not_queued') {
+				throw new ApiError(502, 'invalid_response', 'The Bluesky delivery status is invalid.');
+			}
+
+			const publication = data.publication === null ? null : normalizeAtprotoPublication(data.publication);
+			if (data.publication !== null && publication === null) {
+				throw new ApiError(502, 'invalid_response', 'The Bluesky publication was not confirmed.');
+			}
+
+			return normalizeAtprotoPublicationLookup(data, state, publication);
 		},
 
 		async activityPubDelivery(postId: string): Promise<ActivityPubDeliveryLookup> {

@@ -66,8 +66,7 @@ final class AtprotoOAuthService
         $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
         if ($key === false || !openssl_pkey_export($key, $pem)) throw new RuntimeException('Unable to create DPoP signing key.');
         $dpop = new Es256DpopProofProvider($pem, $this->clock);
-        $client = $this->client($dpop);
-        $request = $client->begin($server, $identity['did'], $identity['pds_url'], $identity['handle']);
+        $request = $this->client($dpop)->begin($server, $identity['did'], $identity['pds_url'], $identity['handle']);
         $payload = [
             'verifier' => $request->codeVerifier, 'did' => $request->did,
             'pds' => $request->pdsUrl, 'authorization_url' => $request->authorizationUrl,
@@ -78,6 +77,13 @@ final class AtprotoOAuthService
         ];
         $now = $this->clock->now();
         $this->db->execute('DELETE FROM atproto_oauth_flow WHERE expires_at <= :now', ['now' => Time::format($now)]);
+        // Only one pending handshake per browser session: starting a new
+        // attempt replaces the old state instead of leaving several live
+        // callbacks that could finish out of order.
+        $this->db->execute(
+            'DELETE FROM atproto_oauth_flow WHERE account_id = :account AND browser_session_hash = :session',
+            ['account' => $userId, 'session' => $browserSessionHash],
+        );
         $this->db->execute(
             'INSERT INTO atproto_oauth_flow (state_hash, account_id, browser_session_hash, payload, created_at, expires_at) VALUES (:state, :account, :session, :payload, :created, :expires)',
             ['state' => hash('sha256', $request->state), 'account' => $userId, 'session' => $browserSessionHash,
@@ -89,7 +95,12 @@ final class AtprotoOAuthService
 
     public function complete(string $userId, string $browserSessionHash, string $state, string $code, string $issuer): void
     {
-        if ($state === '' || $code === '') throw new BlueskyException(400, 'bluesky_oauth_callback_invalid', 'The Bluesky authorization response is incomplete.');
+        $state = trim($state);
+        $code = trim($code);
+        $issuer = trim($issuer);
+        if ($state === '' || $code === '' || strlen($state) > 512 || strlen($code) > 4096) {
+            throw new BlueskyException(400, 'bluesky_oauth_callback_invalid', 'The Bluesky authorization response is incomplete.');
+        }
         $hash = hash('sha256', $state);
         $flow = $this->db->transaction(function () use ($hash, $userId, $browserSessionHash): ?array {
             $row = $this->db->fetchOne('SELECT * FROM atproto_oauth_flow WHERE state_hash = :state', ['state' => $hash]);
@@ -101,7 +112,31 @@ final class AtprotoOAuthService
         if ($flow === null) throw new BlueskyException(400, 'bluesky_oauth_state_invalid', 'This Bluesky authorization request expired or does not match your session.');
         try { $data = json_decode($this->box->open((string) $flow['payload']), true, 32, JSON_THROW_ON_ERROR); }
         catch (\Throwable) { throw new BlueskyException(400, 'bluesky_oauth_flow_invalid', 'The Bluesky authorization request could not be verified.'); }
-        $server = new AtprotoOAuthServer($data['issuer'], $data['authorization_endpoint'], $data['token_endpoint'], $data['par_endpoint'], $data['revocation_endpoint']);
+        if (!is_array($data)) {
+            throw new BlueskyException(400, 'bluesky_oauth_flow_invalid', 'The Bluesky authorization request could not be verified.');
+        }
+        $revocationEndpoint = array_key_exists('revocation_endpoint', $data) && is_string($data['revocation_endpoint'])
+            ? $data['revocation_endpoint']
+            : null;
+        if (!is_string($data['issuer'] ?? null)
+            || !is_string($data['authorization_endpoint'] ?? null)
+            || !is_string($data['token_endpoint'] ?? null)
+            || !is_string($data['par_endpoint'] ?? null)
+            || (array_key_exists('revocation_endpoint', $data) && $data['revocation_endpoint'] !== null && !is_string($data['revocation_endpoint']))
+            || !is_string($data['verifier'] ?? null)
+            || !is_string($data['did'] ?? null)
+            || !is_string($data['pds'] ?? null)
+            || !is_string($data['authorization_url'] ?? null)
+            || !is_string($data['nonce'] ?? null)
+            || !is_string($data['pem'] ?? null)
+            || !is_string($data['handle'] ?? null)
+        ) {
+            throw new BlueskyException(400, 'bluesky_oauth_flow_invalid', 'The Bluesky authorization request could not be verified.');
+        }
+        if ($issuer === '' || strlen($issuer) > 512) {
+            throw new BlueskyException(400, 'bluesky_oauth_callback_invalid', 'The Bluesky authorization response is missing its issuer.');
+        }
+        $server = new AtprotoOAuthServer($data['issuer'], $data['authorization_endpoint'], $data['token_endpoint'], $data['par_endpoint'], $revocationEndpoint);
         $request = new AtprotoOAuthAuthorizationRequest($state, $data['verifier'], $data['did'], $data['pds'], $server, $data['authorization_url'], $data['nonce']);
         $dpop = new Es256DpopProofProvider($data['pem'], $this->clock);
         $session = $this->client($dpop)->complete($request, $code, $issuer);

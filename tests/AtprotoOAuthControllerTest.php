@@ -336,4 +336,62 @@ final class AtprotoOAuthControllerTest extends TestCase
         self::assertStringContainsString('published with OAuth', (string) $publishRequest['body']);
         self::assertStringContainsString('"uri":"at://did:plc:alice123/app.bsky.feed.post/', $response->body);
     }
+
+    public function testBeginningAnotherFlowReplacesTheBrowserPendingFlow(): void
+    {
+        $http = new FakeOAuthDiscoveryClient();
+        $server = new TestServer([], $http, new FakeOAuthHostResolver());
+        $server->createAccount('alice');
+        $service = $server->runtime->federation->atprotoOAuth;
+        $browser = str_repeat('d', 64);
+
+        $service->begin('alice', $browser, 'alice.bsky.social');
+        $firstState = $http->state;
+        $service->begin('alice', $browser, 'alice.bsky.social');
+        $secondState = $http->state;
+
+        self::assertNotSame($firstState, $secondState);
+        $rows = $server->runtime->database->fetchAll('SELECT * FROM atproto_oauth_flow');
+        self::assertCount(1, $rows);
+        self::assertSame(hash('sha256', $secondState), $rows[0]['state_hash']);
+        self::assertSame($browser, $rows[0]['browser_session_hash']);
+    }
+
+    public function testCallbackWithoutIssuerConsumesTheFlowAndReportsIncomplete(): void
+    {
+        $http = new FakeOAuthDiscoveryClient();
+        $server = new TestServer([], $http, new FakeOAuthHostResolver());
+        $server->createAccount('alice');
+        $session = $server->signIn('alice');
+        $start = $server->json('POST', '/api/v1/host/bluesky/oauth', ['handle' => 'alice.bsky.social'], $session['cookies'], $session['csrf']);
+        self::assertSame(200, $start->status, $start->body);
+
+        $callback = $server->send('GET', '/oauth/atproto/callback', [
+            'cookies' => $session['cookies'],
+            'query' => ['state' => $http->state, 'code' => 'auth-code'],
+        ]);
+
+        self::assertSame(303, $callback->status);
+        self::assertSame('/app?atproto=error&atproto_error=incomplete#/settings', $callback->header('Location'));
+        self::assertNull($server->runtime->database->fetchOne('SELECT * FROM atproto_oauth_flow'));
+    }
+
+    public function testOAuthStartIsRateLimitedPerAccount(): void
+    {
+        $http = new FakeOAuthDiscoveryClient();
+        $server = new TestServer([], $http, new FakeOAuthHostResolver());
+        $server->createAccount('alice');
+        $session = $server->signIn('alice');
+
+        for ($attempt = 0; $attempt < 10; ++$attempt) {
+            $response = $server->json('POST', '/api/v1/host/bluesky/oauth', ['handle' => 'not a handle'], $session['cookies'], $session['csrf']);
+            self::assertNotSame(429, $response->status, $response->body);
+            self::assertGreaterThanOrEqual(400, $response->status, $response->body);
+        }
+
+        $limited = $server->json('POST', '/api/v1/host/bluesky/oauth', ['handle' => 'alice.bsky.social'], $session['cookies'], $session['csrf']);
+        self::assertSame(429, $limited->status, $limited->body);
+        self::assertSame('rate_limited', json_decode($limited->body, true, 512, JSON_THROW_ON_ERROR)['error']['code']);
+        self::assertNotNull($limited->header('Retry-After'));
+    }
 }
