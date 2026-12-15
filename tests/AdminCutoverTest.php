@@ -65,6 +65,29 @@ final class AdminCutoverTest extends TestCase
         self::assertSame(1, $body['counts']['posts'] ?? null);
         self::assertSame(3, $body['counts']['accounts'] ?? null);
 
+        // Round-trip verify is an admin-only POST (CSRF-bound like
+        // every mutation); members and moderators stay out.
+        self::assertSame(403, $server->send('POST', '/api/v1/host/admin/cutover/verify', [
+            'cookies' => $session['cookies'],
+            'headers' => ['X-CSRF-Token' => $session['csrf']],
+        ])->status);
+        self::assertSame(403, $server->send('POST', '/api/v1/host/admin/cutover/verify', [
+            'cookies' => $modSession['cookies'],
+            'headers' => ['X-CSRF-Token' => $modSession['csrf']],
+        ])->status);
+
+        $verify = $server->send('POST', '/api/v1/host/admin/cutover/verify', [
+            'cookies' => $adminSession['cookies'],
+            'headers' => ['X-CSRF-Token' => $adminSession['csrf']],
+        ]);
+        self::assertSame(200, $verify->status);
+        $verifyBody = json_decode($verify->body, true, 512, JSON_THROW_ON_ERROR);
+        self::assertTrue($verifyBody['passed']);
+        self::assertSame('pass', $verifyBody['validation']);
+        self::assertSame([], $verifyBody['conflicts']);
+        self::assertSame([], $verifyBody['omitted']);
+        self::assertSame(1, $verifyBody['skipped']['posts'] ?? null);
+
         $download = $server->send('GET', '/api/v1/host/admin/cutover/export', ['cookies' => $adminSession['cookies']]);
         self::assertSame(200, $download->status);
         self::assertStringContainsString('cutover-export.json', $download->headers['Content-Disposition'] ?? '');

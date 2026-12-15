@@ -638,6 +638,26 @@ final class AdminApiController
             ]);
         }
 
+        if ($method === 'POST' && $path === self::PREFIX . '/cutover/verify') {
+            // The round trip re-imports the instance's own export:
+            // on a healthy instance every row skips, and any gap the
+            // export just produced is healed by the same guarded
+            // writes the CLI uses. Deliberate admin action, CSRF-bound
+            // like every other mutation here.
+            $roundTrip = $this->cutoverRunner()->verifyRoundTrip(new \DateTimeImmutable());
+
+            return Response::json([
+                'passed' => $roundTrip->passed(),
+                'validation' => $roundTrip->validation->status(),
+                'import_status' => $roundTrip->import->status(),
+                'imported' => $roundTrip->import->imported,
+                'skipped' => $roundTrip->import->skipped,
+                'conflicts' => $roundTrip->import->conflicts,
+                'deferred' => $roundTrip->import->deferredSections,
+                'omitted' => $roundTrip->export->omittedSections,
+            ]);
+        }
+
         if ($method === 'GET' && $path === self::PREFIX . '/cutover/export') {
             return new Response(200, [
                 'Content-Type' => 'application/json; charset=utf-8',
