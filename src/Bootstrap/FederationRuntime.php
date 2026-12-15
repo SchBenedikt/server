@@ -55,6 +55,7 @@ final readonly class FederationRuntime
         public PdsRepository $pdsRepository,
         public ?AtprotoReconciler $atprotoReconciler = null,
         public ?AtprotoBackoff $atprotoBackoff = null,
+        public ?AtprotoBackoff $atprotoReconcileBackoff = null,
         public ?AtprotoRemoteInteractions $atprotoRemoteInteractions = null,
         public ?HandleVerifier $atprotoHandleVerifier = null,
     ) {

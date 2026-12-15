@@ -375,6 +375,9 @@ final class ApplicationFactory
         $atprotoBackoff = $atprotoJetstream === null
             ? null
             : new AtprotoBackoff($this->config->varDirectory . '/atproto-sync.json', $clock);
+        $atprotoReconcileBackoff = $atprotoJetstream === null
+            ? null
+            : new AtprotoBackoff($this->config->varDirectory . '/atproto-reconcile.json', $clock);
         $atprotoFollowRepository = new PdoAtprotoFollowRepository($database);
         $atprotoInboundRepository = new PdoAtprotoInboundRepository($database);
         $atprotoTargetPolicy = new RemoteInteractionTargetPolicy(
@@ -406,6 +409,7 @@ final class ApplicationFactory
             remoteActorProfiles: $remoteActorProfiles,
             atprotoJetstream: $atprotoJetstream,
             atprotoBackoff: $atprotoBackoff,
+            atprotoReconcileBackoff: $atprotoReconcileBackoff,
             atprotoFollowRepository: $atprotoFollowRepository,
             atprotoInboundRepository: $atprotoInboundRepository,
             atprotoTargetPolicy: $atprotoTargetPolicy,
@@ -739,6 +743,7 @@ final class ApplicationFactory
                 ? null
                 : new AtprotoReconciler($database, $clock, $accountStack->atprotoJetstream->name()),
             atprotoBackoff: $accountStack->atprotoBackoff,
+            atprotoReconcileBackoff: $accountStack->atprotoReconcileBackoff,
             atprotoRemoteInteractions: $coreStack->app->atprotoInteractions === null ? null : new AtprotoRemoteInteractions(
                 $database,
                 $accountStack->atprotoInboundRepository,
