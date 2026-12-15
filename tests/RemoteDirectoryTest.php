@@ -85,6 +85,84 @@ final class RemoteDirectoryTest extends TestCase
         }
     }
 
+    public function testAThreadDocumentIdentifyingAnotherPostIsRefused(): void
+    {
+        $postUrl = 'https://pleroma.test/notes/abc123';
+
+        $this->http->json($postUrl, [
+            'id' => 'https://pleroma.test/notes/someone-elses',
+            'type' => 'Note',
+            'content' => '<p>fremder Beitrag</p>',
+            'published' => '2026-05-05T10:00:00Z',
+            'attributedTo' => 'https://pleroma.test/users/alice',
+            'to' => ['https://www.w3.org/ns/activitystreams#Public'],
+        ]);
+
+        $this->expectException(RemoteDirectoryException::class);
+        $this->expectExceptionMessage('does not identify the requested post');
+        $this->directory->remotePost($postUrl);
+    }
+
+    public function testOutboxItemsByAnotherAuthorAreSkipped(): void
+    {
+        $webfinger = 'https://mastodon.test/.well-known/webfinger?resource=acct%3Aalice%40mastodon.test';
+        $actorUrl = 'https://mastodon.test/users/alice';
+        $outbox = 'https://mastodon.test/users/alice/outbox';
+
+        $this->http->json($webfinger, [
+            'links' => [
+                ['rel' => 'self', 'type' => 'application/activity+json', 'href' => $actorUrl],
+            ],
+        ]);
+        $this->http->json($actorUrl, [
+            'id' => $actorUrl,
+            'type' => 'Person',
+            'preferredUsername' => 'alice',
+            'name' => 'Alice Example',
+            'inbox' => 'https://mastodon.test/users/alice/inbox',
+            'outbox' => $outbox,
+            'followers' => 'https://mastodon.test/users/alice/followers',
+            'following' => 'https://mastodon.test/users/alice/following',
+        ]);
+        $this->http->json('https://mastodon.test/users/alice/followers', ['totalItems' => 1]);
+        $this->http->json('https://mastodon.test/users/alice/following', ['totalItems' => 1]);
+        $this->http->json($outbox, [
+            'type' => 'OrderedCollectionPage',
+            'totalItems' => 2,
+            'orderedItems' => [
+                [
+                    'type' => 'Create',
+                    'object' => [
+                        'id' => 'https://mastodon.test/users/alice/statuses/1',
+                        'type' => 'Note',
+                        'content' => '<p>own post</p>',
+                        'published' => '2026-01-01T00:00:00Z',
+                        'attributedTo' => $actorUrl,
+                        'to' => ['https://www.w3.org/ns/activitystreams#Public'],
+                    ],
+                ],
+                [
+                    'type' => 'Create',
+                    'object' => [
+                        'id' => 'https://mastodon.test/users/mallory/statuses/9',
+                        'type' => 'Note',
+                        'content' => '<p>foreign post</p>',
+                        'published' => '2026-01-01T01:00:00Z',
+                        'attributedTo' => 'https://mastodon.test/users/mallory',
+                        'to' => ['https://www.w3.org/ns/activitystreams#Public'],
+                    ],
+                ],
+            ],
+        ]);
+
+        $result = $this->directory->lookup('@alice@mastodon.test');
+
+        self::assertSame(
+            ['https://mastodon.test/users/alice/statuses/1'],
+            array_column($result['posts'], 'id'),
+        );
+    }
+
     public function testActivityPubProfileIsReadFromWebFingerActorAndOutbox(): void
     {
         $webfinger = 'https://mastodon.test/.well-known/webfinger?resource=acct%3Aalice%40mastodon.test';
