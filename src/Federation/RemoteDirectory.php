@@ -229,11 +229,20 @@ final class RemoteDirectory implements ActorInboxResolver
                     'https://' . $host . '/api/v1/statuses/' . rawurlencode($statusId),
                     RemoteHttpTransport::JSON_ACCEPT,
                 );
+                // The API answer must be the status that was asked for; a
+                // different numeric id falls through to the object fetch
+                // instead of importing the wrong post into the cache. A
+                // reblog wrapper legitimately carries the boost's own id,
+                // so the check runs before unwrapping.
+                $returnedId = $this->values->string($status['id'] ?? null);
+                $isReblog = isset($status['reblog']) && is_array($status['reblog']);
                 if (isset($status['reblog']) && is_array($status['reblog'])) {
                     $status = $status['reblog'];
                 }
 
-                $post = $this->mastodon->post($status, $host);
+                $post = (!$isReblog && $returnedId !== null && $returnedId !== $statusId)
+                    ? null
+                    : $this->mastodon->post($status, $host);
                 if ($post !== null) {
                     // remoteObject feeds only the import cache, so it reports
                     // the proven audience rather than the display fallback.
@@ -252,12 +261,38 @@ final class RemoteDirectory implements ActorInboxResolver
             $note = $note['object'];
         }
 
+        // Same identity rule as the thread path: the served document must
+        // identify as the requested object, or it is not that post.
+        $noteId = $this->values->link($note['id'] ?? null);
+        if ($noteId !== null && !$this->samePostIdentity($url, $noteId)) {
+            return null;
+        }
+
         $post = $this->activityPub->post($note, []);
         if ($post !== null) {
             $post['visibility'] = $this->values->visibility($note);
         }
 
         return $post;
+    }
+
+    /**
+     * Whether a fetched document id identifies the requested post: exact
+     * (trailing-slash tolerant) match, or the same host + numeric status
+     * id — the short web form `/@alice/100` and the canonical
+     * `/users/alice/statuses/100` are one object.
+     */
+    private function samePostIdentity(string $requestedUrl, string $documentId): bool
+    {
+        if (rtrim($documentId, '/') === rtrim($requestedUrl, '/')) {
+            return true;
+        }
+        $requestedStatusId = $this->mastodon->statusId($requestedUrl);
+        $documentStatusId = $this->mastodon->statusId($documentId);
+
+        return $requestedStatusId !== null
+            && $requestedStatusId === $documentStatusId
+            && parse_url($requestedUrl, PHP_URL_HOST) === parse_url($documentId, PHP_URL_HOST);
     }
 
     /**

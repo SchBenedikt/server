@@ -376,6 +376,54 @@ final class RemoteDirectoryTest extends TestCase
         self::assertSame('100', $result['cursor']);
     }
 
+    public function testRemoteObjectRefusesADocumentIdentifyingAnotherPost(): void
+    {
+        $postUrl = 'https://pleroma.test/notes/abc123';
+
+        $this->http->json($postUrl, [
+            'id' => 'https://pleroma.test/notes/someone-elses',
+            'type' => 'Note',
+            'content' => '<p>fremder Beitrag</p>',
+            'published' => '2026-05-05T10:00:00Z',
+            'attributedTo' => 'https://pleroma.test/users/alice',
+            'to' => ['https://www.w3.org/ns/activitystreams#Public'],
+        ]);
+
+        self::assertNull($this->directory->remoteObject($postUrl));
+    }
+
+    public function testRemoteObjectFallsBackToTheObjectWhenTheMastodonApiAnswersAnotherStatus(): void
+    {
+        $shortUrl = 'https://social.test/@alice/100';
+        $canonicalUrl = 'https://social.test/users/alice/statuses/100';
+        $apiUrl = 'https://social.test/api/v1/statuses/100';
+
+        $this->http->json($apiUrl, [
+            'id' => '999',
+            'uri' => 'https://social.test/users/alice/statuses/999',
+            'url' => 'https://social.test/@alice/999',
+            'created_at' => '2026-03-03T00:00:00Z',
+            'content' => '<p>wrong status</p>',
+            'visibility' => 'public',
+            'account' => ['uri' => 'https://social.test/users/alice', 'url' => 'https://social.test/@alice'],
+            'media_attachments' => [],
+        ]);
+        $this->http->json($shortUrl, [
+            'id' => $canonicalUrl,
+            'type' => 'Note',
+            'content' => '<p>canonical</p>',
+            'published' => '2026-03-03T00:00:00Z',
+            'attributedTo' => 'https://social.test/users/alice',
+            'to' => ['https://www.w3.org/ns/activitystreams#Public'],
+        ]);
+
+        $post = $this->directory->remoteObject($shortUrl);
+
+        self::assertNotNull($post);
+        self::assertSame($canonicalUrl, $post['id']);
+        self::assertSame('canonical', $post['content']);
+    }
+
     public function testAnInvalidHandleIsRejectedBeforeAnyRequest(): void
     {
         try {
