@@ -74,7 +74,7 @@ button { cursor: pointer; }
 .admin-section { padding-top: 22px; }
 .admin-section h2 { margin: 0 0 4px; font-size: 18px; }
 .admin-section p.admin-lead { margin: 0 0 16px; color: var(--muted); }
-.admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; margin: 18px 0; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.admin-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 18px 0; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
 .admin-stat { padding: 13px 14px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .admin-stat span { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
 .admin-stat strong { display: block; margin-top: 3px; font-size: 22px; font-variant-numeric: tabular-nums; }
@@ -107,6 +107,7 @@ button { cursor: pointer; }
 .admin-pre { margin: 0; padding: 12px; overflow: auto; background: #f6f9f8; font: 12px/1.5 ui-monospace, monospace; }
 
 @media (max-width: 900px) {
+    .admin-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     body { padding: 10px; }
     .admin-shell { grid-template-columns: 1fr; gap: 10px; }
     .admin-sidebar { position: static; min-height: 0; padding: 12px; }
