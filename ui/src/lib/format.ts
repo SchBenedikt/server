@@ -155,18 +155,22 @@ export function avatarHue(id: string): number {
 }
 
 export function avatarStyle(id: string): Record<string, string> {
-	const palettes = [
-		['#e8604c', '#b14330'],
-		['#1f6f80', '#0f4c5c'],
-		['#7c9a72', '#4f6b4b'],
-		['#d29a4a', '#9a6412'],
-		['#c16a78', '#8e3f50'],
-		['#4b8f9c', '#1c5b68'],
+	// Foreground is paired per palette: white numerals stay readable on
+	// the saturated gradients, except on the light gold where white
+	// would wash out — the initials there take a deep umber instead.
+	const palettes: [string, string, string][] = [
+		['#e8604c', '#b14330', '#ffffff'],
+		['#1f6f80', '#0f4c5c', '#ffffff'],
+		['#7c9a72', '#4f6b4b', '#ffffff'],
+		['#d29a4a', '#9a6412', '#3d2703'],
+		['#c16a78', '#8e3f50', '#ffffff'],
+		['#4b8f9c', '#1c5b68', '#ffffff'],
 	];
-	const [start, end] = palettes[avatarHue(id || 'aloha') % palettes.length];
+	const [start, end, foreground] = palettes[avatarHue(id || 'aloha') % palettes.length];
 
 	return {
 		background: `radial-gradient(circle at 28% 18%, rgba(255, 255, 255, 0.24), transparent 46%), linear-gradient(145deg, ${start}, ${end})`,
+		color: foreground,
 	};
 }
 
