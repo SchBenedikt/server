@@ -260,7 +260,7 @@ final class ActivityPubDirectory
         // a redirect (or confused peer) serving a different note must not
         // be presented — or counted — as the requested post.
         $noteId = $this->values->link($note['id'] ?? null);
-        if ($noteId !== null && rtrim($noteId, '/') !== rtrim($url, '/')) {
+        if ($noteId !== null && !$this->samePostIdentity($url, $noteId)) {
             throw new RemoteDirectoryException(
                 'remote_post_mismatch',
                 'The document does not identify the requested post.',
@@ -298,7 +298,7 @@ final class ActivityPubDirectory
                     $parentNote = $parentNote['object'];
                 }
                 $parentId = $this->values->link($parentNote['id'] ?? null);
-                if ($parentId !== null && rtrim($parentId, '/') !== rtrim($parentUrl, '/')) {
+                if ($parentId !== null && !$this->samePostIdentity($parentUrl, $parentId)) {
                     throw new RemoteDirectoryException(
                         'remote_post_mismatch',
                         'The parent document does not identify the requested post.',
@@ -758,6 +758,25 @@ final class ActivityPubDirectory
 
         return $attachments;
     }
+    /**
+     * Whether a fetched document id identifies the requested post: exact
+     * (trailing-slash tolerant) match, or the same host + numeric status
+     * id — the short web form `/@alice/100` and the canonical
+     * `/users/alice/statuses/100` are one object.
+     */
+    private function samePostIdentity(string $requestedUrl, string $documentId): bool
+    {
+        if (rtrim($documentId, '/') === rtrim($requestedUrl, '/')) {
+            return true;
+        }
+        $requestedStatusId = $this->mastodon->statusId($requestedUrl);
+        $documentStatusId = $this->mastodon->statusId($documentId);
+
+        return $requestedStatusId !== null
+            && $requestedStatusId === $documentStatusId
+            && parse_url($requestedUrl, PHP_URL_HOST) === parse_url($documentId, PHP_URL_HOST);
+    }
+
     private function discoveryHost(): ?string
     {
         $value = strtolower(trim($this->discoveryInstance));
