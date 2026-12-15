@@ -122,7 +122,7 @@ final class AtprotoReadiness
         $pdsReady = !$pdsEnabled || ($originIsHttps && $pdsIsHttps && $originMatches && $handleDomainValid && $plcIsHttps && $secretAvailable);
         $hasErrorIssues = false;
         foreach ($issues as $issue) {
-            if (($issue['severity'] ?? '') === 'error') {
+            if ($issue['severity'] === 'error') {
                 $hasErrorIssues = true;
                 break;
             }
