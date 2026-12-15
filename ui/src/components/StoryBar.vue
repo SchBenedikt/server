@@ -609,8 +609,13 @@ onUnmounted(() => {
 </script>
 
 <template>
-	<section v-if="loading || visibleGroups.length > 0 || signedIn" class="a-stories" :aria-label="t('story.aria')">
-		<header class="a-stories__head">
+	<section
+		v-if="loading || visibleGroups.length > 0 || signedIn"
+		class="a-stories"
+		:class="{ 'a-stories--empty': visibleGroups.length === 0 }"
+		:aria-label="t('story.aria')"
+	>
+		<header v-if="visibleGroups.length > 0" class="a-stories__head">
 			<h2>{{ t('story.title') }}</h2>
 			<button
 				v-if="signedIn"
