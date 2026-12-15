@@ -1256,7 +1256,7 @@ onUnmounted(() => {
 
 		<div v-if="pollState" class="a-post__poll">
 			<p class="a-post__poll-head">
-				<AppIcon name="hash" :size="15" />
+				<AppIcon name="chart" :size="15" />
 				{{ t(pollState.multiple ? 'card.pollMultiple' : 'card.poll') }}
 				<span>{{ t(pollTotal === 1 ? 'card.vote' : 'card.votes', { count: pollTotal }) }}</span>
 			</p>
