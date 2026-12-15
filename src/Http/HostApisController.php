@@ -789,13 +789,6 @@ final class HostApisController
     }
 
     /**
-     * Keeps a new direct message inside the existing conversation.
-     *
-     * The core gives every post without a parent its own conversation root.
-     * The composer now supplies the latest message, but an API client could
-     * still create a second root for the same participants. Linking the new
-
-    /**
      * @param array<string, mixed> $fields
      */
     private function apiError(int $status, string $code, string $message, array $fields = []): Response

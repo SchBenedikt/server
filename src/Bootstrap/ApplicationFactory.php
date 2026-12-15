@@ -792,11 +792,6 @@ final class ApplicationFactory
         return $communityRuntime;
     }
 
-    public function root(): string
-    {
-        return $this->root;
-    }
-
     private function assertSchemaCurrent(\AlohaSocial\Core\Platform\Db\Connection $database): void
     {
         $migrations = Migrations::all();
