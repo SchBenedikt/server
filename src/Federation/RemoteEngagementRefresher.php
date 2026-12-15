@@ -11,7 +11,6 @@ namespace AlohaSocial\Server\Federation;
 
 use AlohaSocial\Core\Platform\Clock\Clock;
 use AlohaSocial\Core\Platform\Db\Connection;
-use AlohaSocial\Core\Platform\Db\DatabaseException;
 use AlohaSocial\Core\Support\Time;
 use Throwable;
 
@@ -157,15 +156,13 @@ final class RemoteEngagementRefresher
 
         // The request queue holds ids readers are looking at right now;
         // serving them first keeps visible counters fresh without remote
-        // I/O on the request path.
-        try {
-            $pending = $this->db->fetchAll(
-                'SELECT object_id FROM remote_engagement_request'
-                . ' ORDER BY requested_at ASC LIMIT ' . $limit,
-            );
-        } catch (DatabaseException) {
-            $pending = [];
-        }
+        // I/O on the request path. A database failure propagates: the
+        // worker records the tick as failed instead of reporting success
+        // for a refresh that never read the queue.
+        $pending = $this->db->fetchAll(
+            'SELECT object_id FROM remote_engagement_request'
+            . ' ORDER BY requested_at ASC LIMIT ' . $limit,
+        );
 
         if ($pending !== []) {
             $seen = [];
@@ -210,21 +207,17 @@ final class RemoteEngagementRefresher
         // under their age-adaptive TTL are skipped without spending budget,
         // so the fetch window is wider than the attempt budget.
         $candidates = min(self::MAX_LIMIT * 4, $remaining + count($this->failedAt) * 2);
-        try {
-            $rows = $this->db->fetchAll(
-                'SELECT post.object_id, post.published_at, cache.fetched_at FROM social_remote_post post'
-                . ' LEFT JOIN social_remote_engagement cache ON cache.object_id = post.object_id'
-                . " WHERE post.deleted_at IS NULL AND post.kind = 'post'"
-                . ' AND (cache.object_id IS NULL OR cache.fetched_at < :stale)'
-                . " AND (post.object_id LIKE 'http://%'"
-                . " OR post.object_id LIKE 'https://%'"
-                . " OR post.object_id LIKE 'at://%')"
-                . ' ORDER BY post.published_at DESC LIMIT ' . max($remaining * 2, $candidates),
-                ['stale' => $stale],
-            );
-        } catch (DatabaseException) {
-            return $refreshed;
-        }
+        $rows = $this->db->fetchAll(
+            'SELECT post.object_id, post.published_at, cache.fetched_at FROM social_remote_post post'
+            . ' LEFT JOIN social_remote_engagement cache ON cache.object_id = post.object_id'
+            . " WHERE post.deleted_at IS NULL AND post.kind = 'post'"
+            . ' AND (cache.object_id IS NULL OR cache.fetched_at < :stale)'
+            . " AND (post.object_id LIKE 'http://%'"
+            . " OR post.object_id LIKE 'https://%'"
+            . " OR post.object_id LIKE 'at://%')"
+            . ' ORDER BY post.published_at DESC LIMIT ' . max($remaining * 2, $candidates),
+            ['stale' => $stale],
+        );
 
         $seen = [];
         foreach ($rows as $row) {

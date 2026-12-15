@@ -200,4 +200,17 @@ final class RemoteEngagementRefresherTest extends TestCase
         );
         self::assertSame(['https://remote.example/objects/1'], array_column($queued, 'object_id'));
     }
+
+    public function testRefreshPropagatesDatabaseFailureInsteadOfReportingSuccess(): void
+    {
+        $server = new TestServer();
+        $server->runtime->database->execute('DROP TABLE remote_engagement_request');
+
+        // The worker tick records taskFailure from exactly this exception;
+        // swallowing it here would report a successful refresh that never
+        // read the request queue.
+        $this->expectException(\Throwable::class);
+        $this->expectExceptionMessageMatches('/remote_engagement_request/');
+        $server->runtime->federation->remoteEngagementRefresher->refresh(5);
+    }
 }
