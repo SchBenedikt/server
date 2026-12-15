@@ -73,7 +73,7 @@ final class CutoverRunnerFactory
 
         return new CutoverRunner(
             instanceUrl: $config->instanceUrl,
-            accounts: self::accountRows($accounts, $config->instanceUrl),
+            accounts: new ServerAccountSource($accounts, $config->instanceUrl),
             pds: new PdoPdsRepository($database),
             atprotoSources: ['jetstream', 'relay'],
             transactions: $database instanceof TransactionRunner ? $database : null,
@@ -110,33 +110,4 @@ final class CutoverRunnerFactory
         );
     }
 
-    /**
-     * @return list<array{legacy_user_id: string, local_user_id: string, actor_url: string, key_id: string}>
-     */
-    public static function accountRows(AccountRepository $accounts, string $instanceUrl): array
-    {
-        $rows = [];
-        $offset = 0;
-        while (true) {
-            $page = $accounts->search('', 80, $offset);
-            if ($page === []) {
-                break;
-            }
-            foreach ($page as $accountId) {
-                $actorUrl = rtrim($instanceUrl, '/') . '/@' . rawurlencode($accountId);
-                $rows[] = [
-                    'legacy_user_id' => $accountId,
-                    'local_user_id' => $accountId,
-                    'actor_url' => $actorUrl,
-                    'key_id' => $actorUrl . '#main-key',
-                ];
-            }
-            if (count($page) < 80) {
-                break;
-            }
-            $offset += count($page);
-        }
-
-        return $rows;
-    }
 }
