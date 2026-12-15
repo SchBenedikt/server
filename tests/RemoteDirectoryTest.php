@@ -643,6 +643,30 @@ final class RemoteDirectoryTest extends TestCase
         self::assertSame('Verschachtelt', $result['replies'][1]['content']);
     }
 
+    public function testBlueskyThreadForAnotherPostIsRefused(): void
+    {
+        $uri = 'at://did:plc:abc/app.bsky.feed.post/3kabc';
+        $url = 'https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread?uri='
+            . rawurlencode($uri) . '&depth=3&parentHeight=1';
+
+        $this->http->json($url, [
+            'thread' => [
+                'post' => [
+                    'uri' => 'at://did:plc:abc/app.bsky.feed.post/other',
+                    'author' => ['handle' => 'alice.bsky.test', 'displayName' => 'Alice'],
+                    'record' => [
+                        'text' => 'fremder Beitrag',
+                        'createdAt' => '2026-06-06T10:00:00Z',
+                    ],
+                ],
+            ],
+        ]);
+
+        $this->expectException(RemoteDirectoryException::class);
+        $this->expectExceptionMessage('does not identify the requested post');
+        $this->directory->remotePost($uri);
+    }
+
     public function testRemoteCountsUsesTheMastodonStatusEndpoint(): void
     {
         $this->http->json('https://mastodon.test/api/v1/statuses/123', [
