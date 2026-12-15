@@ -13,6 +13,10 @@ export declare const coreRoutes: {
     readonly postReplies: (id: string) => string;
     readonly postPollVotesPattern: "/api/v1/posts/{id}/poll/votes";
     readonly postPollVotes: (id: string) => string;
+    readonly postFavouritePattern: "/api/v1/posts/{id}/favourite";
+    readonly postFavourite: (id: string) => string;
+    readonly postBookmarkPattern: "/api/v1/posts/{id}/bookmark";
+    readonly postBookmark: (id: string) => string;
     readonly accountPattern: "/api/v1/accounts/{id}";
     readonly account: (id: string) => string;
     readonly accountFollowPattern: "/api/v1/accounts/{id}/follow";
