@@ -182,14 +182,25 @@ final class AdminWorkerHealthService
         }
 
         // Every probe below reads the database; during an outage the report
-        // must still render `unavailable` instead of throwing a 500.
-        $worker = $database
-            ? $this->workerStatus()
-            : ['online' => false, 'last_beat' => null, 'updated_at' => null, 'age_seconds' => null];
-        $queue = $database ? $this->jobs->queueCounts() : ['pending' => 0, 'running' => 0, 'dead' => 0, 'oldest_pending' => null];
-        $feed = $database
-            ? $this->feedFreshness($queue)
-            : ['status' => 'unknown', 'detail' => 'Database unavailable'];
+        // must still render `unavailable` instead of throwing a 500. The
+        // initial SELECT 1 can pass while a later probe fails (table dropped
+        // mid-request, connection lost between probes), so the whole probe
+        // set runs under the same guard and falls back to unavailable.
+        $worker = ['online' => false, 'last_beat' => null, 'updated_at' => null, 'age_seconds' => null];
+        $queue = ['pending' => 0, 'running' => 0, 'dead' => 0, 'oldest_pending' => null];
+        $feed = ['status' => 'unknown', 'detail' => 'Database unavailable'];
+        if ($database) {
+            try {
+                $worker = $this->workerStatus();
+                $queue = $this->jobs->queueCounts();
+                $feed = $this->feedFreshness($queue);
+            } catch (Throwable) {
+                $database = false;
+                $worker = ['online' => false, 'last_beat' => null, 'updated_at' => null, 'age_seconds' => null];
+                $queue = ['pending' => 0, 'running' => 0, 'dead' => 0, 'oldest_pending' => null];
+                $feed = ['status' => 'unknown', 'detail' => 'Database unavailable'];
+            }
+        }
         $ready = $database;
 
         // Readiness stays green while the app can serve; a stale feed or an
@@ -286,10 +297,16 @@ final class AdminWorkerHealthService
      */
     public function workerStatus(): array
     {
-        $row = $this->db->fetchOne(
-            'SELECT value, updated_at FROM runtime_state WHERE name = :name',
-            ['name' => self::WORKER_HEARTBEAT],
-        );
+        try {
+            $row = $this->db->fetchOne(
+                'SELECT value, updated_at FROM runtime_state WHERE name = :name',
+                ['name' => self::WORKER_HEARTBEAT],
+            );
+        } catch (Throwable) {
+            // The heartbeat is advisory: a failing read reports "offline"
+            // instead of failing every admin screen that embeds this probe.
+            return ['online' => false, 'last_beat' => null, 'updated_at' => null, 'age_seconds' => null];
+        }
         if ($row === null) {
             return ['online' => false, 'last_beat' => null, 'updated_at' => null, 'age_seconds' => null];
         }

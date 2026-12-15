@@ -35,6 +35,15 @@ use Throwable;
 final class AdminOverviewService
 {
     /**
+     * Probes that failed during the current overview build, by table.
+     * A failed probe reports null/unknown instead of a silent zero, and
+     * never aborts the whole overview with a 500.
+     *
+     * @var list<string>
+     */
+    private array $failedProbes = [];
+
+    /**
      * @param Closure(int): list<array<string, mixed>> $audit recent audit entries provider (facade-owned)
      */
     public function __construct(
@@ -57,10 +66,14 @@ final class AdminOverviewService
      */
     public function overview(): array
     {
+        $this->failedProbes = [];
         $now = $this->clock->now();
         $today = Time::format($now->setTime(0, 0));
         $weekAgo = Time::format($now->modify('-7 days'));
         $dayAgo = Time::format($now->modify('-24 hours'));
+        $followingLocal = $this->intValue('SELECT COUNT(*) FROM social_following');
+        $followingAccepted = $this->intValue("SELECT COUNT(*) FROM social_follower WHERE is_local = 1 AND state = 'accepted'");
+        $following = $followingLocal === null || $followingAccepted === null ? null : $followingLocal + $followingAccepted;
 
         $stats = [
             'accounts' => [
@@ -90,16 +103,15 @@ final class AdminOverviewService
                 'remote_posts' => $this->intValue('SELECT COUNT(*) FROM social_remote_post WHERE deleted_at IS NULL'),
                 'remote_actors' => $this->intValue('SELECT COUNT(DISTINCT actor_id) FROM social_remote_post WHERE deleted_at IS NULL'),
                 'followers' => $this->intValue('SELECT COUNT(*) FROM social_follower'),
-                'following' => $this->intValue('SELECT COUNT(*) FROM social_following')
-                    + $this->intValue("SELECT COUNT(*) FROM social_follower WHERE is_local = 1 AND state = 'accepted'"),
+                'following' => $following,
                 'blocked_actors' => $this->intValue('SELECT COUNT(*) FROM social_block'),
-                'peer_domains' => count($this->instanceService->peerDomains()),
+                'peer_domains' => $this->safePeerDomainCount(),
             ],
             'notifications' => [
                 'total' => $this->intValue('SELECT COUNT(*) FROM social_notification'),
                 'unread' => $this->intValue('SELECT COUNT(*) FROM social_notification WHERE read_at IS NULL'),
             ],
-            'queue' => $this->jobsService->queueCounts(),
+            'queue' => $this->safeQueueCounts(),
             'reports' => [
                 'open' => $this->intValue("SELECT COUNT(*) FROM moderation_report WHERE state = 'open'"),
                 'total' => $this->intValue('SELECT COUNT(*) FROM moderation_report'),
@@ -115,16 +127,100 @@ final class AdminOverviewService
             ],
         ];
 
+        $health = $this->health($stats);
+        $checklist = $this->firstRunChecklist($stats);
+        $worker = $this->workerHealthService->workerStatus();
+        $recentUsers = $this->safeRecentUsers();
+        $recentPosts = $this->safeRecentPosts();
+        $audit = $this->safeAudit();
+
         return [
             'generated_at' => Time::format($now),
             'stats' => $stats,
-            'health' => $this->health($stats),
-            'checklist' => $this->firstRunChecklist($stats),
-            'worker' => $this->workerHealthService->workerStatus(),
-            'recent_users' => $this->recentUsers(5),
-            'recent_posts' => $this->recentPosts(6),
-            'audit' => ($this->audit)(8),
+            'diagnostics' => [
+                'complete' => $this->failedProbes === [],
+                'failed_probes' => $this->failedProbes,
+            ],
+            'health' => $health,
+            'checklist' => $checklist,
+            'worker' => $worker,
+            'recent_users' => $recentUsers,
+            'recent_posts' => $recentPosts,
+            'audit' => $audit,
         ];
+    }
+
+    private function recordProbeFailure(string $probe): void
+    {
+        if (!in_array($probe, $this->failedProbes, true)) {
+            $this->failedProbes[] = $probe;
+        }
+    }
+
+    private function probeFor(string $sql): string
+    {
+        return preg_match('/\bFROM\s+([a-z_]+)/i', $sql, $match) === 1
+            ? strtolower($match[1])
+            : 'database_query';
+    }
+
+    /** @return array<string, mixed> */
+    private function safeQueueCounts(): array
+    {
+        try {
+            return $this->jobsService->queueCounts();
+        } catch (Throwable) {
+            $this->recordProbeFailure('social_job');
+
+            return ['pending' => null, 'running' => null, 'dead' => null, 'total' => null, 'oldest_pending' => null];
+        }
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function safeRecentUsers(): array
+    {
+        try {
+            return $this->recentUsers(5);
+        } catch (Throwable) {
+            $this->recordProbeFailure('account');
+
+            return [];
+        }
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function safeRecentPosts(): array
+    {
+        try {
+            return $this->recentPosts(6);
+        } catch (Throwable) {
+            $this->recordProbeFailure('social_post');
+
+            return [];
+        }
+    }
+
+    private function safePeerDomainCount(): ?int
+    {
+        try {
+            return count($this->instanceService->peerDomains());
+        } catch (Throwable) {
+            $this->recordProbeFailure('federation_peers');
+
+            return null;
+        }
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function safeAudit(): array
+    {
+        try {
+            return ($this->audit)(8);
+        } catch (Throwable) {
+            $this->recordProbeFailure('audit_log');
+
+            return [];
+        }
     }
     /**
      * @return array<string, mixed>
@@ -155,10 +251,20 @@ final class AdminOverviewService
             ? $this->freeDiskRatio($this->config->blobDirectory)
             : null;
 
-        $adminsWithoutMfa = (int) ($stats['accounts']['admins_without_mfa'] ?? 0);
+        $adminsWithoutMfa = $stats['accounts']['admins_without_mfa'] ?? null;
         $schema = $this->schemaStatus();
-        $tasks = $this->workerHealthService->workerTasks();
-        $feed = $this->workerHealthService->feedFreshness($queue);
+        try {
+            $tasks = $this->workerHealthService->workerTasks();
+        } catch (Throwable) {
+            $this->recordProbeFailure('worker_task');
+            $tasks = [];
+        }
+        try {
+            $feed = $this->workerHealthService->feedFreshness($queue);
+        } catch (Throwable) {
+            $this->recordProbeFailure('social_remote_post');
+            $feed = ['status' => 'unknown', 'detail' => 'Database unavailable'];
+        }
         $staleTasks = [];
         foreach ($tasks as $task) {
             if ($task['stale']) {
@@ -204,18 +310,24 @@ final class AdminOverviewService
             [
                 'id' => 'queue',
                 'label' => 'Job queue',
-                'status' => $dead > 0 ? 'warn' : 'ok',
-                'detail' => $dead > 0 ? $dead . ' failed jobs' : 'No failed jobs',
+                'status' => ($queue['dead'] ?? null) === null ? 'warn' : ($dead > 0 ? 'warn' : 'ok'),
+                'detail' => ($queue['dead'] ?? null) === null
+                    ? 'Job queue counts unavailable'
+                    : ($dead > 0 ? $dead . ' failed jobs' : 'No failed jobs'),
             ],
             [
                 'id' => 'errors',
                 'label' => 'Delivery and federation errors',
-                'status' => (int) ($stats['errors']['failures'] ?? 0) > 0
-                    ? 'error'
-                    : ((int) ($stats['errors']['warnings'] ?? 0) > 0 ? 'warn' : 'ok'),
-                'detail' => (int) ($stats['errors']['recent'] ?? 0) === 0
-                    ? 'No errors in the last 24 hours'
-                    : (int) ($stats['errors']['recent'] ?? 0) . ' logged in the last 24 hours',
+                'status' => ($stats['errors']['recent'] ?? null) === null
+                    ? 'warn'
+                    : ((int) ($stats['errors']['failures'] ?? 0) > 0
+                        ? 'error'
+                        : ((int) ($stats['errors']['warnings'] ?? 0) > 0 ? 'warn' : 'ok')),
+                'detail' => ($stats['errors']['recent'] ?? null) === null
+                    ? 'Error log unavailable'
+                    : ((int) ($stats['errors']['recent'] ?? 0) === 0
+                        ? 'No errors in the last 24 hours'
+                        : (int) ($stats['errors']['recent'] ?? 0) . ' logged in the last 24 hours'),
             ],
             [
                 'id' => 'storage',
@@ -238,10 +350,12 @@ final class AdminOverviewService
             [
                 'id' => 'admin-mfa',
                 'label' => 'Admin two-factor sign-in',
-                'status' => $adminsWithoutMfa > 0 ? 'warn' : 'ok',
-                'detail' => $adminsWithoutMfa === 0
-                    ? 'Every admin uses two-factor sign-in'
-                    : $adminsWithoutMfa . ' admin account(s) without two-factor sign-in',
+                'status' => $adminsWithoutMfa === null || $adminsWithoutMfa > 0 ? 'warn' : 'ok',
+                'detail' => $adminsWithoutMfa === null
+                    ? 'Admin account count unavailable'
+                    : ($adminsWithoutMfa === 0
+                        ? 'Every admin uses two-factor sign-in'
+                        : $adminsWithoutMfa . ' admin account(s) without two-factor sign-in'),
             ],
             [
                 'id' => 'https',
@@ -306,8 +420,13 @@ final class AdminOverviewService
     {
         $worker = $this->workerHealthService->workerStatus();
         $schema = $this->schemaStatus();
-        $publishedPages = $this->pagesService->publishedCount();
-        $adminsWithoutMfa = (int) ($stats['accounts']['admins_without_mfa'] ?? 0);
+        try {
+            $publishedPages = $this->pagesService->publishedCount();
+        } catch (Throwable) {
+            $this->recordProbeFailure('instance_pages');
+            $publishedPages = null;
+        }
+        $adminsWithoutMfa = $stats['accounts']['admins_without_mfa'] ?? null;
 
         return [
             [
@@ -334,10 +453,12 @@ final class AdminOverviewService
             [
                 'id' => 'admin-mfa',
                 'label' => 'Two-factor for every admin',
-                'status' => $adminsWithoutMfa === 0 ? 'done' : 'todo',
-                'hint' => $adminsWithoutMfa === 0
-                    ? 'Every administrator uses two-factor sign-in.'
-                    : $adminsWithoutMfa . ' admin account(s) still sign in with a password alone.',
+                'status' => $adminsWithoutMfa === null ? 'warn' : ($adminsWithoutMfa === 0 ? 'done' : 'todo'),
+                'hint' => $adminsWithoutMfa === null
+                    ? 'Admin account count unavailable — check the database health entry.'
+                    : ($adminsWithoutMfa === 0
+                        ? 'Every administrator uses two-factor sign-in.'
+                        : $adminsWithoutMfa . ' admin account(s) still sign in with a password alone.'),
                 'href' => '#/admin/users',
             ],
             [
@@ -350,8 +471,10 @@ final class AdminOverviewService
             [
                 'id' => 'instance-page',
                 'label' => 'Publish an instance page',
-                'status' => $publishedPages > 0 ? 'done' : 'todo',
-                'hint' => 'An about, terms or code-of-conduct page helps visitors and other servers understand this instance.',
+                'status' => $publishedPages === null ? 'warn' : ($publishedPages > 0 ? 'done' : 'todo'),
+                'hint' => $publishedPages === null
+                    ? 'Published page count unavailable — check the database health entry.'
+                    : 'An about, terms or code-of-conduct page helps visitors and other servers understand this instance.',
                 'href' => '#/admin/pages',
             ],
             [
@@ -420,11 +543,23 @@ final class AdminOverviewService
     /**
      * @param array<string, mixed> $parameters
      */
-    private function intValue(string $sql, array $parameters = []): int
+    /**
+     * Null means the probe failed (unknown) and is recorded in the
+     * overview diagnostics; it is never a silent zero.
+     *
+     * @param array<string, mixed> $parameters
+     */
+    private function intValue(string $sql, array $parameters = []): ?int
     {
-        $value = $this->db->fetchValue($sql, $parameters);
+        try {
+            $value = $this->db->fetchValue($sql, $parameters);
+        } catch (Throwable) {
+            $this->recordProbeFailure($this->probeFor($sql));
 
-        return $value === null ? 0 : (int) $value;
+            return null;
+        }
+
+        return $value === null ? null : (int) $value;
     }
     private function dbReachable(): bool
     {
@@ -471,7 +606,7 @@ final class AdminOverviewService
 
             return $count;
         } catch (Throwable) {
-            return 0;
+            return null;
         }
     }
 
@@ -498,7 +633,7 @@ final class AdminOverviewService
 
             return $bytes;
         } catch (Throwable) {
-            return 0;
+            return null;
         }
     }
 

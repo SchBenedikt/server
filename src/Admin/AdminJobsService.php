@@ -14,6 +14,7 @@ use AlohaSocial\Core\Platform\Clock\Clock;
 use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Support\Time;
 use Closure;
+use Throwable;
 
 /**
  * Queue administration: listing/inspecting jobs, retrying or deleting dead
@@ -208,9 +209,13 @@ final class AdminJobsService
      */
     public function queueCounts(): array
     {
-        $oldest = $this->db->fetchValue(
-            'SELECT MIN(available_at) FROM social_job WHERE dead_at IS NULL AND reserved_at IS NULL',
-        );
+        try {
+            $oldest = $this->db->fetchValue(
+                'SELECT MIN(available_at) FROM social_job WHERE dead_at IS NULL AND reserved_at IS NULL',
+            );
+        } catch (Throwable) {
+            $oldest = null;
+        }
 
         return [
             'pending' => $this->intValue('SELECT COUNT(*) FROM social_job WHERE dead_at IS NULL AND reserved_at IS NULL'),
@@ -224,11 +229,20 @@ final class AdminJobsService
     /**
      * @param array<string, mixed> $parameters
      */
-    private function intValue(string $sql, array $parameters = []): int
+    /**
+     * Null means the probe failed (unknown), never a silent zero count.
+     *
+     * @param array<string, mixed> $parameters
+     */
+    private function intValue(string $sql, array $parameters = []): ?int
     {
-        $value = $this->db->fetchValue($sql, $parameters);
+        try {
+            $value = $this->db->fetchValue($sql, $parameters);
+        } catch (Throwable) {
+            return null;
+        }
 
-        return $value === null ? 0 : (int) $value;
+        return $value === null ? null : (int) $value;
     }
 
     /**
