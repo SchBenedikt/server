@@ -5738,19 +5738,10 @@ dialog.a-modal::backdrop {
 	list-style: none;
 }
 
-@media (min-width: 640px) {
-	.a-onboarding__steps {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-}
-
+/* One aligned column at every width: the two-column split made the
+   rows ragged (badges at different heights, cramped wrapping on
+   phones). Rows stay compact so the feed remains visible. */
 @media (max-width: 639px) {
-	/* Keep the card a slim strip on phones: the feed must stay visible
-	   without scrolling past the whole onboarding checklist. */
-	.a-onboarding__steps {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-
 	.a-onboarding__lead {
 		display: none;
 	}
