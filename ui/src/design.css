@@ -1544,7 +1544,9 @@ body.app-shell {
 	border: 0;
 	border-radius: 50%;
 	background: var(--a-primary-soft);
-	color: var(--a-primary);
+	/* Initials sit on saturated avatar gradients (see avatarStyle);
+	    the inline foreground wins, this is only the no-style fallback. */
+	color: #ffffff;
 	font-family: var(--a-font-sans);
 	font-weight: 700;
 	letter-spacing: -0.02em;
