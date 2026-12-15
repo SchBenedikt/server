@@ -71,6 +71,22 @@ final class FederatedStoryRepository implements StoryRepository
         return $stories;
     }
 
+    /**
+     * @return list<Story>
+     */
+    public function allStories(): array
+    {
+        $stories = [];
+        foreach ($this->inner->allStories() as $story) {
+            if (str_starts_with($story->objectId, Stories::OBJECT_PREFIX)) {
+                continue;
+            }
+            $stories[] = $story;
+        }
+
+        return $stories;
+    }
+
     public function expiredBefore(\DateTimeImmutable $now, int $limit): array
     {
         return $this->inner->expiredBefore($now, $limit);
