@@ -105,7 +105,10 @@ final class AtprotoReconciler
             }
         }
 
-        $publications = $this->publications();
+        // Load the follow/local sets before projecting anything: if a load
+        // fails, the exception aborts this run before the cursor below is
+        // stored, so the batch replays next tick instead of being skipped
+        // permanently. Projections are idempotent upserts.
         $followed = $this->followedDids();
         $localDids = $this->localDids();
         $projected = 0;
@@ -126,17 +129,17 @@ final class AtprotoReconciler
             }
 
             if ($collection === self::POST) {
-                $projected += $this->projectPost($row, $publications, $followed);
+                $projected += $this->projectPost($row, $followed);
                 continue;
             }
 
             if ($collection === self::LIKE) {
-                $projected += $this->projectLike($row, $publications, $localDids);
+                $projected += $this->projectLike($row, $localDids);
                 continue;
             }
 
             if ($collection === self::REPOST) {
-                $projected += $this->projectRepost($row, $publications, $localDids, $followed);
+                $projected += $this->projectRepost($row, $localDids, $followed);
                 continue;
             }
 
@@ -232,10 +235,9 @@ final class AtprotoReconciler
 
     /**
      * @param array<string, mixed> $row
-     * @param array<string, string> $publications
      * @param array<string, true> $followed
      */
-    private function projectPost(array $row, array $publications, array $followed): int
+    private function projectPost(array $row, array $followed): int
     {
         $record = $this->recordBody($row);
         if ($record === null) {
@@ -254,7 +256,7 @@ final class AtprotoReconciler
         // author is not followed: it is part of a local conversation.
         $parentId = null;
         if ($projection->replyToUri !== null) {
-            $parentId = $publications[$projection->replyToUri] ?? null;
+            $parentId = $this->publicationPostId($projection->replyToUri);
         }
 
         if ($parentId !== null) {
@@ -277,10 +279,9 @@ final class AtprotoReconciler
 
     /**
      * @param array<string, mixed> $row
-     * @param array<string, string> $publications
      * @param array<string, true> $localDids
      */
-    private function projectLike(array $row, array $publications, array $localDids): int
+    private function projectLike(array $row, array $localDids): int
     {
         $record = $this->recordBody($row);
         if ($record === null) {
@@ -292,7 +293,7 @@ final class AtprotoReconciler
             return 0;
         }
 
-        $parentId = $publications[trim($subject['uri'])] ?? null;
+        $parentId = $this->publicationPostId(trim($subject['uri']));
         if ($parentId === null) {
             return 0;
         }
@@ -334,11 +335,10 @@ final class AtprotoReconciler
 
     /**
      * @param array<string, mixed> $row
-     * @param array<string, string> $publications
      * @param array<string, true> $localDids
      * @param array<string, true> $followed
      */
-    private function projectRepost(array $row, array $publications, array $localDids, array $followed): int
+    private function projectRepost(array $row, array $localDids, array $followed): int
     {
         $record = $this->recordBody($row);
         if ($record === null) {
@@ -354,7 +354,7 @@ final class AtprotoReconciler
             return 0;
         }
 
-        $parentId = $publications[trim($subject['uri'])] ?? null;
+        $parentId = $this->publicationPostId(trim($subject['uri']));
         $uri = (string) ($row['uri'] ?? '');
         $did = (string) ($row['did'] ?? '');
         if ($uri === '' || !AtprotoIdentifiers::isDid($did)
@@ -554,30 +554,21 @@ final class AtprotoReconciler
     }
 
     /**
-     * Local AT record URIs and the post they belong to.
-     *
-     * @return array<string, string>
+     * The local post a publication URI belongs to, resolved through the
+     * publication URI index instead of loading the whole publication
+     * table: the previous LIMIT 10000 map silently dropped every older
+     * publication, so its replies/likes/reposts were never projected.
+     * A database failure throws, which aborts the run before the cursor
+     * advances (see run()).
      */
-    private function publications(): array
+    private function publicationPostId(string $uri): ?string
     {
-        $result = [];
-        try {
-            $rows = $this->db->fetchAll(
-                'SELECT uri, post_id FROM social_atproto_publication ORDER BY published_at DESC LIMIT 10000',
-            );
-        } catch (Throwable) {
-            return $result;
-        }
+        $value = $this->db->fetchValue(
+            'SELECT post_id FROM social_atproto_publication WHERE uri = :uri',
+            ['uri' => $uri],
+        );
 
-        foreach ($rows as $row) {
-            $uri = is_string($row['uri'] ?? null) ? trim($row['uri']) : '';
-            $postId = is_string($row['post_id'] ?? null) ? $row['post_id'] : '';
-            if ($uri !== '' && $postId !== '') {
-                $result[$uri] = $postId;
-            }
-        }
-
-        return $result;
+        return is_string($value) && $value !== '' ? $value : null;
     }
 
     /**
@@ -586,13 +577,9 @@ final class AtprotoReconciler
     private function followedDids(): array
     {
         $result = [];
-        try {
-            $rows = $this->db->fetchAll(
-                "SELECT actor_id FROM social_following WHERE state = 'accepted'",
-            );
-        } catch (Throwable) {
-            return $result;
-        }
+        $rows = $this->db->fetchAll(
+            "SELECT actor_id FROM social_following WHERE state = 'accepted'",
+        );
 
         foreach ($rows as $row) {
             $actor = is_string($row['actor_id'] ?? null) ? trim($row['actor_id']) : '';
@@ -604,13 +591,9 @@ final class AtprotoReconciler
         // AT Protocol follows are stored separately from ActivityPub follows.
         // Include active graph edges so Jetstream records from a Bluesky
         // follow can be projected into the shared remote-post cache.
-        try {
-            $rows = $this->db->fetchAll(
-                "SELECT DISTINCT subject_did FROM social_atproto_follow WHERE state = 'active'",
-            );
-        } catch (Throwable) {
-            return $result;
-        }
+        $rows = $this->db->fetchAll(
+            "SELECT DISTINCT subject_did FROM social_atproto_follow WHERE state = 'active'",
+        );
 
         foreach ($rows as $row) {
             $actor = is_string($row['subject_did'] ?? null) ? trim($row['subject_did']) : '';
@@ -633,11 +616,7 @@ final class AtprotoReconciler
             // its durable interaction ledger retains the identity that wrote it.
             'SELECT DISTINCT account_did AS did FROM social_atproto_interaction',
         ] as $query) {
-            try {
-                $rows = $this->db->fetchAll($query);
-            } catch (Throwable) {
-                continue;
-            }
+            $rows = $this->db->fetchAll($query);
 
             foreach ($rows as $row) {
                 $did = is_string($row['did'] ?? null) ? trim($row['did']) : '';
