@@ -3875,7 +3875,8 @@ dialog.a-modal::backdrop {
 }
 
 .a-composer__image:focus-within label,
-.a-composer__image--alt-filled label {
+.a-composer__image--alt-filled label,
+.a-composer__image--alt-open label {
 	display: grid;
 }
 
@@ -3883,9 +3884,14 @@ dialog.a-modal::backdrop {
 	justify-self: start;
 }
 
-.a-composer__image:focus-within .a-composer__alt-toggle,
+/* The toggle must stay visible while it holds focus: hiding it on
+   :focus-within removes it between mousedown and mouseup, so the
+   click lands on the figure and the handler never fires. It only
+   goes away once the field is open (or filled). */
 .a-composer__image--alt-filled .a-composer__alt-toggle,
-.a-composer__image:focus-within .a-composer__alt-hint {
+.a-composer__image--alt-open .a-composer__alt-toggle,
+.a-composer__image:focus-within .a-composer__alt-hint,
+.a-composer__image--alt-open .a-composer__alt-hint {
 	display: none;
 }
 
