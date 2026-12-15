@@ -65,6 +65,10 @@ const showWarning = ref(false);
 const visibility = ref<'public' | 'unlisted' | 'followers'>('public');
 const postLanguage = ref('');
 const images = ref<PendingImage[]>([]);
+// Alt fields start collapsed; the toggle opens them via an explicit
+// class. Focusing alone cannot work: a display:none input refuses
+// focus, so :focus-within could never trigger in the first place.
+const altOpenKeys = ref<number[]>([]);
 const existing = ref<Attachment[]>([]);
 const submitting = ref(false);
 const error = ref('');
@@ -678,15 +682,19 @@ function removeImage(key: number): void {
 
 	URL.revokeObjectURL(images.value[index].preview);
 	images.value.splice(index, 1);
+	altOpenKeys.value = altOpenKeys.value.filter((openKey) => openKey !== key);
 }
 
-// The alt field stays collapsed until focused (CSS :focus-within); the
-// toggle only moves focus into it, so alt wiring is otherwise unchanged.
-function expandAlt(event: MouseEvent): void {
-	const input = (event.currentTarget as HTMLElement)
-		.closest('.a-composer__image')
-		?.querySelector<HTMLInputElement>('input');
-	input?.focus();
+// The alt field stays collapsed until opened; the toggle marks the
+// image open (label becomes visible) and only then moves focus in.
+function expandAlt(event: MouseEvent, key: number): void {
+	if (!altOpenKeys.value.includes(key)) {
+		altOpenKeys.value = [...altOpenKeys.value, key];
+	}
+	const figure = (event.currentTarget as HTMLElement).closest('.a-composer__image');
+	void nextTick(() => {
+		figure?.querySelector<HTMLInputElement>('input')?.focus();
+	});
 }
 
 function moveExisting(index: number, delta: number): void {
@@ -1229,7 +1237,10 @@ async function submit(): Promise<void> {
 						v-for="(image, index) in images"
 						:key="image.key"
 						class="a-composer__image"
-						:class="{ 'a-composer__image--alt-filled': image.alt.trim() !== '' }"
+						:class="{
+							'a-composer__image--alt-filled': image.alt.trim() !== '',
+							'a-composer__image--alt-open': altOpenKeys.includes(image.key),
+						}"
 					>
 						<span v-if="images.length > 1" class="a-composer__image-order">
 							<button
@@ -1270,7 +1281,7 @@ async function submit(): Promise<void> {
 							type="button"
 							class="a-btn a-btn--ghost a-btn--small a-composer__alt-toggle"
 							:aria-label="t(image.kind === 'image' ? 'composer.altImage' : 'composer.descAttachment', { n: index + 1 })"
-							@click="expandAlt"
+							@click="expandAlt($event, image.key)"
 						>
 							{{ t('composer.addAltText') }}
 						</button>
