@@ -21,6 +21,7 @@ use function chmod;
 use function dirname;
 use function fclose;
 use function file_get_contents;
+use function filemtime;
 use function file_put_contents;
 use function flock;
 use function fopen;
@@ -40,8 +41,11 @@ use function unlink;
  * The web setup must not be reachable just because the database happens to be
  * empty: on a fresh public host the first visitor would otherwise own the
  * instance. `bin/setup-token.php` writes this token and prints the matching
- * URL. The file keeps the token and its expiry together; older one-line token
- * files remain readable and never expire until they are replaced.
+ * URL. The file keeps the token and its expiry together. Older one-line
+ * token files (token only) remain readable, but they expire one default
+ * TTL after the file's modification time — a legacy token left on disk
+ * for weeks must not stay a valid setup credential; regenerate it with
+ * `bin/setup-token.php` instead.
  */
 final class SetupToken
 {
@@ -173,6 +177,16 @@ final class SetupToken
                 // A malformed expiry must not turn into a non-expiring token.
                 return null;
             }
+        } else {
+            // Legacy one-line file: bound its validity by the file's age.
+            // Without a readable mtime the record is treated as invalid
+            // rather than non-expiring.
+            $mtime = @filemtime($this->path);
+            if ($mtime === false) {
+                return null;
+            }
+            $expiresAt = (new DateTimeImmutable('@' . $mtime))
+                ->modify('+' . self::DEFAULT_TTL_SECONDS . ' seconds');
         }
 
         return ['token' => $token, 'expires_at' => $expiresAt];

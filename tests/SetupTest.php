@@ -177,7 +177,9 @@ final class SetupTest extends TestCase
         $legacy = str_repeat('a', 64);
         file_put_contents($path, $legacy . "\n");
         self::assertTrue($token->exists());
-        self::assertNull($token->expiresAt());
+        // Legacy one-line tokens expire one default TTL after the file's
+        // modification time instead of never.
+        self::assertNotNull($token->expiresAt());
         self::assertTrue($token->verify($legacy));
     }
 
@@ -773,5 +775,27 @@ final class SetupTest extends TestCase
             'password' => 'a-long-enough-password',
             'password_confirm' => 'a-long-enough-password',
         ], $overrides);
+    }
+
+    public function testLegacyOneLineTokenExpiresByFileAge(): void
+    {
+        $server = new TestServer();
+        $path = $server->config->varDirectory . '/setup.token';
+        $clock = new FrozenClock(new DateTimeImmutable('2026-11-27T10:00:00Z'));
+        $token = new SetupToken($path, $clock);
+
+        $legacy = str_repeat('b', 64);
+        file_put_contents($path, $legacy . "\n");
+
+        // Written 30 minutes before the frozen clock: still inside the
+        // one-hour legacy window, expiring 30 minutes from "now".
+        touch($path, $clock->now()->modify('-30 minutes')->getTimestamp());
+        self::assertTrue($token->verify($legacy));
+        self::assertSame('2026-11-27T10:30:00Z', Time::format($token->expiresAt()));
+
+        // 61 minutes after the file's mtime the legacy token is dead.
+        touch($path, $clock->now()->modify('-61 minutes')->getTimestamp());
+        self::assertFalse($token->exists());
+        self::assertFalse($token->verify($legacy));
     }
 }
