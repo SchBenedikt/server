@@ -92,6 +92,8 @@ final class HostConfigLoader
             smtpPassword: HostConfigValues::nullable($source->pick('smtp_password', 'ALOHASOCIAL_SMTP_PASSWORD', null)),
             smtpEncryption: $mail->smtpEncryption,
             smtpAllowPlaintextAuth: $mail->smtpAllowPlaintextAuth,
+            mediaMaxDimension: (int) $source->pick('media_max_dimension', 'ALOHASOCIAL_MEDIA_MAX_DIMENSION', 0),
+            mediaMaxPixels: (int) $source->pick('media_max_pixels', 'ALOHASOCIAL_MEDIA_MAX_PIXELS', 0),
             envFile: HostConfigValues::resolvePath((string) $source->pick('env_file', 'ALOHASOCIAL_ENV_FILE', $root . '/.env'), $root),
             atprotoJetstreamUrl: $network->atprotoJetstreamUrl,
             trustedProxies: $network->trustedProxies,

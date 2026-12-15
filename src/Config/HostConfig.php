@@ -98,6 +98,12 @@ final readonly class HostConfig
          */
         public array $externallyManagedSetupKeys = [],
         public bool $smtpAllowPlaintextAuth = false,
+        /**
+         * Operator decode ceilings for image uploads (0 = core default).
+         * A 40 MP decode costs ~160 MB of bitmap; small hosts lower these.
+         */
+        public int $mediaMaxDimension = 0,
+        public int $mediaMaxPixels = 0,
     ) {
     }
 
@@ -143,6 +149,10 @@ final readonly class HostConfig
             'instance.registrations' => $this->registrations ? 'true' : 'false',
             'instance.approval_required' => $this->registrationApproval ? 'true' : 'false',
             'media.remote_fetch' => $this->remoteMedia ? 'true' : 'false',
+            // Present only when the operator set a ceiling: the core clamps
+            // to its domain maxima and treats absence as the default.
+            ...($this->mediaMaxDimension > 0 ? ['media.max_dimension' => (string) $this->mediaMaxDimension] : []),
+            ...($this->mediaMaxPixels > 0 ? ['media.max_pixels' => (string) $this->mediaMaxPixels] : []),
             'stories.enabled' => $this->storiesEnabled ? 'true' : 'false',
             'mastodon.api' => $this->mastodonApi ? 'true' : 'false',
             'mastodon.prefix' => $this->mastodonPrefix,
