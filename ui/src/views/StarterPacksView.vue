@@ -479,6 +479,12 @@ onMounted(load);
 .a-starter-pack__add input {
 	flex: 1 1 18rem;
 	min-width: 12rem;
+	border: 1px solid var(--a-border);
+	border-radius: 10px;
+	background: var(--a-surface);
+	color: var(--a-text);
+	padding: 7px 10px;
+	font: inherit;
 }
 
 .a-starter-members {

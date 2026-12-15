@@ -876,9 +876,10 @@ body.app-shell {
 	border: 0;
 	border-radius: 12px;
 	background: var(--a-sea);
-	/* Sea is dark in both themes; --a-bg flips with the theme and would
-	   put dark text on it in dark mode. */
-	color: #ffffff;
+	/* --a-bg flips with the theme exactly like --a-sea does (dark sea
+	   with light bg in light mode, light sea with dark bg in dark
+	   mode), so it stays readable in both. */
+	color: var(--a-bg);
 	text-decoration: none;
 	font-size: 13px;
 	font-weight: 700;
