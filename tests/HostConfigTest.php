@@ -411,4 +411,24 @@ final class HostConfigTest extends TestCase
 
         @rmdir($directory);
     }
+
+    public function testMediaDecodeLimitsPassThroughToCoreConfigWhenSet(): void
+    {
+        $config = HostConfig::load($this->root, [
+            'media_max_dimension' => 4000,
+            'media_max_pixels' => 12_000_000,
+        ]);
+
+        self::assertSame(4000, $config->mediaMaxDimension);
+        self::assertSame(12_000_000, $config->mediaMaxPixels);
+
+        $core = $config->coreConfig();
+        self::assertSame('4000', $core->get('social', 'media.max_dimension'));
+        self::assertSame('12000000', $core->get('social', 'media.max_pixels'));
+
+        $defaults = HostConfig::load($this->root);
+        self::assertSame(0, $defaults->mediaMaxPixels);
+        self::assertNull($defaults->coreConfig()->get('social', 'media.max_pixels'));
+        self::assertNull($defaults->coreConfig()->get('social', 'media.max_dimension'));
+    }
 }
