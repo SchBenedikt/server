@@ -140,7 +140,7 @@ final class RegistrationService
         try {
             return $this->db === null ? $create() : $this->db->transaction($create);
         } catch (PDOException $exception) {
-            // SQLite and MySQL report integrity violations as SQLSTATE 23000;
+            // SQLite reports integrity violations as SQLSTATE 23000;
             // PostgreSQL distinguishes them, so a duplicate handle or email
             // arrives as 23505 (unique_violation). Anything else is a real
             // failure and must not masquerade as a conflict.

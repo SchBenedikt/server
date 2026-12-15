@@ -426,7 +426,7 @@ low-level migration runner for development and tests, but the update command
 is the supported operator path.
 
 Migrations are serialized across processes: PostgreSQL takes a session
-advisory lock, MySQL a named `GET_LOCK`, and SQLite runs the whole pending
+advisory lock, and SQLite runs the whole pending
 set inside one write transaction (which also makes the batch atomic). A
 second migrator started while another holds the lock fails fast with a
 "database is locked"/"another migration is running" error instead of

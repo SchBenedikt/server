@@ -20,7 +20,6 @@ use AlohaSocial\Core\Platform\Db\Connection;
  * states the schema does not have. Each driver gets its native primitive:
  *
  * - PostgreSQL: a session-level advisory lock, released in `finally`.
- * - MySQL: a named lock via `GET_LOCK`, which also works across sessions.
  * - SQLite: the database file already allows a single writer; wrapping the
  *   whole run in one transaction makes a second migrator fail fast on the
  *   first write instead of racing statement-by-statement. As a bonus all
@@ -30,10 +29,6 @@ final class MigrationLock
 {
     /** Stable key for `pg_advisory_lock`; changing it would split the lock domain. */
     private const PG_LOCK_KEY = 727201;
-
-    private const MYSQL_LOCK_NAME = 'alohasocial_migrate';
-
-    private const MYSQL_TIMEOUT_SECONDS = 30;
 
     public function __construct(
         private readonly Connection $connection,
@@ -49,7 +44,6 @@ final class MigrationLock
     {
         return match ($this->connection->driver()) {
             'pgsql' => $this->withPostgresLock($work),
-            'mysql' => $this->withMysqlLock($work),
             'sqlite' => $this->connection->transaction(
                 static fn (Connection $connection): mixed => $work($connection),
             ),
@@ -70,31 +64,6 @@ final class MigrationLock
             return $work($this->connection);
         } finally {
             $this->connection->fetchValue('SELECT pg_advisory_unlock(:key)', ['key' => self::PG_LOCK_KEY]);
-        }
-    }
-
-    /**
-     * @template T
-     * @param callable(Connection): T $work
-     * @return T
-     */
-    private function withMysqlLock(callable $work): mixed
-    {
-        $acquired = $this->connection->fetchValue(
-            'SELECT GET_LOCK(:name, :timeout)',
-            ['name' => self::MYSQL_LOCK_NAME, 'timeout' => self::MYSQL_TIMEOUT_SECONDS],
-        );
-
-        if ((int) $acquired !== 1) {
-            throw new MigrationException(
-                'Another migration is already running; wait for it to finish and retry.',
-            );
-        }
-
-        try {
-            return $work($this->connection);
-        } finally {
-            $this->connection->fetchValue('SELECT RELEASE_LOCK(:name)', ['name' => self::MYSQL_LOCK_NAME]);
         }
     }
 }

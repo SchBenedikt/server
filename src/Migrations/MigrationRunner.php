@@ -23,7 +23,8 @@ use Throwable;
  * `schema_migration` records what ran, when and with which checksum. A changed
  * checksum on an applied migration is a hard error: editing history would make
  * two installations silently diverge. DDL runs inside a transaction where the
- * driver supports it (PostgreSQL and SQLite do; MySQL does not).
+ * driver supports it (PostgreSQL and SQLite do; other drivers run
+ * their statements without the wrapping transaction).
  */
 final class MigrationRunner
 {
