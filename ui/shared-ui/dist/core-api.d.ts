@@ -60,6 +60,15 @@ export declare class CoreApi {
      * retry is idempotent there, so callers may simply retry.
      */
     votePoll(postId: string, choices: number[]): Promise<Poll>;
+    /** Favourite a post (idempotent); answers the post with `favourited` set. */
+    favouritePost(postId: string): Promise<Post>;
+    /** Remove the viewer's favourite from a post (no-op when absent). */
+    unfavouritePost(postId: string): Promise<Post>;
+    /** Bookmark a post privately (idempotent); answers with `bookmarked` set. */
+    bookmarkPost(postId: string): Promise<Post>;
+    /** Remove the viewer's bookmark from a post (no-op when absent). */
+    unbookmarkPost(postId: string): Promise<Post>;
+    private engagementPost;
     /**
      * Saved feed subscriptions for the linked AT identity. Passing
      * `accountDid` scopes the list to that identity; omitting it returns
