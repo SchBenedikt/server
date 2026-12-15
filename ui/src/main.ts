@@ -11,6 +11,8 @@ import './modern.css';
 import './admin.css';
 import './tokens.css';
 import './design.css';
+import './system.css';
+import './aloha.css';
 import App from './App.vue';
 import { bridge, initialLocale } from './bridge';
 import { setLocale } from './lib/i18n';
