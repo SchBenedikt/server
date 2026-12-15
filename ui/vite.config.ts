@@ -6,6 +6,10 @@ import vue from '@vitejs/plugin-vue';
  * template can reference `/ui/app.js` and `/ui/app.css` without a manifest.
  */
 export default defineConfig({
+	// Assets are served from /ui/, so chunk and preload URLs must be
+	// absolute there. Without a base, Vite emits relative preload hrefs
+	// that resolve against the document URL (/app) and 404.
+	base: '/ui/',
 	plugins: [vue()],
 	build: {
 		outDir: '../public/ui',
