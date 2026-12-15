@@ -154,7 +154,7 @@
             + '<div class="admin-actions" style="margin-bottom:14px">'
             + '<button class="admin-button" data-action="queue-run">Run one batch</button>'
             + '<button class="admin-button admin-button--quiet" data-action="queue-retry">Retry dead</button>'
-            + '<button class="admin-button admin-button--danger" data-action="queue-purge">Purge dead</button></div>'
+            + '<button class="admin-button admin-button--danger" data-action="queue-purge" title="Deletes dead jobs older than 7 days">Purge old dead</button></div>'
             + table(['Type', 'State', 'Attempts', 'Available', 'Last error', 'Payload'], data.jobs.map((job) =>
                 '<tr><td class="admin-mono">' + esc(job.type) + '</td><td>' + esc(job.state) + '</td><td>' + esc(job.attempts)
                 + '</td><td class="admin-mono">' + esc(job.available_at) + '</td><td class="admin-pre">'
