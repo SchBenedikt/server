@@ -14,6 +14,7 @@ use AlohaSocial\Core\Http\Response;
 use AlohaSocial\Core\Platform\Events\EventBroker;
 use AlohaSocial\Server\Bootstrap\Runtime;
 use AlohaSocial\Server\Federation\Mastodon\MastodonStreamPump;
+use AlohaSocial\Server\Support\LogRedactor;
 
 /** Authenticated, bounded SSE transport for the supported Mastodon channels. */
 final class MastodonStreamingController
@@ -99,7 +100,14 @@ final class MastodonStreamingController
         } catch (\Throwable) {
             return $this->error(503, 'stream_unavailable', 'The event broker could not open this stream.');
         }
-        if (!$pump->cursorIsValid()) {
+        try {
+            $cursorValid = $pump->cursorIsValid();
+        } catch (\Throwable $exception) {
+            error_log('Mastodon SSE cursor check failed: ' . LogRedactor::text($exception->getMessage(), 300));
+
+            return $this->error(503, 'stream_unavailable', 'The event broker could not open this stream.');
+        }
+        if (!$cursorValid) {
             return $this->error(410, 'cursor_expired', 'The stream cursor is no longer available; resync over REST.');
         }
 
@@ -121,7 +129,16 @@ final class MastodonStreamingController
         $lastHeartbeat = hrtime(true);
 
         while (!connection_aborted() && hrtime(true) < $deadline) {
-            $messages = $pump->drain();
+            try {
+                $messages = $pump->drain();
+            } catch (\Throwable $exception) {
+                // Headers are already sent; end the stream cleanly (the
+                // client reconnects with Last-Event-ID) instead of letting
+                // the exception abort the response mid-frame.
+                error_log('Mastodon SSE stream failed: ' . LogRedactor::text($exception->getMessage(), 300));
+
+                return;
+            }
             if ($messages === null) {
                 return;
             }
