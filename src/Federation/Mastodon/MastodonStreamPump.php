@@ -54,6 +54,16 @@ final class MastodonStreamPump
     private ?string $failure = null;
 
     /**
+     * The OAuth grant for the current drain batch. Loaded fresh at every
+     * drain start, then shared by the per-event scope checks inside the
+     * batch — revocation is still noticed at the next drain (and by the
+     * daemon's own periodic recheck), without a grant lookup per event.
+     *
+     * @var array<string, mixed>|null
+     */
+    private ?array $grant = null;
+
+    /**
      * @param list<string> $hashtags
      * @param list<string> $scopes
      */
@@ -169,6 +179,7 @@ final class MastodonStreamPump
         if (!$this->live) {
             return null;
         }
+        $this->loadGrant();
         if (!$this->tokenIsLive()) {
             $this->die('token');
 
@@ -195,16 +206,24 @@ final class MastodonStreamPump
         }
 
         $messages = [];
-        foreach ($events as $event) {
-            // The cursor advances for every stored event, including ones the
-            // subscriber may not see, so a reconnect never replays them.
-            $this->cursor = $event->id;
-            if (!$this->tokenIsLive()) {
-                $this->die('token');
-
-                return null;
+        try {
+            foreach ($events as $event) {
+                // The cursor advances for every stored event, including ones the
+                // subscriber may not see, so a reconnect never replays them.
+                // The token was already verified for this batch above; the
+                // daemon rechecks it on its own interval, so a mid-batch
+                // revocation lands at the next drain, not mid-batch — and
+                // the per-event DB recheck this replaced cost one grant
+                // lookup per event.
+                $this->cursor = $event->id;
+                $messages[] = $this->message($event);
             }
-            $messages[] = $this->message($event);
+        } catch (Throwable) {
+            // Building one message must not kill the daemon loop for every
+            // subscriber: fail this subscription like a broker read error.
+            $this->die('broker');
+
+            return null;
         }
 
         return $messages;
@@ -352,12 +371,25 @@ final class MastodonStreamPump
         ) !== null;
     }
 
-    private function tokenIsLive(): bool
+    /** @return array<string, mixed>|null */
+    private function grant(): ?array
     {
-        $grant = $this->oauth->accountForAccess(
+        // Null outside a drain (loaded at drain start); callers treat a
+        // missing grant as not live, matching the unqueried-token case.
+        return $this->grant;
+    }
+
+    private function loadGrant(): void
+    {
+        $this->grant = $this->oauth->accountForAccess(
             hash('sha256', $this->token),
             Time::format($this->runtime->clock->now()),
         );
+    }
+
+    private function tokenIsLive(): bool
+    {
+        $grant = $this->grant();
         if ($grant === null || $grant['account_id'] !== $this->userId) {
             return false;
         }
@@ -371,10 +403,7 @@ final class MastodonStreamPump
 
     private function tokenHasScope(string $scope): bool
     {
-        $grant = $this->oauth->accountForAccess(
-            hash('sha256', $this->token),
-            Time::format($this->runtime->clock->now()),
-        );
+        $grant = $this->grant();
 
         return $grant !== null
             && (in_array('read', $grant['scopes'], true) || in_array($scope, $grant['scopes'], true));
