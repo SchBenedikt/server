@@ -1001,6 +1001,17 @@ body.app-shell {
 	box-shadow: 0 0 0 1px var(--a-primary);
 }
 
+/* Bare selects in settings have no class: without this they keep the
+   UA white background while inheriting the theme text color, which
+   is invisible in dark mode. */
+.a-settings select {
+	border: 1px solid var(--a-border);
+	border-radius: 8px;
+	background: var(--a-surface);
+	color: var(--a-text);
+	padding: 6px 10px;
+}
+
 .a-search {
 	border: 1px solid transparent;
 	border-radius: 14px;
