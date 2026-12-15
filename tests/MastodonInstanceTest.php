@@ -113,6 +113,17 @@ final class MastodonInstanceTest extends TestCase
         );
         self::assertSame($id, $single['id']);
 
+        $standard = $this->decoded($this->server->send('GET', self::PREFIX . '/announcements'));
+        self::assertCount(1, $standard);
+        self::assertSame('Wartungsfenster am Sonntag', $standard[0]['content']);
+        $alias = $this->decoded($this->server->send('GET', '/api/v1/announcements'));
+        self::assertCount(1, $alias);
+        self::assertSame($id, $alias[0]['id']);
+        $standardSingle = $this->decoded(
+            $this->server->send('GET', self::PREFIX . '/announcements/' . rawurlencode($id)),
+        );
+        self::assertSame($id, $standardSingle['id']);
+
         $missing = $this->server->send('GET', self::PREFIX . '/instance/announcements/nope');
         self::assertSame(404, $missing->status);
     }

@@ -39,6 +39,7 @@ final class DispatchCoreController
         private readonly Runtime $runtime,
         private readonly ClientApiCors $clientApiCors,
         private readonly MastodonInstanceController $mastodonInstance,
+        private readonly MastodonCompatibilityController $mastodonCompatibility,
         private readonly MetricsController $metricsController,
         private readonly MastodonOAuthController $mastodonOAuth,
         private readonly MastodonStreamingController $mastodonStreaming,
@@ -70,19 +71,33 @@ final class DispatchCoreController
             return $this->clientApiCors->preflight();
         }
 
-        // Clients probe /api/v2/instance at the instance root while the
+        // Clients probe /api/v2/instance, /api/v2/search and the standard
+        // announcement/favourites paths at the instance root while the
         // compatibility surface lives under the configured prefix; rewrite
-        // before routing so the core instance route answers.
-        if ($request->method === 'GET' && $request->path === '/api/v2/instance') {
-            $request = new Request(
-                method: 'GET',
-                path: rtrim($this->runtime->config->mastodonPrefix, '/') . '/instance',
-                query: $request->query,
-                headers: $request->headers,
-                body: $request->body,
-                attributes: $request->attributes,
-                remoteAddress: $request->remoteAddress,
-            );
+        // before routing so OAuth authentication and the core routes see the
+        // canonical prefix path.
+        if ($request->method === 'GET' && $this->runtime->config->mastodonApi) {
+            $mastodonPrefix = rtrim($this->runtime->config->mastodonPrefix, '/');
+            $aliased = match (true) {
+                $request->path === '/api/v2/instance' => $mastodonPrefix . '/instance',
+                $request->path === '/api/v2/search' => $mastodonPrefix . '/search',
+                $request->path === '/api/v1/favourites' => $mastodonPrefix . '/favourites',
+                $request->path === '/api/v1/announcements' => $mastodonPrefix . '/announcements',
+                str_starts_with($request->path, '/api/v1/announcements/') => $mastodonPrefix
+                    . '/announcements' . substr($request->path, strlen('/api/v1/announcements')),
+                default => null,
+            };
+            if ($aliased !== null) {
+                $request = new Request(
+                    method: 'GET',
+                    path: $aliased,
+                    query: $request->query,
+                    headers: $request->headers,
+                    body: $request->body,
+                    attributes: $request->attributes,
+                    remoteAddress: $request->remoteAddress,
+                );
+            }
         }
 
         $instanceSubroute = $this->mastodonInstance->handle($request);
@@ -109,6 +124,11 @@ final class DispatchCoreController
         $streamingResponse = $this->mastodonStreaming->handle($request);
         if ($streamingResponse !== null) {
             return $streamingResponse;
+        }
+
+        $compatibilityResponse = $this->mastodonCompatibility->handle($request, $session);
+        if ($compatibilityResponse !== null) {
+            return $compatibilityResponse;
         }
 
         // The native API owns this path for first-party clients, but a

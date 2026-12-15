@@ -21,7 +21,7 @@ use Throwable;
 final class MastodonOAuthController
 {
     private const SUPPORTED_SCOPES = [
-        'read', 'write', 'follow', 'read:accounts', 'read:bookmarks', 'read:filters',
+        'read', 'write', 'follow', 'read:accounts', 'read:bookmarks', 'read:favourites', 'read:filters',
         'read:follows', 'read:lists', 'read:mutes', 'read:notifications', 'read:search',
         'read:statuses', 'write:bookmarks', 'write:favourites', 'write:filters',
         'write:follows', 'write:lists', 'write:media', 'write:mutes',

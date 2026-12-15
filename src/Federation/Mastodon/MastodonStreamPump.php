@@ -270,6 +270,7 @@ final class MastodonStreamPump
     {
         $stream = $this->stream;
         $userId = $this->userId;
+        $statusId = $event->payload['status_id'] ?? null;
         if ($stream === 'home' && $event->actorId !== $userId) {
             if (!in_array($userId, $event->recipientIds, true)) {
                 return false;
@@ -304,7 +305,7 @@ final class MastodonStreamPump
             return $event->audience->value === 'direct' && in_array($userId, $event->recipientIds, true);
         }
         if ($stream === 'hashtag') {
-            return $event->audience->value === 'public';
+            return $event->audience->value === 'public' || $this->isRemotePublicStatus($statusId);
         }
         if ($stream === 'list') {
             $listId = $this->subscription->listId;
@@ -323,9 +324,32 @@ final class MastodonStreamPump
                 && ($event->audience->value === 'public' || in_array($userId, $event->recipientIds, true));
         }
 
-        return $stream === 'public' || $stream === 'public:local'
+        if ($stream === 'public') {
+            return $event->audience->value === 'public' || $this->isRemotePublicStatus($statusId);
+        }
+
+        return $stream === 'public:local'
             ? $event->audience->value === 'public'
             : $event->actorId === $userId || in_array($userId, $event->recipientIds, true);
+    }
+
+    /**
+     * Remote public statuses stream as follower-scoped events (their only
+     * local recipients are followers), so the channel must consult the
+     * verified remote audience before dropping them from public and
+     * hashtag subscriptions. The row is kept for deletes as well.
+     */
+    private function isRemotePublicStatus(mixed $statusId): bool
+    {
+        if (!is_string($statusId) || $statusId === '') {
+            return false;
+        }
+
+        return $this->runtime->database->fetchValue(
+            'SELECT 1 FROM social_remote_post'
+            . " WHERE object_id = :object_id AND kind = 'post' AND audience = 'public' LIMIT 1",
+            ['object_id' => $statusId],
+        ) !== null;
     }
 
     private function tokenIsLive(): bool
