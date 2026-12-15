@@ -227,6 +227,29 @@ final class MastodonEventBrokerTest extends TestCase
         self::assertStringContainsString("event: update\ndata: {\"id\":", $chunks[0]);
     }
 
+    public function testStreamingCursorCheckFailureIs503Not500(): void
+    {
+        $server = new TestServer(['mastodon_api' => true]);
+        $server->createAccount('alice');
+        $token = $this->issueToken($server, 'alice');
+        $server->runtime->database->execute('DROP TABLE mastodon_stream_event');
+
+        $request = new Request(
+            'GET',
+            '/api/mastodon/v1/streaming',
+            query: ['stream' => 'public', 'last_event_id' => str_repeat('a', 24)],
+            headers: ['Authorization' => 'Bearer ' . $token],
+            attributes: ['mastodon_oauth' => true],
+            userId: 'alice',
+            scopes: ['read:statuses'],
+        );
+        $response = (new MastodonStreamingController($server->runtime, 1, 10_000))->handle($request);
+
+        self::assertNotNull($response);
+        self::assertSame(503, $response->status);
+        self::assertStringContainsString('stream_unavailable', $response->body);
+    }
+
     public function testPublicLocalStreamingExcludesRemotePublicStatuses(): void
     {
         $server = new TestServer(['mastodon_api' => true]);
