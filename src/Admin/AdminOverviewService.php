@@ -90,7 +90,8 @@ final class AdminOverviewService
                 'remote_posts' => $this->intValue('SELECT COUNT(*) FROM social_remote_post WHERE deleted_at IS NULL'),
                 'remote_actors' => $this->intValue('SELECT COUNT(DISTINCT actor_id) FROM social_remote_post WHERE deleted_at IS NULL'),
                 'followers' => $this->intValue('SELECT COUNT(*) FROM social_follower'),
-                'following' => $this->intValue('SELECT COUNT(*) FROM social_following'),
+                'following' => $this->intValue('SELECT COUNT(*) FROM social_following')
+                    + $this->intValue("SELECT COUNT(*) FROM social_follower WHERE is_local = 1 AND state = 'accepted'"),
                 'blocked_actors' => $this->intValue('SELECT COUNT(*) FROM social_block'),
                 'peer_domains' => count($this->instanceService->peerDomains()),
             ],
@@ -372,9 +373,11 @@ final class AdminOverviewService
         $rows = $this->db->fetchAll(
             'SELECT id, handle, email, pending_email, email_verified_at, role, display_name, created_at, disabled_at, disabled_reason,'
             . ' (SELECT COUNT(*) FROM social_post p WHERE p.author_id = account.id AND p.deleted_at IS NULL) AS post_count,'
-            . ' (SELECT COUNT(*) FROM social_follower f WHERE f.local_user_id = account.id) AS follower_count,'
-            . ' (SELECT COUNT(*) FROM social_following g WHERE g.local_user_id = account.id) AS following_count'
+            . " (SELECT COUNT(*) FROM social_follower f WHERE f.local_user_id = account.id AND f.state = 'accepted') AS follower_count,"
+            . " (SELECT COUNT(*) FROM social_following g WHERE g.local_user_id = account.id AND g.state = 'accepted')"
+            . " + (SELECT COUNT(*) FROM social_follower lf WHERE lf.actor_id = :actor_prefix || account.handle AND lf.is_local = 1 AND lf.state = 'accepted') AS following_count"
             . ' FROM account ORDER BY created_at DESC LIMIT ' . max(1, $limit),
+            ['actor_prefix' => rtrim($this->config->instanceUrl, '/') . '/@'],
         );
 
         return array_map(fn (array $row): array => $this->usersService->userRow($row), $rows);
