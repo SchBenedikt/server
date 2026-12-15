@@ -1195,6 +1195,19 @@ final class AdminTest extends TestCase
         self::assertFalse($restricted->allowsDomain('sub.friends.example'));
         self::assertTrue($restricted->allowsDomain('localhost'));
 
+        // The batch form answers identically through the decorator.
+        self::assertInstanceOf(\AlohaSocial\Core\Domain\Moderation\BatchModerationPolicy::class, $restricted);
+        $batch = $restricted->allowsActors([
+            'https://strangers.example/users/bob',
+            'https://friends.example/users/bob',
+            'https://localhost/@alice',
+            'alice',
+        ]);
+        self::assertFalse($batch['https://strangers.example/users/bob']);
+        self::assertTrue($batch['https://friends.example/users/bob']);
+        self::assertTrue($batch['https://localhost/@alice']);
+        self::assertTrue($batch['alice']);
+
         // Removing the last entry reopens federation.
         $server->json('DELETE', '/api/v1/host/admin/domain-allows/friends.example', [], $session['cookies'], $session['csrf']);
         self::assertTrue($policy()->allowsDomain('strangers.example'));
