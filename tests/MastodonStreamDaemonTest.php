@@ -185,6 +185,26 @@ final class MastodonStreamDaemonTest extends TestCase
         self::assertTrue($closed, 'expected the daemon to close the revoked connection');
     }
 
+    public function testHandshakeDatabaseFailureRefuses503AndDaemonSurvives(): void
+    {
+        [$server, $daemon] = $this->boot();
+        $token = $this->issueToken($server, 'alice');
+        $server->runtime->database->execute('DROP TABLE mastodon_oauth_token');
+
+        // The auth lookup behind the handshake fails: refuse this client
+        // fail-closed (503) instead of letting the exception kill tick()
+        // and with it every other subscriber.
+        [$socket, $status] = $this->connect($daemon, '/api/v1/streaming?stream=user', $token);
+        self::assertSame(503, $status);
+        fclose($socket);
+
+        // The daemon is still alive and ticking after the failure.
+        $daemon->tick(0.01);
+        [$socket2, $status2] = $this->connect($daemon, '/api/v1/streaming?stream=user', $token);
+        self::assertSame(503, $status2);
+        fclose($socket2);
+    }
+
     public function testPrivatePostNeverLeaksToAnotherAccountsStream(): void
     {
         [$server, $daemon] = $this->boot();

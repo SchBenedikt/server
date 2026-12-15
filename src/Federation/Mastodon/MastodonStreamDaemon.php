@@ -12,6 +12,7 @@ namespace AlohaSocial\Server\Federation\Mastodon;
 use AlohaSocial\Core\Support\Time;
 use AlohaSocial\Server\Auth\MastodonOAuthRepository;
 use AlohaSocial\Server\Bootstrap\Runtime;
+use AlohaSocial\Server\Support\LogRedactor;
 use Throwable;
 
 /**
@@ -314,14 +315,26 @@ final class MastodonStreamDaemon
         }
 
         [$token, $subprotocol] = $this->requestToken($headers, $query);
-        $grant = $token === null ? null : $this->oauth->accountForAccess(
-            hash('sha256', $token),
-            Time::format($this->runtime->clock->now()),
-        );
-        $userId = is_array($grant) ? (string) $grant['account_id'] : '';
-        $account = $userId === '' ? null : $this->runtime->accountsAuth->accounts->find($userId);
-        if ($grant === null || $account === null || $account->isDisabled()
-            || $this->runtime->app->accountData?->deletionStatus($userId)->blockedStatus() !== null) {
+        try {
+            $grant = $token === null ? null : $this->oauth->accountForAccess(
+                hash('sha256', $token),
+                Time::format($this->runtime->clock->now()),
+            );
+            $userId = is_array($grant) ? (string) $grant['account_id'] : '';
+            $account = $userId === '' ? null : $this->runtime->accountsAuth->accounts->find($userId);
+            $blocked = $grant !== null
+                && $this->runtime->app->accountData?->deletionStatus($userId)->blockedStatus() !== null;
+        } catch (Throwable $exception) {
+            // An indeterminate auth lookup refuses only this handshake
+            // (fail-closed, 503) instead of escaping tick() and killing
+            // the daemon — and every subscriber — with it.
+            error_log('Mastodon stream handshake auth check failed: ' . LogRedactor::text($exception->getMessage(), 300));
+            $this->refuse($client['stream'], 503, 'Service Unavailable');
+            $this->close($id);
+
+            return;
+        }
+        if ($grant === null || $account === null || $account->isDisabled() || $blocked) {
             $this->refuse($client['stream'], 401, 'Unauthorized');
             $this->close($id);
 
@@ -532,8 +545,8 @@ final class MastodonStreamDaemon
                 return;
             }
         }
-        $cursor = $spec['cursor'] ?? $this->headCursor();
         try {
+            $cursor = $spec['cursor'] ?? $this->headCursor();
             $pump = new MastodonStreamPump(
                 $this->runtime,
                 (string) $client['userId'],
@@ -660,7 +673,15 @@ final class MastodonStreamDaemon
             }
             if ($now - $client['lastTokenCheck'] >= self::TOKEN_RECHECK) {
                 $client['lastTokenCheck'] = $now;
-                if (!$this->grantIsLive((string) $client['token'], (string) $client['userId'])) {
+                try {
+                    $live = $this->grantIsLive((string) $client['token'], (string) $client['userId']);
+                } catch (Throwable $exception) {
+                    // Indeterminate, not revoked: keep the connection and
+                    // retry at the next recheck instead of killing the loop.
+                    error_log('Mastodon stream token recheck failed: ' . LogRedactor::text($exception->getMessage(), 300));
+                    $live = true;
+                }
+                if (!$live) {
                     $this->close($id, 1008, 'token revoked');
                     unset($client);
 
