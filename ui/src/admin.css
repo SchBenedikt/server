@@ -1418,7 +1418,11 @@
 
 .a-admin-report-choice input {
 	flex: 0 0 auto;
+	width: auto;
 	margin-top: 3px;
+	padding: 0;
+	border: 0;
+	background: transparent;
 	accent-color: var(--a-primary);
 }
 
