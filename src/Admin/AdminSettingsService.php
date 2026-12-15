@@ -100,6 +100,7 @@ final class AdminSettingsService
             ]);
         }
 
+        $publish = $bool($input['atproto_publish'] ?? null, $this->config->atprotoPublish);
         $pdsEnabled = $bool($input['atproto_pds'] ?? null, $this->config->atprotoPds);
         $pdsUrl = rtrim(trim((string) ($input['atproto_pds_url'] ?? $this->config->atprotoPdsUrl)), '/');
         $handleDomain = HostConfig::normalizeHandleDomain((string) ($input['atproto_pds_handle_domain'] ?? $this->config->atprotoPdsHandleDomain));
@@ -166,6 +167,7 @@ final class AdminSettingsService
             'ALOHASOCIAL_REGISTRATION_APPROVAL' => $bool($input['registration_approval'] ?? null, $this->config->registrationApproval) ? 'true' : 'false',
             'ALOHASOCIAL_CORE_CHANNEL' => $channel,
             'ALOHASOCIAL_CORE_VERSION' => $version,
+            'ALOHASOCIAL_ATPROTO_PUBLISH' => $publish ? 'true' : 'false',
             'ALOHASOCIAL_ATPROTO_PDS' => $pdsEnabled ? 'true' : 'false',
             'ALOHASOCIAL_ATPROTO_PDS_URL' => $pdsUrl,
             'ALOHASOCIAL_ATPROTO_PDS_HANDLE_DOMAIN' => $handleDomain,
@@ -184,6 +186,7 @@ final class AdminSettingsService
             'core_channel' => $channel,
             'core_version' => $version,
             'registrations' => $registrations,
+            'atproto_publish' => $publish,
             'atproto_pds' => $pdsEnabled,
         ]);
 
@@ -192,6 +195,7 @@ final class AdminSettingsService
         $settings['core']['version'] = $version;
         $settings['registrations']['enabled'] = $registrations;
         $settings['registrations']['approval'] = $approval;
+        $settings['atproto']['publish'] = $publish;
         $settings['atproto']['pds_enabled'] = $pdsEnabled;
         $settings['atproto']['pds_url'] = $pdsUrl;
         $settings['atproto']['handle_domain'] = $handleDomain;

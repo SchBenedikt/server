@@ -197,6 +197,54 @@ $appShell = $appShell ?? false;
             vertical-align: -0.2rem;
         }
 
+        .setup-group {
+            margin: 0.9rem 0 0.4rem;
+            padding: 1rem 1.05rem;
+            border: 1px solid var(--border);
+            border-radius: 0.95rem;
+            background: var(--soft);
+        }
+
+        .setup-toggle {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.7rem;
+            margin: 0;
+            cursor: pointer;
+        }
+
+        .setup-toggle input[type="checkbox"] {
+            flex: none;
+            width: 1.1rem;
+            height: 1.1rem;
+            margin: 0.2rem 0 0;
+            padding: 0;
+            accent-color: var(--accent);
+        }
+
+        .setup-toggle span { display: grid; gap: 0.15rem; }
+
+        .setup-toggle strong {
+            color: var(--strong);
+            font-size: 0.92rem;
+            font-weight: 600;
+        }
+
+        .setup-toggle small {
+            color: var(--muted);
+            font-size: 0.8rem;
+            font-weight: 400;
+            line-height: 1.45;
+        }
+
+        .setup-subfields {
+            margin-top: 0.95rem;
+            padding-top: 0.25rem;
+            border-top: 1px dashed var(--border-strong);
+        }
+
+        .setup-subfields label { margin-top: 0.75rem; }
+
         .setup-review dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 
         p { margin: 0.4rem 0; }

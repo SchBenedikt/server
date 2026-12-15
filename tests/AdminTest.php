@@ -136,6 +136,28 @@ final class AdminTest extends TestCase
         self::assertStringContainsString('csrf_token_invalid', $response->body);
     }
 
+    public function testAdminCanToggleAtprotoPublishing(): void
+    {
+        ['server' => $server, 'cookies' => $cookies, 'csrf' => $csrf] = $this->admin();
+
+        $disabled = $server->json('POST', '/api/v1/host/admin/settings', [
+            'atproto_publish' => false,
+        ], $cookies, $csrf);
+
+        self::assertSame(200, $disabled->status, $disabled->body);
+        self::assertFalse($this->decoded($disabled)['atproto']['publish']);
+        $env = (string) file_get_contents($server->runtime->config->envFile);
+        self::assertStringContainsString('ALOHASOCIAL_ATPROTO_PUBLISH=false', $env);
+
+        $enabled = $server->json('POST', '/api/v1/host/admin/settings', [
+            'atproto_publish' => true,
+        ], $cookies, $csrf);
+
+        self::assertSame(200, $enabled->status, $enabled->body);
+        self::assertTrue($this->decoded($enabled)['atproto']['publish']);
+        self::assertStringContainsString('ALOHASOCIAL_ATPROTO_PUBLISH=true', (string) file_get_contents($server->runtime->config->envFile));
+    }
+
     public function testOverviewReportsTheOperationalState(): void
     {
         ['server' => $server, 'cookies' => $cookies] = $this->admin();

@@ -458,6 +458,7 @@ export interface AdminSettingsPayload {
 	registration_approval?: boolean;
 	core_channel?: string;
 	core_version?: string;
+	atproto_publish?: boolean;
 	atproto_pds?: boolean;
 	atproto_pds_url?: string;
 	atproto_pds_handle_domain?: string;

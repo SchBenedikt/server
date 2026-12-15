@@ -303,6 +303,9 @@ final class AdminInstanceService
         if ($this->config->instanceDescription === '') {
             $warnings[] = 'The instance description is empty.';
         }
+        if ($this->config->atprotoPds && !$this->config->atprotoPublish) {
+            $warnings[] = 'The native AT Protocol PDS is enabled, but AT Protocol publishing is off. Members cannot publish or mirror posts.';
+        }
 
         return $warnings;
     }

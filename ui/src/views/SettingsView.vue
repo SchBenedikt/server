@@ -6,7 +6,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppIcon from '../components/AppIcon.vue';
 import PageHeader from '../components/PageHeader.vue';
-import { getApi, type AccountMoveStatus, type AtprotoHandleVerification, type AtprotoIdentityData, type AtprotoSessionEntry, type EmailChangeStatus, type HostSession, type ImportJob, type ImportJobDetail, type ImportJobStatus, type ImportPreview, type ImportResult, type ImportSectionResult, type MfaEnrollment, type MfaStatus, loadErrorMessage } from '../lib/api';
+import { ApiError, getApi, type AccountMoveStatus, type AtprotoHandleVerification, type AtprotoIdentityData, type AtprotoSessionEntry, type EmailChangeStatus, type HostSession, type ImportJob, type ImportJobDetail, type ImportJobStatus, type ImportPreview, type ImportResult, type ImportSectionResult, type MfaEnrollment, type MfaStatus, loadErrorMessage } from '../lib/api';
 import { absoluteTime, relativeTime } from '../lib/format';
 import { applyDensity } from '../lib/density';
 import { setLocale, t } from '../lib/i18n';
@@ -112,6 +112,67 @@ const atprotoSessionBusy = ref('');
 const atprotoConfirmRotate = ref(false);
 const handleVerification = ref<AtprotoHandleVerification | null>(null);
 const handleVerifyBusy = ref(false);
+
+function normalizeBlueskyHandle(value: string): string {
+	return value
+		.trim()
+		.replace(/^https?:\/\/(?:www\.)?bsky\.app\/profile\//i, '')
+		.replace(/^@+/, '')
+		.split(/[/?#]/)[0]
+		.trim()
+		.toLowerCase();
+}
+
+function normalizeNativeHandle(value: string): string {
+	const cleaned = value.trim().replace(/^@+/, '').split(/[/?#]/)[0].trim().toLowerCase();
+	if (cleaned === '' || cleaned.includes('.') || atproto.value === null || atproto.value.handle_domain === '') {
+		return cleaned;
+	}
+	return `${cleaned}.${atproto.value.handle_domain}`;
+}
+
+const atprotoHandlePreview = computed(() => {
+	if (atproto.value === null) {
+		return '';
+	}
+	const normalized = normalizeNativeHandle(atprotoHandle.value);
+	return normalized !== '' ? normalized : `name.${atproto.value.handle_domain}`;
+});
+
+const blueskyProfileUrl = (handle: string): string => `https://bsky.app/profile/${encodeURIComponent(handle)}`;
+
+const AT_PROTO_ERROR_KEYS: Record<string, string> = {
+	atproto_publish_disabled: 'settings.error.atproto_publish_disabled',
+	atproto_not_configured: 'settings.error.atproto_not_configured',
+	atproto_account_not_connected: 'settings.error.atproto_account_not_connected',
+	bluesky_handle_invalid: 'settings.error.bluesky_handle_invalid',
+	bluesky_handle_unknown: 'settings.error.bluesky_handle_unknown',
+	bluesky_unreachable: 'settings.error.bluesky_unreachable',
+	bluesky_identity_mismatch: 'settings.error.bluesky_identity_mismatch',
+	bluesky_did_mismatch: 'settings.error.bluesky_identity_mismatch',
+	bluesky_oauth_state_invalid: 'settings.error.bluesky_oauth_state_invalid',
+	bluesky_oauth_denied: 'settings.error.bluesky_oauth_denied',
+	pds_disabled: 'settings.error.pds_disabled',
+};
+
+function atprotoError(caught: unknown, fallback: string): string {
+	if (caught instanceof ApiError && AT_PROTO_ERROR_KEYS[caught.code] !== undefined) {
+		return t(AT_PROTO_ERROR_KEYS[caught.code]);
+	}
+	return loadErrorMessage(caught, fallback);
+}
+
+async function loadAtprotoState(): Promise<void> {
+	try {
+		atproto.value = await getApi().atprotoIdentity();
+		atprotoSessions.value = atproto.value.identity === null
+			? []
+			: await getApi().atprotoSessions().catch(() => []);
+	} catch {
+		atproto.value = null;
+		atprotoSessions.value = [];
+	}
+}
 
 async function copyHandleVerification(field: 'dns_name' | 'dns_value'): Promise<void> {
 	const verification = atproto.value?.identity?.verification ?? null;
@@ -219,15 +280,7 @@ async function load(): Promise<void> {
 			blueskyAppPasswords.value = null;
 			blueskySessions.value = null;
 		}
-		try {
-			atproto.value = await getApi().atprotoIdentity();
-			atprotoSessions.value = atproto.value.identity === null
-				? []
-				: await getApi().atprotoSessions();
-		} catch {
-			atproto.value = null;
-			atprotoSessions.value = [];
-		}
+		await loadAtprotoState();
 		try {
 			hiddenDomains.value = await getApi().domainHides();
 			domainHideError.value = '';
@@ -313,11 +366,15 @@ async function createIdentity(): Promise<void> {
 
 	atprotoBusy.value = true;
 	try {
-		await getApi().createAtprotoIdentity(atprotoHandle.value.trim());
-		atproto.value = await getApi().atprotoIdentity();
+		const handle = normalizeNativeHandle(atprotoHandle.value);
+		await getApi().createAtprotoIdentity(handle);
+		atprotoHandle.value = '';
+		atprotoConfirmRotate.value = false;
+		handleVerification.value = null;
+		await loadAtprotoState();
 		showToast(t('settings.identityCreated'), 'success');
 	} catch (caught) {
-		showToast(loadErrorMessage(caught, t('settings.identityCreateFailed')), 'error');
+		showToast(atprotoError(caught, t('settings.identityCreateFailed')), 'error');
 	} finally {
 		atprotoBusy.value = false;
 	}
@@ -336,9 +393,10 @@ async function rotateIdentityKeys(): Promise<void> {
 	atprotoConfirmRotate.value = false;
 	try {
 		await getApi().rotateAtprotoKeys();
+		await loadAtprotoState();
 		showToast(t('settings.keysRotated'), 'success');
 	} catch (caught) {
-		showToast(loadErrorMessage(caught, t('settings.keysRotateFailed')), 'error');
+		showToast(atprotoError(caught, t('settings.keysRotateFailed')), 'error');
 	} finally {
 		atprotoBusy.value = false;
 	}
@@ -402,10 +460,14 @@ async function startBlueskyOAuth(): Promise<void> {
 
 	blueskyBusy.value = true;
 	try {
-		const url = await getApi().startBlueskyOAuth(blueskyHandle.value);
+		const handle = normalizeBlueskyHandle(blueskyHandle.value);
+		if (handle !== '') {
+			blueskyHandle.value = handle;
+		}
+		const url = await getApi().startBlueskyOAuth(handle);
 		window.location.assign(url);
 	} catch (caught) {
-		showToast(loadErrorMessage(caught, t('settings.bskyConnectFailed')), 'error');
+		showToast(atprotoError(caught, t('settings.bskyConnectFailed')), 'error');
 	} finally {
 		blueskyBusy.value = false;
 	}
@@ -423,15 +485,21 @@ async function submitBlueskyConnect(): Promise<void> {
 
 	blueskyCredentialBusy.value = true;
 	try {
-		const account = await getApi().connectBluesky(blueskyHandle.value, blueskyAppPasswordInput.value);
+		const handle = normalizeBlueskyHandle(blueskyHandle.value);
+		const account = await getApi().connectBluesky(handle, blueskyAppPasswordInput.value);
 		bluesky.value = account;
+		blueskyHandle.value = account.handle ?? handle;
+		blueskyDiagnostics.value = null;
 		blueskyAppPasswordInput.value = '';
 		blueskyReconnecting.value = false;
 		blueskyConfirmDisconnect.value = false;
+		if (atproto.value !== null) {
+			atproto.value.external = account;
+		}
 		showToast(t('settings.bskyConnected'), 'success');
 		void loadBlueskyDetails();
 	} catch (caught) {
-		showToast(loadErrorMessage(caught, t('settings.bskyConnectFailed')), 'error');
+		showToast(atprotoError(caught, t('settings.bskyConnectFailed')), 'error');
 	} finally {
 		blueskyCredentialBusy.value = false;
 	}
@@ -513,6 +581,9 @@ async function disconnectBluesky(): Promise<void> {
 	try {
 		await getApi().disconnectBluesky();
 		bluesky.value = { connected: false };
+		if (atproto.value !== null) {
+			atproto.value.external = { connected: false };
+		}
 		blueskyDiagnostics.value = null;
 		blueskyConfirmDisconnect.value = false;
 		blueskyReconnecting.value = false;
@@ -1078,9 +1149,17 @@ async function revokeOtherSessions(): Promise<void> {
 }
 
 onMounted(() => {
-	const callback = new URLSearchParams(window.location.search).get('atproto');
+	const params = new URLSearchParams(window.location.search);
+	const callback = params.get('atproto');
 	if (callback === 'connected' || callback === 'error') {
-		showToast(callback === 'connected' ? t('settings.bskyConnected') : t('settings.bskyAuthFailed'), callback === 'connected' ? 'success' : 'error');
+		if (callback === 'connected') {
+			showToast(t('settings.bskyConnected'), 'success');
+		} else {
+			const reason = params.get('atproto_error') ?? '';
+			const reasonKey = `settings.oauthError.${reason}`;
+			const translated = t(reasonKey);
+			showToast(translated === reasonKey ? t('settings.bskyAuthFailed') : translated, 'error');
+		}
 		window.history.replaceState({}, '', window.location.pathname + window.location.hash);
 	}
 	load();
@@ -1422,285 +1501,388 @@ watch(signedIn, (value) => {
 				</div>
 			</section>
 
-			<section v-if="atproto" class="a-settings__section">
-				<h2>{{ t('settings.atprotoTitle') }}</h2>
-				<p class="a-settings__hint">
-					{{ t('settings.atprotoHint') }}
-				</p>
-
-				<div v-if="atproto.identity" class="a-settings__bluesky">
-					<div class="a-settings__bluesky-status">
-						<AppIcon name="check" :size="18" />
-						<span>
-							<strong>@{{ atproto.identity.handle }}</strong>
-							<small>{{ atproto.identity.did }} · {{ t('settings.bskyKindNative') }}</small>
-						</span>
+			<section v-if="atproto !== null || bluesky.connected || blueskyPublishEnabled" class="a-settings__section a-atproto">
+				<header class="a-atproto__head">
+					<div>
+						<h2>{{ t('settings.atprotoTitle') }}</h2>
+						<p class="a-settings__hint">{{ t('settings.atprotoHint') }}</p>
 					</div>
-					<p class="a-settings__hint">
-						{{ t('settings.repository') }} <a :href="atproto.identity.pds_url" target="_blank" rel="noopener noreferrer">{{ atproto.identity.pds_url }}</a>
-					</p>
+					<span v-if="atproto" class="a-atproto__state" :class="atproto.publish ? 'a-atproto__state--ok' : 'a-atproto__state--off'">
+						<AppIcon :name="atproto.publish ? 'check' : 'alert'" :size="13" />
+						{{ t(atproto.publish ? 'settings.atprotoStateOn' : 'settings.atprotoStateOff') }}
+					</span>
+				</header>
 
-					<div v-if="atproto.identity.verification" class="a-settings__verify">
-						<strong>{{ t('settings.verifyHandle') }}</strong>
-						<p class="a-settings__hint">
-							{{ t('settings.verifyHandleHint', { handle: atproto.identity.handle }) }}
-						</p>
-						<p class="a-settings__verify-record">
-							<span>{{ atproto.identity.verification.dns_name }}</span>
-							<button type="button" class="a-btn a-btn--ghost a-btn--small" @click="copyHandleVerification('dns_name')">{{ t('settings.copyName') }}</button>
-						</p>
-						<p class="a-settings__verify-record">
-							<span>{{ atproto.identity.verification.dns_value }}</span>
-							<button type="button" class="a-btn a-btn--ghost a-btn--small" @click="copyHandleVerification('dns_value')">{{ t('settings.copyValue') }}</button>
-						</p>
-						<p class="a-settings__hint">
-							{{ t('settings.alternative') }} <a :href="atproto.identity.verification.well_known_url" target="_blank" rel="noopener noreferrer">{{ atproto.identity.verification.well_known_url }}</a>
-						</p>
-						<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="handleVerifyBusy" @click="verifyHandle">
-							<AppIcon name="refresh" :size="15" :class="{ 'a-spin': handleVerifyBusy }" />
-							{{ handleVerifyBusy ? t('settings.verifyChecking') : t('settings.verifyNow') }}
-						</button>
-						<div v-if="handleVerification" class="a-settings__verify-result">
-							<strong>{{ handleVerification.verified ? t('settings.verifyOk') : t('settings.verifyNotOk') }}</strong>
-							<ul class="a-settings__session-list">
-								<li v-for="check in handleVerification.checks" :key="check.method" class="a-settings__session">
-									<span class="a-settings__session-id">
-										<AppIcon :name="check.ok ? 'check' : 'x'" :size="14" />
-										{{ check.method === 'dns_txt' ? t('settings.verifyDns') : t('settings.verifyWellKnown') }}
-									</span>
-									<span class="a-settings__hint">{{ check.detail }}</span>
-								</li>
-							</ul>
+				<div v-if="atproto && !atproto.publish" class="a-atproto__notice" role="status">
+					<AppIcon name="alert" :size="17" />
+					<span>
+						<strong>{{ t('settings.publishDisabledTitle') }}</strong>
+						{{ t('settings.publishDisabledHint') }}
+					</span>
+				</div>
+
+				<div v-if="atproto && (atproto.identity || atproto.enabled)" class="a-atproto__card">
+					<div class="a-atproto__card-head">
+						<span class="a-atproto__icon" aria-hidden="true"><AppIcon name="server" :size="18" /></span>
+						<div>
+							<h3>{{ t('settings.nativeTitle') }}</h3>
+							<p class="a-settings__hint">{{ t('settings.nativeHint', { domain: atproto.handle_domain }) }}</p>
 						</div>
 					</div>
 
-					<button type="button" class="a-btn a-btn--ghost a-btn--small" :class="{ 'a-btn--danger': atprotoConfirmRotate }" :disabled="atprotoBusy" @click="rotateIdentityKeys">
-						<AppIcon name="refresh" :size="15" :class="{ 'a-spin': atprotoBusy }" />
-						{{ atprotoConfirmRotate ? t('settings.rotateKeysConfirm') : t('settings.rotateKeys') }}
-					</button>
-					<p v-if="atprotoConfirmRotate" class="a-settings__hint">
-						{{ t('settings.rotateKeysConfirmHint') }}
-					</p>
+					<template v-if="atproto.identity">
+						<div class="a-atproto__identity">
+							<div class="a-atproto__identity-main">
+								<span class="a-atproto__avatar" aria-hidden="true"><AppIcon name="server" :size="17" /></span>
+								<div class="a-atproto__identity-copy">
+									<strong>@{{ atproto.identity.handle }}</strong>
+									<small>{{ t('settings.bskyKindNative') }}</small>
+								</div>
+								<a class="a-btn a-btn--ghost a-btn--small a-atproto__profile-link" :href="blueskyProfileUrl(atproto.identity.handle)" target="_blank" rel="noopener noreferrer">
+									<AppIcon name="external" :size="14" />
+									{{ t('settings.openInBluesky') }}
+								</a>
+							</div>
+							<dl class="a-atproto__meta">
+								<div>
+									<dt>{{ t('settings.didLabel') }}</dt>
+									<dd><code>{{ atproto.identity.did }}</code></dd>
+								</div>
+								<div>
+									<dt>{{ t('settings.repositoryLabel') }}</dt>
+									<dd><a :href="atproto.identity.pds_url" target="_blank" rel="noopener noreferrer">{{ atproto.identity.pds_url }}</a></dd>
+								</div>
+							</dl>
+						</div>
 
-					<div v-if="atprotoSessions.length > 0" class="a-settings__sessions">
-						<strong>{{ t('settings.connectedApps') }}</strong>
-						<p class="a-settings__hint">
-							{{ t('settings.connectedAppsHint') }}
-						</p>
-						<ul class="a-settings__session-list">
-							<li v-for="session in atprotoSessions" :key="session.id" class="a-settings__session">
-								<span class="a-settings__session-id"><code>{{ session.id }}…</code></span>
-								<span class="a-settings__hint">
-									{{ t('settings.sessionSignedIn', { created: relativeTime(session.created_at), until: relativeTime(session.refresh_expires_at) }) }}
+						<div v-if="atproto.identity.verification" class="a-atproto__verify">
+							<div class="a-atproto__verify-head">
+								<strong>{{ t('settings.verifyHandle') }}</strong>
+								<span v-if="handleVerification" class="a-atproto__tag" :class="handleVerification.verified ? 'a-atproto__tag--ok' : 'a-atproto__tag--warn'">
+									{{ handleVerification.verified ? t('settings.verifyStateOk') : t('settings.verifyStatePending') }}
 								</span>
-								<button
-									type="button"
-									class="a-btn a-btn--ghost a-btn--small"
-									:disabled="atprotoSessionBusy !== ''"
-									@click="revokeAtprotoSession(session.id)"
-								>
-									{{ atprotoSessionBusy === session.id ? t('settings.revoking') : t('settings.revoke') }}
+							</div>
+							<p class="a-settings__hint">
+								{{ t('settings.verifyHandleHint', { handle: atproto.identity.handle }) }}
+							</p>
+							<div class="a-atproto__record">
+								<div class="a-atproto__record-text">
+									<small>{{ t('settings.dnsName') }}</small>
+									<code>{{ atproto.identity.verification.dns_name }}</code>
+								</div>
+								<button type="button" class="a-btn a-btn--ghost a-btn--small" @click="copyHandleVerification('dns_name')">
+									{{ t('settings.copyName') }}
 								</button>
-							</li>
-						</ul>
-					</div>
+							</div>
+							<div class="a-atproto__record">
+								<div class="a-atproto__record-text">
+									<small>{{ t('settings.dnsValue') }}</small>
+									<code>{{ atproto.identity.verification.dns_value }}</code>
+								</div>
+								<button type="button" class="a-btn a-btn--ghost a-btn--small" @click="copyHandleVerification('dns_value')">
+									{{ t('settings.copyValue') }}
+								</button>
+							</div>
+							<p class="a-settings__hint">
+								{{ t('settings.alternative') }}
+								<a :href="atproto.identity.verification.well_known_url" target="_blank" rel="noopener noreferrer">{{ atproto.identity.verification.well_known_url }}</a>
+							</p>
+							<div class="a-atproto__verify-actions">
+								<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="handleVerifyBusy" @click="verifyHandle">
+									<AppIcon name="refresh" :size="15" :class="{ 'a-spin': handleVerifyBusy }" />
+									{{ handleVerifyBusy ? t('settings.verifyChecking') : t('settings.verifyNow') }}
+								</button>
+							</div>
+							<div v-if="handleVerification" class="a-atproto__verify-result" :class="handleVerification.verified ? 'a-atproto__verify-result--ok' : 'a-atproto__verify-result--warn'">
+								<strong>{{ handleVerification.verified ? t('settings.verifyOk') : t('settings.verifyNotOk') }}</strong>
+								<ul>
+									<li v-for="check in handleVerification.checks" :key="check.method" :class="{ 'is-failed': !check.ok }">
+										<AppIcon :name="check.ok ? 'check' : 'x'" :size="14" />
+										<span>{{ check.method === 'dns_txt' ? t('settings.verifyDns') : t('settings.verifyWellKnown') }}</span>
+										<small>{{ check.detail }}</small>
+									</li>
+								</ul>
+							</div>
+						</div>
+
+						<details class="a-atproto__details">
+							<summary>
+								<AppIcon name="key" :size="16" />
+								<span>{{ t('settings.nativeAdvanced') }}</span>
+								<AppIcon name="chevronDown" :size="15" class="a-atproto__chevron" />
+							</summary>
+							<div class="a-atproto__details-body">
+								<div class="a-atproto__panel a-atproto__panel--stack">
+									<div>
+										<strong>{{ t('settings.rotateKeys') }}</strong>
+										<p class="a-settings__hint">{{ t('settings.rotateKeysHint') }}</p>
+									</div>
+									<div>
+										<button type="button" class="a-btn a-btn--ghost a-btn--small" :class="{ 'a-btn--danger': atprotoConfirmRotate }" :disabled="atprotoBusy" @click="rotateIdentityKeys">
+											<AppIcon name="refresh" :size="15" :class="{ 'a-spin': atprotoBusy }" />
+											{{ atprotoConfirmRotate ? t('settings.rotateKeysConfirm') : t('settings.rotateKeys') }}
+										</button>
+									</div>
+									<p v-if="atprotoConfirmRotate" class="a-atproto__warn" role="alert">{{ t('settings.rotateKeysConfirmHint') }}</p>
+								</div>
+								<div class="a-atproto__panel a-atproto__panel--stack">
+									<strong>{{ t('settings.connectedApps') }} <span class="a-atproto__count">{{ atprotoSessions.length }}</span></strong>
+									<p class="a-settings__hint">{{ t('settings.connectedAppsHint') }}</p>
+									<p v-if="atprotoSessions.length === 0" class="a-settings__hint">{{ t('settings.connectedAppsEmpty') }}</p>
+									<ul v-else class="a-settings__session-list">
+										<li v-for="session in atprotoSessions" :key="session.id" class="a-settings__session">
+											<span class="a-settings__session-id"><code>{{ session.id }}…</code></span>
+											<span class="a-settings__hint">
+												{{ t('settings.sessionSignedIn', { created: relativeTime(session.created_at), until: relativeTime(session.refresh_expires_at) }) }}
+											</span>
+											<button
+												type="button"
+												class="a-btn a-btn--ghost a-btn--small"
+												:disabled="atprotoSessionBusy !== ''"
+												@click="revokeAtprotoSession(session.id)"
+											>
+												{{ atprotoSessionBusy === session.id ? t('settings.revoking') : t('settings.revoke') }}
+											</button>
+										</li>
+									</ul>
+								</div>
+							</div>
+						</details>
+					</template>
+
+					<form v-else-if="atproto.enabled && atproto.publish" class="a-atproto__form" @submit.prevent="createIdentity">
+						<p class="a-settings__hint">{{ t('settings.nativeCreateHint') }}</p>
+						<label class="a-settings__field">
+							<span>{{ t('settings.handle') }} <small>{{ t('settings.handleOptional') }}</small></span>
+							<input v-model="atprotoHandle" type="text" :placeholder="`yourname.${atproto.handle_domain}`" maxlength="253" autocomplete="off" spellcheck="false">
+							<small>{{ t('settings.handleHint', { domain: atproto.handle_domain }) }}</small>
+						</label>
+						<p v-if="atprotoHandle.trim() !== ''" class="a-atproto__handle-preview">
+							{{ t('settings.handlePreview') }} <code>@{{ atprotoHandlePreview }}</code>
+						</p>
+						<button type="submit" class="a-btn a-btn--primary a-btn--small" :disabled="atprotoBusy">
+							<AppIcon :name="atprotoBusy ? 'refresh' : 'plus'" :size="15" :class="{ 'a-spin': atprotoBusy }" />
+							{{ atprotoBusy ? t('common.working') : t('settings.createDid') }}
+						</button>
+					</form>
 				</div>
 
-				<form v-else-if="atproto.enabled" class="a-settings__bluesky" @submit.prevent="createIdentity">
-					<label class="a-settings__field">
-						<span>{{ t('settings.handle') }} <small>{{ t('settings.handleOptional') }}</small></span>
-						<input v-model="atprotoHandle" type="text" :placeholder="`yourname.${atproto.handle_domain}`">
-						<small>{{ t('settings.handleHint', { domain: atproto.handle_domain }) }}</small>
-					</label>
-					<button type="submit" class="a-btn a-btn--primary a-btn--small" :disabled="atprotoBusy">
-						<AppIcon name="plus" :size="15" />
-						{{ t('settings.createDid') }}
-					</button>
-				</form>
-
-				<p v-else class="a-settings__hint">
-					{{ t('settings.pdsDisabled') }}
-				</p>
-			</section>
-
-			<section class="a-settings__section">
-				<h2>Bluesky</h2>
-				<p class="a-settings__hint">
-					{{ t('settings.bskyHint') }}
-				</p>
-
-				<div v-if="bluesky.connected" class="a-settings__bluesky">
-					<div class="a-settings__bluesky-status">
-						<AppIcon name="check" :size="18" />
-						<span>
-							<strong>@{{ bluesky.handle }}</strong>
-							<small>
-								{{ t('settings.connectedTo', { url: bluesky.pds_url ?? '' }) }}<template v-if="bluesky.auth_method"> · {{ t(bluesky.auth_method === 'oauth' ? 'settings.bskyViaOAuth' : 'settings.bskyViaAppPassword') }}</template> · {{ t('settings.bskyKindLinked') }}
-							</small>
-							<small v-if="bluesky.did">{{ bluesky.did }}</small>
-							<small v-if="bluesky.scopes && bluesky.scopes.length > 0">{{ t('settings.bskyScopes') }}: {{ bluesky.scopes.join(' ') }}</small>
-						</span>
+				<div class="a-atproto__card">
+					<div class="a-atproto__card-head">
+						<span class="a-atproto__icon a-atproto__icon--bsky" aria-hidden="true"><AppIcon name="globe" :size="18" /></span>
+						<div>
+							<h3>{{ t('settings.blueskyTitle') }}</h3>
+							<p class="a-settings__hint">{{ t('settings.bskyHint') }}</p>
+						</div>
 					</div>
-					<p v-if="blueskyPublishEnabled" class="a-settings__hint">
-						{{ t('settings.bskyMirrorNote') }}
-					</p>
-					<div class="a-settings__actions">
-						<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="blueskyCheckBusy" @click="checkBluesky">
-							<AppIcon :name="blueskyCheckBusy ? 'refresh' : 'check'" :size="15" :class="{ 'a-spin': blueskyCheckBusy }" />
-							{{ t('settings.bskyCheck') }}
-						</button>
-						<button
-							type="button"
-							class="a-btn a-btn--ghost a-btn--small"
-							:disabled="blueskyBusy"
-							@click="blueskyReconnecting = !blueskyReconnecting"
-						>
-							<AppIcon name="refresh" :size="15" />
-							{{ t('settings.bskyReconnect') }}
-						</button>
-						<button
-							type="button"
-							class="a-btn a-btn--ghost a-btn--small"
-							:class="{ 'a-btn--danger': blueskyConfirmDisconnect }"
-							:disabled="blueskyBusy"
-							@click="disconnectBluesky"
-						>
-							<AppIcon :name="blueskyBusy ? 'refresh' : 'x'" :size="15" :class="{ 'a-spin': blueskyBusy }" />
-							{{ blueskyConfirmDisconnect ? t('settings.confirmDisconnect') : t('settings.disconnect') }}
-						</button>
-					</div>
-					<ul v-if="blueskyDiagnostics?.checks" class="a-settings__diagnostics">
-						<li
-							v-for="entry in blueskyCheckEntries"
-							:key="entry.check?.code ?? entry.check?.detail ?? entry.kind"
-							:class="{ 'a-settings__diagnostics--failed': entry.check?.ok === false }"
-						>
-							<AppIcon :name="entry.check?.ok ? 'check' : 'alert'" :size="14" />
-							<span>{{ blueskyCheckLabel(entry.kind, entry.check) }}</span>
-						</li>
-						<li v-if="blueskyDiagnostics.handle_verified === true">
-							<AppIcon name="check" :size="14" />
-							<span>{{ t('settings.bskyHandleVerified') }}</span>
-						</li>
-					</ul>
 
-					<div v-if="blueskyNewSecret !== null" class="a-settings__sender-policy">
-						<h3>{{ t('settings.bskyAppPasswordCreatedTitle') }}</h3>
-						<p class="a-settings__hint">{{ t('settings.bskyAppPasswordCreatedHint') }}</p>
-						<p class="a-settings__verify-record">
-							<code>{{ blueskyNewSecret.password }}</code>
-							<button type="button" class="a-btn a-btn--ghost a-btn--small" @click="copyBlueskySecret">
-								{{ t('settings.bskyAppPasswordCopy') }}
+					<template v-if="bluesky.connected">
+						<div class="a-atproto__identity">
+							<div class="a-atproto__identity-main">
+								<span class="a-atproto__avatar a-atproto__avatar--ok" aria-hidden="true"><AppIcon name="check" :size="17" /></span>
+								<div class="a-atproto__identity-copy">
+									<strong>@{{ bluesky.handle }}</strong>
+									<small>
+										{{ t('settings.connectedTo', { url: bluesky.pds_url ?? '' }) }}<template v-if="bluesky.auth_method"> · {{ t(bluesky.auth_method === 'oauth' ? 'settings.bskyViaOAuth' : 'settings.bskyViaAppPassword') }}</template> · {{ t('settings.bskyKindLinked') }}
+									</small>
+								</div>
+								<a v-if="bluesky.handle" class="a-btn a-btn--ghost a-btn--small a-atproto__profile-link" :href="blueskyProfileUrl(bluesky.handle)" target="_blank" rel="noopener noreferrer">
+									<AppIcon name="external" :size="14" />
+									{{ t('settings.openInBluesky') }}
+								</a>
+							</div>
+							<dl class="a-atproto__meta">
+								<div v-if="bluesky.did">
+									<dt>{{ t('settings.didLabel') }}</dt>
+									<dd><code>{{ bluesky.did }}</code></dd>
+								</div>
+								<div v-if="bluesky.scopes && bluesky.scopes.length > 0">
+									<dt>{{ t('settings.bskyScopes') }}</dt>
+									<dd>{{ bluesky.scopes.join(' ') }}</dd>
+								</div>
+							</dl>
+						</div>
+						<p v-if="blueskyPublishEnabled" class="a-settings__hint">
+							{{ t('settings.bskyMirrorNote') }}
+						</p>
+						<div class="a-settings__actions">
+							<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="blueskyCheckBusy" @click="checkBluesky">
+								<AppIcon :name="blueskyCheckBusy ? 'refresh' : 'check'" :size="15" :class="{ 'a-spin': blueskyCheckBusy }" />
+								{{ t('settings.bskyCheck') }}
 							</button>
-						</p>
-						<button type="button" class="a-btn a-btn--ghost a-btn--small" @click="blueskyNewSecret = null">
-							{{ t('settings.bskyAppPasswordDismiss') }}
-						</button>
-					</div>
-
-					<div class="a-settings__sender-policy">
-						<h3>{{ t('settings.bskyAppPasswordsTitle') }}</h3>
-						<p class="a-settings__hint">{{ t('settings.bskyAppPasswordsHint') }}</p>
-						<p v-if="blueskyAppPasswords === null" class="a-settings__hint">{{ t('settings.bskyAppPasswordsFailed') }}</p>
-						<p v-else-if="!blueskyAppPasswords.supported" class="a-settings__hint">{{ t('settings.bskyAppPasswordsUnsupported') }}</p>
-						<template v-else>
-							<ul v-if="blueskyAppPasswords.passwords.length > 0" class="a-settings__session-list">
-								<li v-for="password in blueskyAppPasswords.passwords" :key="password.name" class="a-settings__session">
-									<span class="a-settings__session-id">
-										<strong>{{ password.name }}</strong>
-										<small v-if="password.created_at !== ''"> · {{ t('settings.bskySessionSignedIn', { created: relativeTime(password.created_at) }) }}</small>
-									</span>
-									<button
-										type="button"
-										class="a-btn a-btn--ghost a-btn--small"
-										:disabled="blueskyCredentialBusy"
-										@click="revokeBlueskyAppPassword(password.name)"
-									>
-										{{ blueskyCredentialBusy ? t('settings.bskyAppPasswordRevoking') : t('settings.bskyAppPasswordRevoke') }}
-									</button>
-								</li>
-							</ul>
-							<p v-else class="a-settings__hint">{{ t('settings.bskyAppPasswordEmpty') }}</p>
-							<form class="a-settings__bluesky" @submit.prevent="createBlueskyAppPassword">
-								<label class="a-settings__field">
-									<span>{{ t('settings.bskyAppPasswordName') }}</span>
-									<input v-model="blueskyAppPasswordName" type="text" maxlength="64" required>
-								</label>
-								<button type="submit" class="a-btn a-btn--ghost a-btn--small" :disabled="blueskyCredentialBusy || blueskyAppPasswordName.trim() === ''">
-									{{ t('settings.bskyAppPasswordCreate') }}
-								</button>
-							</form>
-						</template>
-					</div>
-
-					<div class="a-settings__sender-policy">
-						<h3>{{ t('settings.bskySessionsTitle') }}</h3>
-						<p class="a-settings__hint">{{ t('settings.bskySessionsHint') }}</p>
-						<p v-if="blueskySessions === null" class="a-settings__hint">{{ t('settings.bskySessionsFailed') }}</p>
-						<p v-else-if="!blueskySessions.supported" class="a-settings__hint">{{ t('settings.bskySessionsUnsupported') }}</p>
-						<ul v-else-if="blueskySessions.sessions.length > 0" class="a-settings__session-list">
-							<li v-for="(session, index) in blueskySessions.sessions" :key="session.did ?? session.handle ?? index" class="a-settings__session">
-								<span class="a-settings__session-id">
-									<strong>{{ session.handle ?? session.did }}</strong>
-									<small v-if="session.current"> · {{ t('settings.bskySessionCurrent') }}</small>
-									<small v-else-if="!session.active"> · {{ t('settings.bskySessionThisDevice') }}</small>
-								</span>
-								<span class="a-settings__hint">
-									{{ session.created_at !== null ? t('settings.bskySessionSignedIn', { created: relativeTime(session.created_at) }) : '' }}
-									<template v-if="session.expires_at !== null"> · {{ t('settings.bskySessionExpires', { until: relativeTime(session.expires_at) }) }}</template>
-									<template v-if="session.last_seen_at !== null"> · {{ t('settings.bskySessionLastSeen', { seen: relativeTime(session.last_seen_at) }) }}</template>
-								</span>
+							<button
+								type="button"
+								class="a-btn a-btn--ghost a-btn--small"
+								:disabled="blueskyBusy"
+								@click="blueskyReconnecting = !blueskyReconnecting"
+							>
+								<AppIcon name="refresh" :size="15" />
+								{{ t('settings.bskyReconnect') }}
+							</button>
+							<button
+								type="button"
+								class="a-btn a-btn--ghost a-btn--small"
+								:class="{ 'a-btn--danger': blueskyConfirmDisconnect }"
+								:disabled="blueskyBusy"
+								@click="disconnectBluesky"
+							>
+								<AppIcon :name="blueskyBusy ? 'refresh' : 'x'" :size="15" :class="{ 'a-spin': blueskyBusy }" />
+								{{ blueskyConfirmDisconnect ? t('settings.confirmDisconnect') : t('settings.disconnect') }}
+							</button>
+						</div>
+						<ul v-if="blueskyDiagnostics?.checks" class="a-settings__diagnostics">
+							<li
+								v-for="entry in blueskyCheckEntries"
+								:key="entry.check?.code ?? entry.check?.detail ?? entry.kind"
+								:class="{ 'a-settings__diagnostics--failed': entry.check?.ok === false }"
+							>
+								<AppIcon :name="entry.check?.ok ? 'check' : 'alert'" :size="14" />
+								<span>{{ blueskyCheckLabel(entry.kind, entry.check) }}</span>
+							</li>
+							<li v-if="blueskyDiagnostics.handle_verified === true">
+								<AppIcon name="check" :size="14" />
+								<span>{{ t('settings.bskyHandleVerified') }}</span>
 							</li>
 						</ul>
-						<p v-else class="a-settings__hint">{{ t('settings.bskySessionsEmpty') }}</p>
-					</div>
-				</div>
 
-				<form v-if="!bluesky.connected || blueskyReconnecting" class="a-settings__bluesky" @submit.prevent="submitBlueskyConnect">
-					<p v-if="blueskyReconnecting" class="a-settings__hint">{{ t('settings.bskyReconnectHint') }}</p>
-					<fieldset class="a-settings__fieldset">
-						<legend>{{ t('settings.bskyAppPassword') }}</legend>
-						<label class="a-settings__choice a-settings__choice--inline">
-							<input v-model="blueskyAuthMethod" type="radio" name="bsky-method" value="oauth">
-							<span>{{ t('settings.bskyMethodOAuth') }}</span>
+						<div v-if="blueskyNewSecret !== null" class="a-atproto__panel a-atproto__panel--stack">
+							<h3>{{ t('settings.bskyAppPasswordCreatedTitle') }}</h3>
+							<p class="a-settings__hint">{{ t('settings.bskyAppPasswordCreatedHint') }}</p>
+							<p class="a-settings__verify-record">
+								<code>{{ blueskyNewSecret.password }}</code>
+								<button type="button" class="a-btn a-btn--ghost a-btn--small" @click="copyBlueskySecret">
+									{{ t('settings.bskyAppPasswordCopy') }}
+								</button>
+							</p>
+							<button type="button" class="a-btn a-btn--ghost a-btn--small" @click="blueskyNewSecret = null">
+								{{ t('settings.bskyAppPasswordDismiss') }}
+							</button>
+						</div>
+
+						<details class="a-atproto__details">
+							<summary>
+								<AppIcon name="key" :size="16" />
+								<span>{{ t('settings.bskyAdvanced') }}</span>
+								<AppIcon name="chevronDown" :size="15" class="a-atproto__chevron" />
+							</summary>
+							<div class="a-atproto__details-body">
+								<div class="a-atproto__panel a-atproto__panel--stack">
+									<strong>{{ t('settings.bskyAppPasswordsTitle') }}</strong>
+									<p class="a-settings__hint">{{ t('settings.bskyAppPasswordsHint') }}</p>
+									<p v-if="blueskyAppPasswords === null" class="a-settings__hint">{{ blueskyDetailsBusy ? t('settings.bskyAppPasswordsLoading') : t('settings.bskyAppPasswordsFailed') }}</p>
+									<p v-else-if="!blueskyAppPasswords.supported" class="a-settings__hint">{{ t('settings.bskyAppPasswordsUnsupported') }}</p>
+									<template v-else>
+										<ul v-if="blueskyAppPasswords.passwords.length > 0" class="a-settings__session-list">
+											<li v-for="password in blueskyAppPasswords.passwords" :key="password.name" class="a-settings__session">
+												<span class="a-settings__session-id">
+													<strong>{{ password.name }}</strong>
+													<small v-if="password.created_at !== ''"> · {{ t('settings.bskySessionSignedIn', { created: relativeTime(password.created_at) }) }}</small>
+												</span>
+												<button
+													type="button"
+													class="a-btn a-btn--ghost a-btn--small"
+													:disabled="blueskyCredentialBusy"
+													@click="revokeBlueskyAppPassword(password.name)"
+												>
+													{{ blueskyCredentialBusy ? t('settings.bskyAppPasswordRevoking') : t('settings.bskyAppPasswordRevoke') }}
+												</button>
+											</li>
+										</ul>
+										<p v-else class="a-settings__hint">{{ t('settings.bskyAppPasswordEmpty') }}</p>
+										<form class="a-atproto__inline-form" @submit.prevent="createBlueskyAppPassword">
+											<label class="a-settings__field">
+												<span>{{ t('settings.bskyAppPasswordName') }}</span>
+												<input v-model="blueskyAppPasswordName" type="text" maxlength="64" required>
+											</label>
+											<button type="submit" class="a-btn a-btn--ghost a-btn--small" :disabled="blueskyCredentialBusy || blueskyAppPasswordName.trim() === ''">
+												{{ t('settings.bskyAppPasswordCreate') }}
+											</button>
+										</form>
+									</template>
+								</div>
+
+								<div class="a-atproto__panel a-atproto__panel--stack">
+									<strong>{{ t('settings.bskySessionsTitle') }}</strong>
+									<p class="a-settings__hint">{{ t('settings.bskySessionsHint') }}</p>
+									<p v-if="blueskySessions === null" class="a-settings__hint">{{ blueskyDetailsBusy ? t('settings.bskySessionsLoading') : t('settings.bskySessionsFailed') }}</p>
+									<p v-else-if="!blueskySessions.supported" class="a-settings__hint">{{ t('settings.bskySessionsUnsupported') }}</p>
+									<ul v-else-if="blueskySessions.sessions.length > 0" class="a-settings__session-list">
+										<li v-for="(session, index) in blueskySessions.sessions" :key="session.did ?? session.handle ?? index" class="a-settings__session">
+											<span class="a-settings__session-id">
+												<strong>{{ session.handle ?? session.did }}</strong>
+												<small v-if="session.current"> · {{ t('settings.bskySessionCurrent') }}</small>
+												<small v-else-if="!session.active"> · {{ t('settings.bskySessionThisDevice') }}</small>
+											</span>
+											<span class="a-settings__hint">
+												{{ session.created_at !== null ? t('settings.bskySessionSignedIn', { created: relativeTime(session.created_at) }) : '' }}
+												<template v-if="session.expires_at !== null"> · {{ t('settings.bskySessionExpires', { until: relativeTime(session.expires_at) }) }}</template>
+												<template v-if="session.last_seen_at !== null"> · {{ t('settings.bskySessionLastSeen', { seen: relativeTime(session.last_seen_at) }) }}</template>
+											</span>
+										</li>
+									</ul>
+									<p v-else class="a-settings__hint">{{ t('settings.bskySessionsEmpty') }}</p>
+								</div>
+							</div>
+						</details>
+					</template>
+
+					<form v-if="(!bluesky.connected || blueskyReconnecting) && blueskyPublishEnabled" class="a-atproto__form" @submit.prevent="submitBlueskyConnect">
+						<p v-if="blueskyReconnecting" class="a-settings__hint">{{ t('settings.bskyReconnectHint') }}</p>
+						<fieldset class="a-settings__fieldset">
+							<legend>{{ t('settings.bskyMethodLegend') }}</legend>
+							<label class="a-atproto__method" :class="{ 'a-atproto__method--active': blueskyAuthMethod === 'oauth' }">
+								<input v-model="blueskyAuthMethod" type="radio" name="bsky-method" value="oauth">
+								<span>
+									<strong>{{ t('settings.bskyMethodOAuth') }}</strong>
+									<small>{{ t('settings.bskyMethodOAuthHint') }}</small>
+								</span>
+							</label>
+							<label class="a-atproto__method" :class="{ 'a-atproto__method--active': blueskyAuthMethod === 'app_password' }">
+								<input v-model="blueskyAuthMethod" type="radio" name="bsky-method" value="app_password">
+								<span>
+									<strong>{{ t('settings.bskyMethodAppPassword') }}</strong>
+									<small>{{ t('settings.bskyMethodAppPasswordHint') }}</small>
+								</span>
+							</label>
+						</fieldset>
+						<label class="a-settings__field">
+							<span>{{ t('settings.handle') }}</span>
+							<input
+								v-model="blueskyHandle"
+								type="text"
+								inputmode="url"
+								autocomplete="username"
+								placeholder="name.bsky.social"
+								required
+								spellcheck="false"
+							>
+							<small>{{ t('settings.blueskyHandleHint') }}</small>
 						</label>
-						<label class="a-settings__choice a-settings__choice--inline">
-							<input v-model="blueskyAuthMethod" type="radio" name="bsky-method" value="app_password">
-							<span>{{ t('settings.bskyMethodAppPassword') }}</span>
+						<label v-if="blueskyAuthMethod === 'app_password'" class="a-settings__field">
+							<span>{{ t('settings.bskyAppPassword') }}</span>
+							<input
+								v-model="blueskyAppPasswordInput"
+								type="password"
+								autocomplete="off"
+								required
+							>
+							<small>{{ t('settings.bskyAppPasswordHint') }}</small>
 						</label>
-					</fieldset>
-					<label class="a-settings__field">
-						<span>{{ t('settings.handle') }}</span>
-						<input
-							v-model="blueskyHandle"
-							type="text"
-							inputmode="url"
-							autocomplete="username"
-							placeholder="name.bsky.social"
-							required
+						<button
+							type="submit"
+							class="a-btn a-btn--primary a-btn--small"
+							:disabled="blueskyBusy || blueskyCredentialBusy || (blueskyAuthMethod === 'app_password' && blueskyAppPasswordInput === '')"
 						>
-					</label>
-					<label v-if="blueskyAuthMethod === 'app_password'" class="a-settings__field">
-						<span>{{ t('settings.bskyAppPassword') }}</span>
-						<input
-							v-model="blueskyAppPasswordInput"
-							type="password"
-							autocomplete="off"
-							required
-						>
-						<small>{{ t('settings.bskyAppPasswordHint') }}</small>
-					</label>
-					<button
-						type="submit"
-						class="a-btn a-btn--primary a-btn--small"
-						:disabled="blueskyBusy || blueskyCredentialBusy || (blueskyAuthMethod === 'app_password' && blueskyAppPasswordInput === '')"
-					>
-						<AppIcon :name="blueskyBusy || blueskyCredentialBusy ? 'refresh' : 'plus'" :size="15" :class="{ 'a-spin': blueskyBusy || blueskyCredentialBusy }" />
-						{{ blueskyBusy || blueskyCredentialBusy
-							? (blueskyAuthMethod === 'app_password' ? t('common.working') : t('settings.openingBsky'))
-							: (blueskyReconnecting ? t('settings.bskyReconnect') : t('settings.continueBsky')) }}
-					</button>
-				</form>
+							<AppIcon :name="blueskyBusy || blueskyCredentialBusy ? 'refresh' : 'plus'" :size="15" :class="{ 'a-spin': blueskyBusy || blueskyCredentialBusy }" />
+							{{ blueskyBusy || blueskyCredentialBusy
+								? (blueskyAuthMethod === 'app_password' ? t('common.working') : t('settings.openingBsky'))
+								: (blueskyReconnecting ? t('settings.bskyReconnect') : (blueskyAuthMethod === 'app_password' ? t('settings.bskyConnectAction') : t('settings.continueBsky'))) }}
+						</button>
+					</form>
+					<p v-else-if="!bluesky.connected && !blueskyPublishEnabled" class="a-settings__hint">
+						{{ t('settings.publishDisabledHint') }}
+					</p>
+				</div>
 			</section>
 
 			<section class="a-settings__section">

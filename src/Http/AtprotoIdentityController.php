@@ -169,7 +169,7 @@ final class AtprotoIdentityController
         }
 
         $body = json_decode($request->body, true);
-        $handle = is_array($body) && is_string($body['handle'] ?? null) ? trim($body['handle']) : '';
+        $handle = is_array($body) && is_string($body['handle'] ?? null) ? strtolower(ltrim(trim($body['handle']), '@')) : '';
         $identity = $this->runtime->federation->pds->createIdentity($userId, $handle === '' ? null : $handle);
 
         return Response::json(['identity' => $identity], 201);

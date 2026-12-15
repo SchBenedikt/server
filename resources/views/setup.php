@@ -248,55 +248,75 @@ declare(strict_types=1);
 
             <h2><span class="setup-step" aria-hidden="true">3</span> Bluesky &amp; AT Protocol (optional)</h2>
             <p class="muted">
-                Members can link an existing Bluesky account at any time in
-                Settings — no decision is needed now. Enable the built-in
-                AT Protocol PDS only if this instance should issue its own
-                identities; that needs a wildcard DNS record for the handle
-                domain and cannot be undone without breaking those identities.
+                Members can connect an existing Bluesky account at any time in
+                Settings — no decision is needed now, and linking works without
+                a PDS. Turn on the built-in PDS only if this instance should
+                also issue its own AT Protocol identities (DIDs and handles).
             </p>
-            <label for="setup-atproto-pds">
-                <input
-                    id="setup-atproto-pds"
-                    name="atproto_pds"
-                    type="checkbox"
-                    value="1"
-                    <?= ($values['atproto_pds'] ?? '') !== '' ? 'checked' : '' ?>
-                >
-                Host the native AT Protocol PDS on this instance
-            </label>
-            <?php if (isset($errors['atproto_pds'])): ?>
-                <p class="error" role="alert"><?= $escape($errors['atproto_pds']) ?></p>
-            <?php endif; ?>
 
-            <label for="setup-atproto-handle-domain">Handle domain</label>
-            <input
-                id="setup-atproto-handle-domain"
-                name="atproto_pds_handle_domain"
-                type="text"
-                maxlength="253"
-                placeholder="<?= $escape((string) (parse_url($values['url'], PHP_URL_HOST) ?: 'localhost')) ?>"
-                value="<?= $escape($values['atproto_pds_handle_domain']) ?>"
-                autocomplete="off"
-            >
-            <p class="muted">Defaults to the instance domain; member handles are issued as name@handle-domain.</p>
-            <?php if (isset($errors['atproto_pds_handle_domain'])): ?>
-                <p class="error" role="alert"><?= $escape($errors['atproto_pds_handle_domain']) ?></p>
-            <?php endif; ?>
+            <div class="setup-group">
+                <label class="setup-toggle" for="setup-atproto-pds">
+                    <input
+                        id="setup-atproto-pds"
+                        name="atproto_pds"
+                        type="checkbox"
+                        value="1"
+                        <?= ($values['atproto_pds'] ?? '') !== '' ? 'checked' : '' ?>
+                    >
+                    <span>
+                        <strong>Host the native AT Protocol PDS on this instance</strong>
+                        <small>
+                            Issues member handles under your domain and stores
+                            their repositories here. Needs a public HTTPS origin,
+                            DNS control for the handle domain and a matching TLS
+                            certificate. Identities cannot move to another host
+                            without exporting their rotation key first.
+                        </small>
+                    </span>
+                </label>
+                <?php if (isset($errors['atproto_pds'])): ?>
+                    <p class="error" role="alert"><?= $escape($errors['atproto_pds']) ?></p>
+                <?php endif; ?>
 
-            <label for="setup-atproto-plc">PLC directory</label>
-            <input
-                id="setup-atproto-plc"
-                name="atproto_plc_url"
-                type="url"
-                maxlength="255"
-                placeholder="https://plc.directory"
-                value="<?= $escape($values['atproto_plc_url']) ?>"
-                autocomplete="off"
-            >
-            <p class="muted">Leave empty to use the public PLC directory.</p>
-            <?php if (isset($errors['atproto_plc_url'])): ?>
-                <p class="error" role="alert"><?= $escape($errors['atproto_plc_url']) ?></p>
-            <?php endif; ?>
+                <div class="setup-subfields">
+                    <label for="setup-atproto-handle-domain">Handle domain</label>
+                    <input
+                        id="setup-atproto-handle-domain"
+                        name="atproto_pds_handle_domain"
+                        type="text"
+                        maxlength="253"
+                        placeholder="<?= $escape((string) (parse_url($values['url'], PHP_URL_HOST) ?: 'localhost')) ?>"
+                        value="<?= $escape($values['atproto_pds_handle_domain']) ?>"
+                        autocomplete="off"
+                    >
+                    <p class="muted">
+                        Defaults to the instance domain; member handles look like
+                        <code>name.handle-domain</code>. Point a wildcard DNS
+                        record for the handle domain at this instance and publish a
+                        <code>_atproto.&lt;handle&gt;</code> TXT record with the DID
+                        (or serve <code>/.well-known/atproto-did</code>) so Bluesky
+                        can verify each handle.
+                    </p>
+                    <?php if (isset($errors['atproto_pds_handle_domain'])): ?>
+                        <p class="error" role="alert"><?= $escape($errors['atproto_pds_handle_domain']) ?></p>
+                    <?php endif; ?>
+
+                    <label for="setup-atproto-plc">PLC directory</label>
+                    <input
+                        id="setup-atproto-plc"
+                        name="atproto_plc_url"
+                        type="url"
+                        maxlength="255"
+                        placeholder="https://plc.directory"
+                        value="<?= $escape($values['atproto_plc_url']) ?>"
+                        autocomplete="off"
+                    >
+                    <p class="muted">Leave empty to use the public PLC directory. Keep the default unless you run a private directory; a private directory breaks discovery for other hosts.</p>
+                    <?php if (isset($errors['atproto_plc_url'])): ?>
+                        <p class="error" role="alert"><?= $escape($errors['atproto_plc_url']) ?></p>
+                    <?php endif; ?>
+                </div>
+            </div>
 
             <h2><span class="setup-step" aria-hidden="true">4</span> First administrator</h2>
             <label for="setup-handle">Handle</label>
