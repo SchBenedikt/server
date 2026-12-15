@@ -90,6 +90,17 @@ onBeforeUnmount(() => {
 		</div>
 
 		<template v-else-if="overview">
+			<section
+				v-if="overview.diagnostics !== undefined && !overview.diagnostics.complete"
+				class="a-admin-card"
+				role="status"
+			>
+				<div class="a-form-error" role="alert">
+					<strong>{{ t('aov.diagnosticsIncomplete') }}</strong>
+					{{ t('aov.diagnosticsHint', { probes: overview.diagnostics.failed_probes.join(', ') }) }}
+				</div>
+			</section>
+
 			<section v-if="pendingChecklist.length > 0" class="a-admin-card a-admin-card--checklist">
 				<header class="a-admin-card__head">
 					<div>

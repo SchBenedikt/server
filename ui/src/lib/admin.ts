@@ -71,65 +71,68 @@ export interface WorkerStatus {
 	age_seconds: number | null;
 }
 
+/** A null count means the probe failed (unknown), never a silent zero. */
+export type StatCount = number | null;
+
 export interface QueueCounts {
-	pending: number;
-	running: number;
-	dead: number;
-	total: number;
+	pending: StatCount;
+	running: StatCount;
+	dead: StatCount;
+	total: StatCount;
 	oldest_pending: string | null;
 }
 
 export interface ScheduledCounts {
-	pending: number;
-	published: number;
-	failed: number;
-	cancelled: number;
+	pending: StatCount;
+	published: StatCount;
+	failed: StatCount;
+	cancelled: StatCount;
 }
 
 export interface AdminStats {
 	accounts: {
-		total: number;
-		active: number;
-		disabled: number;
-		admins: number;
-		admins_without_mfa: number;
-		new_7d: number;
+		total: StatCount;
+		active: StatCount;
+		disabled: StatCount;
+		admins: StatCount;
+		admins_without_mfa: StatCount;
+		new_7d: StatCount;
 	};
 	posts: {
-		total: number;
-		public: number;
-		replies: number;
-		today: number;
+		total: StatCount;
+		public: StatCount;
+		replies: StatCount;
+		today: StatCount;
 	};
 	media: {
-		attachments: number;
-		bytes: number;
+		attachments: StatCount;
+		bytes: StatCount;
 		blobs: number | null;
 		blob_bytes: number | null;
 		storage_driver: 'local' | 's3' | string;
 	};
 	federation: {
-		remote_posts: number;
-		remote_actors: number;
-		followers: number;
-		following: number;
-		blocked_actors: number;
-		peer_domains: number;
+		remote_posts: StatCount;
+		remote_actors: StatCount;
+		followers: StatCount;
+		following: StatCount;
+		blocked_actors: StatCount;
+		peer_domains: StatCount;
 	};
 	notifications: {
-		total: number;
-		unread: number;
+		total: StatCount;
+		unread: StatCount;
 	};
 	queue: QueueCounts;
 	reports: {
-		open: number;
-		total: number;
+		open: StatCount;
+		total: StatCount;
 	};
 	scheduled: ScheduledCounts;
 	errors: {
-		recent: number;
-		warnings: number;
-		failures: number;
+		recent: StatCount;
+		warnings: StatCount;
+		failures: StatCount;
 	};
 }
 
@@ -187,6 +190,10 @@ export interface ChecklistItem {
 
 export interface AdminOverview {
 	generated_at: string;
+	diagnostics?: {
+		complete: boolean;
+		failed_probes: string[];
+	};
 	stats: AdminStats;
 	health: HealthCheck[];
 	checklist: ChecklistItem[];
