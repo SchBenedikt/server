@@ -307,6 +307,8 @@ final class AtprotoStatusReport
     /**
      * Null means "probe failed" — the failure is recorded and the health
      * state becomes `unknown`; a real zero count stays zero.
+     *
+     * @param array<string, mixed> $parameters
      */
     private function count(string $sql, array $parameters = []): ?int
     {
