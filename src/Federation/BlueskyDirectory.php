@@ -313,6 +313,17 @@ final class BlueskyDirectory
             RemoteHttpTransport::JSON_ACCEPT,
         );
 
+        // The profile answer must identify as the resolved actor; a
+        // mismatched did would present (and attribute) somebody else.
+        $profileDid = $this->values->string($profile['did'] ?? null);
+        if ($profileDid !== null && $profileDid !== $actor) {
+            throw new RemoteDirectoryException(
+                'remote_actor_mismatch',
+                'The actor document does not identify the requested actor.',
+                502,
+            );
+        }
+
         $feedUrl = self::BSKY_APPVIEW . 'app.bsky.feed.getAuthorFeed?actor=' . rawurlencode($actor)
             . '&limit=30&filter=posts_no_replies';
         if ($cursor !== null && $cursor !== '') {
@@ -323,7 +334,7 @@ final class BlueskyDirectory
         return [
             'kind' => 'bluesky',
             'profile' => $this->profile($profile),
-            'posts' => $this->posts($feed),
+            'posts' => $this->posts($feed, $actor),
             'cursor' => is_string($feed['cursor'] ?? null) && $feed['cursor'] !== '' ? $feed['cursor'] : null,
         ];
     }
@@ -366,7 +377,7 @@ final class BlueskyDirectory
      *
      * @return list<array<string, mixed>>
      */
-    private function posts(array $feed): array
+    private function posts(array $feed, string $actorDid): array
     {
         $entries = $feed['feed'] ?? [];
         if (!is_array($entries)) {
@@ -376,6 +387,15 @@ final class BlueskyDirectory
         $posts = [];
         foreach ($entries as $entry) {
             if (!is_array($entry)) {
+                continue;
+            }
+
+            // An author feed belongs to one actor: an entry authored by a
+            // different DID is foreign content in this profile's page.
+            $authorDid = is_array($entry['post']['author'] ?? null)
+                ? $this->values->string($entry['post']['author']['did'] ?? null)
+                : null;
+            if ($authorDid !== null && $authorDid !== $actorDid) {
                 continue;
             }
 

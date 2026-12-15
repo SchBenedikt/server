@@ -667,6 +667,63 @@ final class RemoteDirectoryTest extends TestCase
         $this->directory->remotePost($uri);
     }
 
+    public function testBlueskyProfileForAnotherActorIsRefused(): void
+    {
+        $resolve = 'https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=bsky.test';
+        $profile = 'https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Aabc';
+
+        $this->http->json($resolve, ['did' => 'did:plc:abc']);
+        $this->http->json($profile, [
+            'did' => 'did:plc:mallory',
+            'handle' => 'mallory.bsky.test',
+            'displayName' => 'Mallory',
+        ]);
+
+        $this->expectException(RemoteDirectoryException::class);
+        $this->expectExceptionMessage('does not identify the requested actor');
+        $this->directory->lookup('bsky.app/profile/bsky.test');
+    }
+
+    public function testBlueskyFeedSkipsForeignAuthors(): void
+    {
+        $resolve = 'https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=bsky.test';
+        $profile = 'https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=did%3Aplc%3Aabc';
+        $feed = 'https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor=did%3Aplc%3Aabc'
+            . '&limit=30&filter=posts_no_replies';
+
+        $this->http->json($resolve, ['did' => 'did:plc:abc']);
+        $this->http->json($profile, [
+            'did' => 'did:plc:abc',
+            'handle' => 'bsky.test',
+            'displayName' => 'Bluesky Test',
+        ]);
+        $this->http->json($feed, [
+            'feed' => [
+                [
+                    'post' => [
+                        'uri' => 'at://did:plc:abc/app.bsky.feed.post/own',
+                        'author' => ['did' => 'did:plc:abc', 'handle' => 'bsky.test'],
+                        'record' => ['text' => 'own post', 'createdAt' => '2026-02-02T00:00:00Z'],
+                    ],
+                ],
+                [
+                    'post' => [
+                        'uri' => 'at://did:plc:mallory/app.bsky.feed.post/foreign',
+                        'author' => ['did' => 'did:plc:mallory', 'handle' => 'mallory.bsky.test'],
+                        'record' => ['text' => 'foreign post', 'createdAt' => '2026-02-02T01:00:00Z'],
+                    ],
+                ],
+            ],
+        ]);
+
+        $result = $this->directory->lookup('bsky.app/profile/bsky.test');
+
+        self::assertSame(
+            ['at://did:plc:abc/app.bsky.feed.post/own'],
+            array_column($result['posts'], 'id'),
+        );
+    }
+
     public function testRemoteCountsUsesTheMastodonStatusEndpoint(): void
     {
         $this->http->json('https://mastodon.test/api/v1/statuses/123', [
