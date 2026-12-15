@@ -58,7 +58,7 @@ final class AdminCutoverTest extends TestCase
         $status = $server->send('GET', '/api/v1/host/admin/cutover', ['cookies' => $adminSession['cookies']]);
         self::assertSame(200, $status->status);
         $body = json_decode($status->body, true, 512, JSON_THROW_ON_ERROR);
-        self::assertSame(23, $body['version']);
+        self::assertSame(24, $body['version']);
         self::assertSame('pass', $body['validation']);
         self::assertSame([], $body['violations']);
         self::assertSame([], $body['omitted']);
@@ -92,7 +92,7 @@ final class AdminCutoverTest extends TestCase
         self::assertSame(200, $download->status);
         self::assertStringContainsString('cutover-export.json', $download->headers['Content-Disposition'] ?? '');
         $document = json_decode($download->body, true, 512, JSON_THROW_ON_ERROR);
-        self::assertSame(23, $document['version']);
+        self::assertSame(24, $document['version']);
         self::assertSame('post-1', $document['posts'][0]['id']);
         self::assertSame($admin->id, $document['accounts'][2]['local_user_id'] ?? $document['accounts'][0]['local_user_id']);
     }
