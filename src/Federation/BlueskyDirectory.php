@@ -206,9 +206,26 @@ final class BlueskyDirectory
             );
         }
 
+        // The AppView answer must identify as the requested post; serving
+        // a different post's thread under this URI would misattribute
+        // content and counts to the requested link.
+        if ((string) ($post['id'] ?? '') !== trim($uri)) {
+            throw new RemoteDirectoryException(
+                'remote_post_mismatch',
+                'The document does not identify the requested post.',
+                502,
+            );
+        }
+
         $parent = isset($thread['parent']['post']) && is_array($thread['parent']['post'])
             ? $this->post($thread['parent']['post'])
             : null;
+        if ($parent !== null) {
+            $parentUri = $this->replyParent(is_array($thread['post']['record'] ?? null) ? $thread['post']['record'] : []);
+            if ($parentUri !== null && (string) ($parent['id'] ?? '') !== $parentUri) {
+                $parent = null;
+            }
+        }
 
         $replies = [];
         $this->collectReplies($thread['replies'] ?? null, $replies);
