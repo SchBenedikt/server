@@ -131,6 +131,10 @@ export interface Poll {
     expires_at: string;
     votes_count: number;
     voters_count: number;
+    /** Present on the vote response when the viewer has voted. */
+    voted?: boolean;
+    /** The viewer's own option positions when `voted` is set. */
+    own_votes?: number[];
 }
 /**
  * The core post shape, including the optional presentation fields a host

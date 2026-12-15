@@ -1,5 +1,5 @@
 import type { HostBridge } from './host-bridge.js';
-import type { Account, AtprotoFeedGenerator, AtprotoFeedPage, AtprotoFeedSubscription, CreatePostInput, NotificationPage, Post, Relationship, TimelinePage, UiCapabilitiesReport } from './types.js';
+import type { Account, AtprotoFeedGenerator, AtprotoFeedPage, AtprotoFeedSubscription, CreatePostInput, NotificationPage, Poll, Post, Relationship, TimelinePage, UiCapabilitiesReport } from './types.js';
 export declare const DEFAULT_TIMELINE_LIMIT = 20;
 export declare const MAX_TIMELINE_LIMIT = 40;
 export declare const DEFAULT_NOTIFICATION_LIMIT = 20;
@@ -53,6 +53,13 @@ export declare class CoreApi {
      */
     capabilities(): Promise<UiCapabilitiesReport>;
     createPost(input: CreatePostInput): Promise<Post>;
+    /**
+     * Vote in a local poll. The core validates the positions (range,
+     * duplicates, single vs multiple choice) and answers the updated
+     * poll projection with `voted`/`own_votes` merged in; an identical
+     * retry is idempotent there, so callers may simply retry.
+     */
+    votePoll(postId: string, choices: number[]): Promise<Poll>;
     /**
      * Saved feed subscriptions for the linked AT identity. Passing
      * `accountDid` scopes the list to that identity; omitting it returns
