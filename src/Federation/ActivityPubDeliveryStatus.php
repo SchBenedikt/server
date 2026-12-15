@@ -84,16 +84,23 @@ final readonly class ActivityPubDeliveryStatus
 	{
 		$database = $db ?? $this->db;
 		$noteId = $this->activities->noteIdFor($postId);
+		// Prefilter in SQL on the note id: payloads are stored with
+		// unescaped slashes, so the id appears literally. This keeps the
+		// status of one post from transferring and decoding every delivery
+		// payload the account has ever queued; the structural check below
+		// still verifies each candidate before it counts.
+		$notePattern = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $noteId) . '%';
 		$matching = [];
 		$cursorTime = null;
 		$cursorId = null;
 		do {
 			$sql = 'SELECT id, payload, attempts, dead_at, available_at FROM social_job'
-				. ' WHERE type = :type AND subject_type = :subject_type AND subject_id = :user_id';
+				. " WHERE type = :type AND subject_type = :subject_type AND subject_id = :user_id AND payload LIKE :note_pattern ESCAPE '\\'";
 			$params = [
 				'type' => JobType::FEDERATION_DELIVER,
 				'subject_type' => 'account',
 				'user_id' => $userId,
+				'note_pattern' => $notePattern,
 			];
 			if ($cursorTime !== null && $cursorId !== null) {
 				$sql .= ' AND (available_at < :cursor_time_before OR (available_at = :cursor_time_equal AND id < :cursor_id))';
