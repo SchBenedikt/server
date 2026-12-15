@@ -14,6 +14,8 @@ use AlohaSocial\Core\Domain\Atproto\PdoAtprotoPublicationRepository;
 use AlohaSocial\Core\Domain\Atproto\Pds\PdoPdsRepository;
 use AlohaSocial\Core\Domain\Collection\PdoMediaCollectionRepository;
 use AlohaSocial\Core\Domain\Federation\PdoActivityLog;
+use AlohaSocial\Core\Domain\Federation\PdoRemotePollRepository;
+use AlohaSocial\Core\Domain\Federation\PdoRemotePollVoteRepository;
 use AlohaSocial\Core\Domain\Federation\PdoRemotePostRepository;
 use AlohaSocial\Core\Domain\Federation\PdoAccountMoveRepository;
 use AlohaSocial\Core\Domain\Federation\PdoBlockRepository;
@@ -109,6 +111,8 @@ final class CutoverRunnerFactory
             atprotoInbound: new PdoAtprotoInboundRepository($database),
             accountMoves: new PdoAccountMoveRepository($database),
             remotePosts: new PdoRemotePostRepository($database),
+            remotePolls: new PdoRemotePollRepository($database),
+            remotePollVotes: new PdoRemotePollVoteRepository($database),
         );
     }
 
