@@ -9,6 +9,28 @@ installs `createAlohaUi`, `ui/src/bridge.ts` implements `HostBridge`, and
 `PostCard.vue`/`ComposerModal.vue` call `useHostBridge()` for the pieces
 the shared contract covers.
 
+## Adoption status (2026-12-14)
+
+Adopted from `@alohasocial/ui`: the `HostBridge` contract and types
+(`ui/src/bridge.ts`, `ui/src/lib/api.ts`, `ui/src/lib/admin.ts`), the
+`createAlohaUi` plugin and `useHostBridge()` (`ui/src/main.ts`,
+`ui/src/App.vue`, `ui/src/components/PostCard.vue`,
+`ui/src/components/ComposerModal.vue`), the shared error shapes, and
+`style.css`.
+
+Deliberately **not** adopted: every shared component (`PostCard`,
+`PostComposer`, `PublicTimeline`, `PostDetail`, `ActorHeader`,
+`NotificationList`), every shared composable (`usePublicTimeline`,
+`usePostDetail`, `useActorProfile`, `useNotifications`, `useComposer`,
+`useCapabilities`) and the shared `CoreApi` client. Those form the
+portable read-only/write slice for the Nextcloud host and the core demo
+screens; each standalone surface below is a strict superset that needs
+projections the shared types deliberately do not carry (Mastodon-surface
+account/status embeds, sender requests, conversation controls, live
+updates, feed markers). Adopting a composable here would mean switching
+a view to the minimal core projections and losing product features, so
+the shared screens stay Nextcloud/demo-only by decision, not by neglect.
+
 ## Post card
 
 | Capability | Shared `PostCard.vue` | Standalone `PostCard.vue` |
@@ -51,6 +73,8 @@ HostBridge capabilities first.
 
 Verdict: **keep standalone**. The shared timeline covers the anonymous
 public slice only; standalone feeds are viewer-scoped and live.
+`usePublicTimeline` targets the shared `Post`/`PostCard` types, which the
+standalone feed does not render.
 
 ## Notifications
 
@@ -59,11 +83,14 @@ public slice only; standalone feeds are viewer-scoped and live.
 | List, pagination, actor/post links | yes | yes (+ type icons/tones, grouping, sender requests accept/dismiss, per-conversation mute, dismiss/clear-all, unread badge) |
 
 Verdict: **keep standalone**; shared list is a subset. Sender-policy and
-conversation controls are host/community features.
+conversation controls are host/community features. The shared
+`Notification` type carries no account/status projection, so the
+standalone reads the Mastodon surface for actor names, avatars and post
+previews; `useNotifications` would regress those.
 
 ## API client
 
-| | Shared `core-api.ts` + composables | Standalone `ui/src/lib/api.ts` (~580 lines) |
+| | Shared `core-api.ts` + composables | Standalone `ui/src/lib/api.ts` (~4,400 lines) |
 | --- | --- | --- |
 | Scope | core contract read paths (public timeline, post detail, notifications, composer create) | full host surface: auth, preferences, drafts, scheduled posts, collections, starter packs, stories, memories, archives, filters, lists, mutes/blocks, follow requests, admin, AT Protocol identity, reports, import/export, live updates |
 
