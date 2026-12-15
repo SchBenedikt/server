@@ -200,8 +200,8 @@
         const data = await api('GET', '/settings');
         return '<section class="admin-section"><h2>Instance settings</h2>'
             + '<p class="admin-lead">Written to <code>' + esc(data.core.env_file) + '</code>. Most changes apply on the next request; a container restart is needed for the core runtime.</p>'
-            + '<form id="settings-form" class="admin-form admin-split">'
-            + '<div><fieldset><legend>Registration</legend>'
+            + '<form id="settings-form" class="admin-form">'
+            + '<div class="admin-split"><div><fieldset><legend>Registration</legend>'
             + '<label class="admin-check"><input type="checkbox" name="registrations"' + (data.registrations.enabled ? ' checked' : '') + '> Allow public registration</label>'
             + '<label class="admin-check"><input type="checkbox" name="registration_approval"' + (data.registrations.approval ? ' checked' : '') + '> Require administrator approval</label>'
             + '</fieldset><fieldset><legend>Core dependency</legend>'
@@ -214,7 +214,7 @@
             + '<label>Handle domain<input name="atproto_pds_handle_domain" value="' + esc(data.atproto.handle_domain) + '"></label>'
             + '<label>PLC directory<input name="atproto_plc_url" value="' + esc(data.atproto.plc_url) + '"></label>'
             + '<small>Members can then create their own did:plc identity and handle, not only link Bluesky.</small>'
-            + '</fieldset><button class="admin-button" type="submit">Save settings</button></div></form></section>';
+            + '</fieldset></div></div><button class="admin-button" type="submit">Save settings</button></form></section>';
     }
 
     async function cutover() {
