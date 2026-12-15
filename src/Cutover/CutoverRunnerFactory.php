@@ -14,6 +14,7 @@ use AlohaSocial\Core\Domain\Atproto\PdoAtprotoPublicationRepository;
 use AlohaSocial\Core\Domain\Atproto\Pds\PdoPdsRepository;
 use AlohaSocial\Core\Domain\Collection\PdoMediaCollectionRepository;
 use AlohaSocial\Core\Domain\Federation\PdoActivityLog;
+use AlohaSocial\Core\Domain\Federation\PdoAccountMoveRepository;
 use AlohaSocial\Core\Domain\Federation\PdoBlockRepository;
 use AlohaSocial\Core\Domain\Federation\PdoFollowerRepository;
 use AlohaSocial\Core\Domain\Federation\PdoFollowingRepository;
@@ -105,6 +106,7 @@ final class CutoverRunnerFactory
             recommendations: new PdoRecommendationRepository($database),
             atprotoPublications: new PdoAtprotoPublicationRepository($database),
             atprotoInbound: new PdoAtprotoInboundRepository($database),
+            accountMoves: new PdoAccountMoveRepository($database),
         );
     }
 
