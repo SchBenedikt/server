@@ -1,9 +1,10 @@
-import type { Post, PostVisibility } from '../types.js';
+import type { Attachment, Post, PostVisibility } from '../types.js';
 declare const _default: import("vue").DefineComponent<{
     inReplyToId?: string | null;
     quotedPostId?: string | null;
     defaultVisibility?: PostVisibility;
     defaultRecipientIds?: string[];
+    defaultAttachments?: Attachment[];
 }, {}, {}, {}, {}, import("vue").ComponentOptionsMixin, import("vue").ComponentOptionsMixin, {
     created: (post: Post) => any;
     cancelReply: () => any;
@@ -13,6 +14,7 @@ declare const _default: import("vue").DefineComponent<{
     quotedPostId?: string | null;
     defaultVisibility?: PostVisibility;
     defaultRecipientIds?: string[];
+    defaultAttachments?: Attachment[];
 }> & Readonly<{
     onCreated?: (post: Post) => any;
     onCancelReply?: () => any;
@@ -22,5 +24,6 @@ declare const _default: import("vue").DefineComponent<{
     quotedPostId: string | null;
     defaultVisibility: PostVisibility;
     defaultRecipientIds: string[];
+    defaultAttachments: Attachment[];
 }, {}, {}, {}, string, import("vue").ComponentProvideOptions, false, {}, any>;
 export default _default;
