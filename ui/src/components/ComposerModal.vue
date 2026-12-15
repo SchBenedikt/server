@@ -1128,7 +1128,7 @@ async function submit(): Promise<void> {
 
 				<div v-if="showPoll && !isEdit" class="a-composer__extras">
 					<div class="a-composer__extras-head">
-						<AppIcon name="hash" :size="16" />
+						<AppIcon name="chart" :size="16" />
 						<strong>{{ t('composer.pollTitle') }}</strong>
 						<button type="button" class="a-btn a-btn--ghost a-btn--small" @click="showPoll = false">
 							{{ t('common.remove') }}
@@ -1335,7 +1335,7 @@ async function submit(): Promise<void> {
 							:title="t('composer.pollTitle')"
 							@click="togglePoll"
 							>
-							<AppIcon name="hash" :size="20" />
+							<AppIcon name="chart" :size="20" />
 						</button>
 						<button
 							v-if="!isEdit && !isQuote && !isDirect && !isRemoteReply"
