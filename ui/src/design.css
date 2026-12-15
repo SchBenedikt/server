@@ -3130,6 +3130,53 @@ dialog.a-modal .a-modal__panel,
 	font-size: 20px;
 }
 
+/* ------------------------------------------------------------------ timeline geometry */
+
+/* One central reading column with hairline separators instead of
+   floating cards: posts sit flush, stack without gaps, and the
+   column itself is bounded by hairlines. Actions distribute in
+   equal columns across the post width. */
+@media (min-width: 701px) {
+	.a-page {
+		border-inline: 1px solid var(--a-border);
+	}
+}
+
+.aloha-root .a-feed__list,
+.aloha-root .a-feed--cards .a-feed__list {
+	gap: 0;
+}
+
+.a-feed--cards .a-post,
+.a-feed__list > li .a-post,
+.a-post {
+	border: 0;
+	border-bottom: 1px solid var(--a-border);
+	border-radius: 0;
+	padding: 12px 16px;
+	background: transparent;
+}
+
+.a-feed--cards .a-post:hover,
+.a-feed__list > li .a-post:hover,
+.a-post:hover {
+	background: var(--a-hover);
+	box-shadow: none;
+}
+
+.a-post--boost {
+	border: 0;
+	border-bottom: 1px solid var(--a-border);
+}
+
+.a-post__actions {
+	max-width: none;
+}
+
+.a-post__action {
+	flex: 1 1 0;
+}
+
 /* ------------------------------------------------------------------ a11y */
 
 @media (prefers-reduced-motion: reduce) {
