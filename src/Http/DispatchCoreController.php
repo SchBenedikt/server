@@ -31,6 +31,8 @@ use AlohaSocial\Server\Bootstrap\Runtime;
  */
 final class DispatchCoreController
 {
+    private readonly HostResponses $responses;
+
     private const MUTATING_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
     public function __construct(
@@ -51,7 +53,9 @@ final class DispatchCoreController
         private readonly HostAccountController $hostAccount,
         private readonly AdminApiController $adminApi,
         private readonly CommunityApiController $communityApi,
+        ?HostResponses $responses = null,
     ) {
+        $this->responses = $responses ?? new HostResponses($runtime);
     }
 
     /**
@@ -252,7 +256,7 @@ final class DispatchCoreController
                 // must be sent to the login page, not shown a misleading 403
                 // after the instance moves to a real domain and its old
                 // cookie can no longer identify the administrator.
-                return $session?->account === null ? $this->redirect('/login?next=%2Fadmin') : $this->page('error', [
+                return $session?->account === null ? $this->responses->redirect('/login?next=%2Fadmin') : $this->responses->page('error', [
                     'message' => 'This page is reserved for the administration.',
                 ], 'No access', 403);
             }
@@ -286,7 +290,7 @@ final class DispatchCoreController
 
         $protocolEndpoint = in_array($request->path, ['/api/v1/apps', '/oauth/token', '/oauth/revoke'], true);
         if (!$protocolEndpoint && $sessionWins && in_array($request->method, self::MUTATING_METHODS, true)) {
-            $token = $this->csrfToken($request);
+            $token = $this->responses->csrfToken($request);
             if (!$this->runtime->accountsAuth->sessions->csrfMatches($session, $token)) {
                 return Response::json(
                     [
@@ -386,117 +390,4 @@ final class DispatchCoreController
         return $value;
     }
 
-    /**
-     * @param array<string, mixed> $data
-     * @param array<string, mixed> $overrides
-     */
-    private function page(
-        string $template,
-        array $data,
-        string $title,
-        int $status = 200,
-        ?SessionIssue $issue = null,
-        array $overrides = [],
-    ): Response {
-        $data['title'] = $title;
-        $data['instance'] = $data['instance'] ?? $this->runtime->config->instanceName;
-        $data['content'] = $this->runtime->view->render($template, $data);
-
-        $body = $this->runtime->view->render('layout', $data);
-
-        $headers = array_merge([
-            'Content-Type' => 'text/html; charset=utf-8',
-            'Cache-Control' => 'no-store',
-            'X-Content-Type-Options' => 'nosniff',
-            'Referrer-Policy' => 'same-origin',
-            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
-        ], $overrides);
-
-        if ($issue !== null) {
-            $headers['Set-Cookie'] = $this->cookie($issue);
-        }
-
-        return new Response($status, $headers, $body);
-    }
-
-
-    private function redirect(string $location, ?SessionIssue $issue = null, bool $clearCookie = false): Response
-    {
-        $headers = [
-            'Location' => $location,
-            'Cache-Control' => 'no-store',
-        ];
-
-        if ($issue !== null) {
-            $headers['Set-Cookie'] = $this->cookie($issue);
-        }
-
-        if ($clearCookie) {
-            $headers['Set-Cookie'] = $this->expiredCookie();
-        }
-
-        return new Response(303, $headers);
-    }
-
-    private function cookie(SessionIssue $issue): string
-    {
-        $parts = [
-            $this->runtime->config->effectiveSessionCookieName() . '=' . $issue->rawId,
-            'Path=/',
-            'HttpOnly',
-            'SameSite=Lax',
-            'Max-Age=' . max(0, $issue->expiresAt - time()),
-        ];
-
-        if ($this->runtime->config->secureCookies) {
-            $parts[] = 'Secure';
-        }
-
-        return implode('; ', $parts);
-    }
-
-    private function expiredCookie(): string
-    {
-        $parts = [
-            $this->runtime->config->effectiveSessionCookieName() . '=',
-            'Path=/',
-            'HttpOnly',
-            'SameSite=Lax',
-            'Max-Age=0',
-        ];
-
-        if ($this->runtime->config->secureCookies) {
-            $parts[] = 'Secure';
-        }
-
-        return implode('; ', $parts);
-    }
-
-    private function csrfToken(Request $request): string
-    {
-        $header = $request->header('x-csrf-token');
-        if (is_string($header) && $header !== '') {
-            return $header;
-        }
-
-        $value = $this->formParams($request)['_csrf'] ?? '';
-
-        return is_string($value) ? $value : '';
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function formParams(Request $request): array
-    {
-        $contentType = strtolower((string) $request->header('content-type'));
-
-        if (str_contains($contentType, 'application/x-www-form-urlencoded')) {
-            parse_str($request->body, $params);
-
-            return $params;
-        }
-
-        return [];
-    }
 }
