@@ -139,7 +139,9 @@ final class AtprotoIdentityController
             'publish' => $this->runtime->config->atprotoPublish,
             'handle_domain' => $this->runtime->config->atprotoPdsHandleDomain,
             'pds_url' => $this->runtime->config->atprotoPdsUrl,
-            'readiness' => (new AtprotoReadiness($this->runtime->config))->report(),
+            // Member audience: issue codes and booleans only — never the
+            // PLC/Jetstream URLs or instance-secret availability.
+            'readiness' => (new AtprotoReadiness($this->runtime->config))->userReport(),
             'stats' => [
                 'sessions_active' => $this->atprotoSessions->countActiveForAccount($userId, $now),
                 'publications' => $publications,

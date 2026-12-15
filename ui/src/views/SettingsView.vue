@@ -184,6 +184,17 @@ const AT_PROTO_ERROR_KEYS: Record<string, string> = {
 	pds_disabled: 'settings.error.pds_disabled',
 };
 
+/**
+ * Readiness issues carry a stable backend code; the member UI translates
+ * by code so a German interface never shows the English backend sentence.
+ * Unknown codes fall back to the (already redacted) backend message.
+ */
+function readinessMessage(issue: { code: string; message: string }): string {
+	const key = `settings.readiness.${issue.code}`;
+	const translated = t(key);
+	return translated !== key ? translated : issue.message;
+}
+
 function atprotoError(caught: unknown, fallback: string): string {
 	if (caught instanceof ApiError && AT_PROTO_ERROR_KEYS[caught.code] !== undefined) {
 		return t(AT_PROTO_ERROR_KEYS[caught.code]);
@@ -1563,7 +1574,7 @@ watch(signedIn, (value) => {
 						<ul class="a-settings__diagnostics">
 							<li v-for="issue in atproto.readiness.issues" :key="issue.code" :class="{ 'a-settings__diagnostics--failed': issue.severity === 'error' }">
 								<AppIcon :name="issue.severity === 'error' ? 'alert' : 'info'" :size="14" />
-								<span>{{ issue.message }}</span>
+								<span>{{ readinessMessage(issue) }}</span>
 							</li>
 						</ul>
 					</div>

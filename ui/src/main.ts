@@ -5,6 +5,15 @@
 import { createApp } from 'vue';
 import { createAlohaUi } from '@alohasocial/ui';
 import '@alohasocial/ui/style.css';
+/*
+ * Stylesheet layering, in cascade order. aloha.css is the final visual
+ * layer and the single palette source; tokens.css carries geometry only.
+ * The older layers (style/brand/modern/admin/design/system) still own
+ * layout and component rules aloha.css does not restate, so they are
+ * retired component by component — a rule moves only with its deletion
+ * from the older file, never by layering a competing copy on top. The
+ * css-tokens test guards the palette split and the total CSS budget.
+ */
 import './style.css';
 import './brand.css';
 import './modern.css';

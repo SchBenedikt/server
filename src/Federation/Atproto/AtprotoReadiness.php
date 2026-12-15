@@ -120,8 +120,24 @@ final class AtprotoReadiness
         }
 
         $pdsReady = !$pdsEnabled || ($originIsHttps && $pdsIsHttps && $originMatches && $handleDomainValid && $plcIsHttps && $secretAvailable);
+        $hasErrorIssues = false;
+        foreach ($issues as $issue) {
+            if (($issue['severity'] ?? '') === 'error') {
+                $hasErrorIssues = true;
+                break;
+            }
+        }
 
         return [
+            // Configuration validation only: these checks read HostConfig
+            // values and file readability. They never prove that the PDS,
+            // PLC or Jetstream endpoints answer, or that a readable secret
+            // file holds a usable key. Runtime state lives in the admin
+            // status report's health state; member-facing screens must not
+            // present 'ready' here as a live probe result.
+            'scope' => 'configuration_validation',
+            'runtime_checked' => false,
+            'config_valid' => !$hasErrorIssues,
             'ready' => $pdsReady,
             'publish_enabled' => $this->config->atprotoPublish,
             'instance_origin' => $instanceOrigin,
@@ -145,5 +161,31 @@ final class AtprotoReadiness
             ],
             'issues' => $issues,
         ];
+    }
+
+    /**
+     * The member-facing projection of {@see report()}.
+     *
+     * Ordinary signed-in users get the same issue codes and booleans, but
+     * never the configured PLC/Jetstream URLs, the instance origin or
+     * whether the instance secret file is available: those are operator
+     * diagnostics, and a configured URL can carry credentials or tokens in
+     * its userinfo/query that a member screen has no reason to receive.
+     * The admin report and the CLI keep the full {@see report()}.
+     *
+     * @return array<string, mixed>
+     */
+    public function userReport(): array
+    {
+        $report = $this->report();
+        $report['pds']['plc_url_configured'] = ($report['pds']['plc_url'] ?? '') !== '';
+        unset(
+            $report['instance_origin'],
+            $report['secret_key_available'],
+            $report['pds']['plc_url'],
+            $report['jetstream']['url'],
+        );
+
+        return $report;
     }
 }

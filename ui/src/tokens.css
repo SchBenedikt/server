@@ -2,122 +2,19 @@
  * SPDX-FileCopyrightText: 2026 Aloha Social contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * Design tokens — the only place the palette is defined.
- * Imported before design.css in main.ts; system.css (imported last)
- * is the authoritative geometry layer and restates the palette block
- * below so no legacy layer can re-theme the app by source order.
- *
- * Palette: neutral surfaces (white / true black via --a-main), one
- * blue accent, hairline borders. Semantic colors (mint/amber/rose/
- * danger) stay muted and only carry meaning, never decoration.
- * Radius scale is intentionally tight: 6/10/16px. Shadows exist
- * only for overlays (dialogs, menus).
+ * Geometry tokens: spacing scale, type scale, z-index stack and the
+ * sticky header heights. This file deliberately does NOT define the
+ * color palette, fonts, radii or shadows any more — aloha.css (imported
+ * last in main.ts) is the single source for every visual token, and a
+ * second :root palette here only shadowed it by source order. The
+ * `css-tokens` test pins that split: palette hex values live in
+ * aloha.css alone, geometry lives here.
  */
 
-:root,
-:root[data-theme='light'] {
-	color-scheme: light;
-	--a-bg: #ffffff;
-	--a-bg-soft: #f7f9fa;
-	--a-main: #ffffff;
-	--a-surface: #ffffff;
-	--a-surface-raised: #f7f9fa;
-	--a-surface-hover: #eff3f4;
-	--a-hover: rgba(15, 20, 25, 0.05);
-	--a-border: #eff3f4;
-	--a-border-strong: #9aa5ad;
-	--a-text: #0f1419;
-	--a-text-strong: #0f1419;
-	--a-muted: #536471;
-	--a-faint: #536471;
-	--a-primary: #0f74d6;
-	--a-primary-strong: #0b5cb8;
-	--a-primary-soft: #e8f5fe;
-	--a-primary-ink: #ffffff;
-	--a-accent: #0f74d6;
-	--a-accent-soft: #e8f5fe;
-	--a-coral-brand: #e8604c;
-	--a-coral-on-dark: #ffc0b4;
-	--a-sea: #0f1419;
-	--a-sea-soft: #eff3f4;
-	--a-deepsea: #0f1419;
-	--a-sand: #f7f9fa;
-	--a-mint: #1d6b55;
-	--a-mint-soft: #e7f2ed;
-	--a-violet: #0f74d6;
-	--a-violet-soft: #e8f5fe;
-	--a-amber: #946018;
-	--a-amber-soft: #f8eedb;
-	--a-rose: #a84757;
-	--a-rose-soft: #f8e6e8;
-	--a-danger: #a53232;
-	--a-danger-soft: #f8e3df;
-	--a-success: #1d6b55;
-	--a-shadow: 0 8px 30px rgba(15, 20, 25, 0.18);
-	--a-shadow-soft: 0 1px 2px rgba(20, 30, 35, 0.04);
-	--a-glow-one: transparent;
-	--a-glow-two: transparent;
-	--a-cover-overlay: rgb(15 20 25 / 0.2);
-	--a-dialog-backdrop: rgb(91 112 131 / 0.4);
-	--a-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-	--a-font-brand: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-	--a-font-display: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-	--a-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-	--a-radius-sm: 6px;
-	--a-radius-md: 10px;
-	--a-radius-lg: 16px;
-	--a-radius-xl: 16px;
+/* Post gutter is the one geometry-adjacent token only this file carries;
+   aloha.css does not restate it. */
+:root {
 	--a-post-gutter: 56px;
-}
-
-:root[data-theme='dark'] {
-	color-scheme: dark;
-	--a-bg: #000000;
-	--a-bg-soft: #0a0a0a;
-	--a-main: #000000;
-	--a-surface: #000000;
-	--a-surface-raised: #16181c;
-	--a-surface-hover: #1c1f23;
-	--a-hover: rgba(231, 233, 234, 0.06);
-	--a-border: #2f3336;
-	--a-border-strong: #536471;
-	--a-text: #e7e9ea;
-	--a-text-strong: #ffffff;
-	--a-muted: #71767b;
-	--a-faint: #71767b;
-	--a-primary: #1d9bf0;
-	--a-primary-strong: #1a8cd8;
-	--a-primary-soft: rgb(29 155 240 / 0.12);
-	--a-primary-ink: #ffffff;
-	--a-accent: #1d9bf0;
-	--a-accent-soft: rgb(29 155 240 / 0.12);
-	--a-coral-brand: #ef7a66;
-	--a-coral-on-dark: #ffc0b4;
-	--a-sea: #1d9bf0;
-	--a-sea-soft: rgb(29 155 240 / 0.12);
-	--a-deepsea: #16181c;
-	--a-sand: #16181c;
-	--a-mint: #87cbb6;
-	--a-mint-soft: rgb(135 203 182 / 0.14);
-	--a-violet: #1d9bf0;
-	--a-violet-soft: rgb(29 155 240 / 0.12);
-	--a-amber: #f0c47a;
-	--a-amber-soft: rgb(240 196 122 / 0.14);
-	--a-rose: #f0a0ab;
-	--a-rose-soft: rgb(240 160 171 / 0.14);
-	--a-danger: #ff9b8c;
-	--a-danger-soft: rgb(255 155 140 / 0.14);
-	--a-success: #8ad5bd;
-	--a-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
-	--a-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.18);
-	--a-glow-one: transparent;
-	--a-glow-two: transparent;
-	--a-cover-overlay: rgb(15 20 25 / 0.3);
-	--a-dialog-backdrop: rgb(91 112 131 / 0.55);
-	--a-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-	--a-font-brand: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-	--a-font-display: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-	--a-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 /* ---------------------------------------------------------- new scales */

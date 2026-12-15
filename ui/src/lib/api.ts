@@ -162,6 +162,10 @@ export interface AtprotoReadiness {
 	instance_origin: string;
 	origin_is_https: boolean;
 	secret_key_available: boolean;
+	/** Configuration validation only — never a live runtime probe result. */
+	scope?: string;
+	runtime_checked?: boolean;
+	config_valid?: boolean;
 	pds: {
 		enabled: boolean;
 		ready: boolean;
@@ -170,12 +174,15 @@ export interface AtprotoReadiness {
 		matches_instance_origin: boolean;
 		handle_domain: string;
 		handle_domain_valid: boolean;
-		plc_url: string;
+		/** Operator audiences only; member responses omit it. */
+		plc_url?: string;
+		plc_url_configured?: boolean;
 		plc_url_is_https: boolean;
 	};
 	jetstream: {
 		configured: boolean;
-		url: string;
+		/** Operator audiences only; member responses omit it. */
+		url?: string;
 		secure: boolean;
 	};
 	issues: AtprotoReadinessIssue[];
@@ -4231,6 +4238,9 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 						instance_origin: typeof readinessValue.instance_origin === 'string' ? readinessValue.instance_origin : '',
 						origin_is_https: readinessValue.origin_is_https === true,
 						secret_key_available: readinessValue.secret_key_available === true,
+						...(typeof readinessValue.scope === 'string' ? { scope: readinessValue.scope } : {}),
+						...(typeof readinessValue.runtime_checked === 'boolean' ? { runtime_checked: readinessValue.runtime_checked } : {}),
+						...(typeof readinessValue.config_valid === 'boolean' ? { config_valid: readinessValue.config_valid } : {}),
 						pds: {
 							enabled: pdsValue.enabled === true,
 							ready: pdsValue.ready === true,
@@ -4239,12 +4249,13 @@ export function createApi(bridge: HostBridge, uploadMedia: MediaUploader): Api {
 							matches_instance_origin: pdsValue.matches_instance_origin === true,
 							handle_domain: typeof pdsValue.handle_domain === 'string' ? pdsValue.handle_domain : '',
 							handle_domain_valid: pdsValue.handle_domain_valid === true,
-							plc_url: typeof pdsValue.plc_url === 'string' ? pdsValue.plc_url : '',
+							...(typeof pdsValue.plc_url === 'string' ? { plc_url: pdsValue.plc_url } : {}),
+							...(typeof pdsValue.plc_url_configured === 'boolean' ? { plc_url_configured: pdsValue.plc_url_configured } : {}),
 							plc_url_is_https: pdsValue.plc_url_is_https === true,
 						},
 						jetstream: {
 							configured: jetstreamValue.configured === true,
-							url: typeof jetstreamValue.url === 'string' ? jetstreamValue.url : '',
+							...(typeof jetstreamValue.url === 'string' ? { url: jetstreamValue.url } : {}),
 							secure: jetstreamValue.secure === true,
 						},
 						issues: issueValues.filter(isRecord).map((issue) => ({
