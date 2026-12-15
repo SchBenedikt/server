@@ -4,11 +4,13 @@ declare const _default: import("vue").DefineComponent<{
     defaultVisibility?: PostVisibility;
 }, {}, {}, {}, {}, import("vue").ComponentOptionsMixin, import("vue").ComponentOptionsMixin, {
     created: (post: Post) => any;
+    cancelReply: () => any;
 }, string, import("vue").PublicProps, Readonly<{
     inReplyToId?: string | null;
     defaultVisibility?: PostVisibility;
 }> & Readonly<{
     onCreated?: (post: Post) => any;
+    onCancelReply?: () => any;
 }>, {
     inReplyToId: string | null;
     defaultVisibility: PostVisibility;
