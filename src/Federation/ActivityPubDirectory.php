@@ -522,7 +522,19 @@ final class ActivityPubDirectory
      */
     public function profile(array $actor, string $actorUrl, bool $withCounts = true): array
     {
-        $id = $this->values->string($actor['id'] ?? null) ?? $actorUrl;
+        $documentId = $this->values->string($actor['id'] ?? null);
+        if ($documentId !== null && rtrim($documentId, '/') !== rtrim($actorUrl, '/')) {
+            // The document served at this URL identifies somebody else:
+            // its inbox/handle must not be trusted for this actor (the
+            // caller falls back to the safe derived profile, unfollowable).
+            throw new RemoteDirectoryException(
+                'remote_actor_mismatch',
+                'The actor document does not identify the requested actor.',
+                502,
+            );
+        }
+
+        $id = $documentId ?? $actorUrl;
         $host = parse_url($id, PHP_URL_HOST);
         $host = is_string($host) && $host !== '' ? $host : '';
         $preferred = $this->values->string($actor['preferredUsername'] ?? null) ?? '';

@@ -53,6 +53,38 @@ final class RemoteDirectoryTest extends TestCase
         self::assertSame('https://mastodon.test/users/alice/inbox', $target->inboxUrl);
     }
 
+    public function testAActorDocumentIdentifyingSomeoneElseIsNotTrusted(): void
+    {
+        $webfinger = 'https://mastodon.test/.well-known/webfinger?resource=acct%3Aalice%40mastodon.test';
+        $actorUrl = 'https://mastodon.test/users/alice';
+
+        $this->http->json($webfinger, [
+            'links' => [
+                ['rel' => 'self', 'type' => 'application/activity+json', 'href' => $actorUrl],
+            ],
+        ]);
+        // The document at alice's URL identifies a different actor: its
+        // inbox/handle must not be trusted for alice.
+        $this->http->json($actorUrl, [
+            'id' => 'https://mastodon.test/users/mallory',
+            'type' => 'Person',
+            'preferredUsername' => 'mallory',
+            'inbox' => 'https://mastodon.test/users/mallory/inbox',
+            'outbox' => 'https://mastodon.test/users/mallory/outbox',
+        ]);
+
+        self::assertNull($this->directory->mentionTarget('alice@mastodon.test'));
+
+        // The lookup surfaces the mismatch instead of presenting the
+        // foreign document (or a fabricated fallback) as alice's profile.
+        try {
+            $this->directory->lookup('@alice@mastodon.test');
+            self::fail('A mismatched actor document must not produce a profile.');
+        } catch (RemoteDirectoryException $exception) {
+            self::assertSame('remote_actor_mismatch', $exception->errorCode);
+        }
+    }
+
     public function testActivityPubProfileIsReadFromWebFingerActorAndOutbox(): void
     {
         $webfinger = 'https://mastodon.test/.well-known/webfinger?resource=acct%3Aalice%40mastodon.test';
