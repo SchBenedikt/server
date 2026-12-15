@@ -69,6 +69,14 @@ final class AllowListModerationActions implements ModerationActionRepository
     /**
      * @return list<ModerationAction>
      */
+    public function allActions(): array
+    {
+        return $this->inner->allActions();
+    }
+
+    /**
+     * @return list<ModerationAction>
+     */
     public function historyFor(string $target, int $limit = 100): array
     {
         return $this->inner->historyFor($target, $limit);
