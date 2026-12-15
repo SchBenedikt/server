@@ -52,7 +52,7 @@ final class CutoverRunnerFactoryTest extends TestCase
 
         $roundTrip = $runner->verifyRoundTrip(Time::parse('2026-11-11T15:00:00Z'));
         self::assertTrue($roundTrip->passed());
-        self::assertContains('queue', $roundTrip->export->omittedSections);
+        self::assertSame([], $roundTrip->export->omittedSections);
         self::assertContains('accounts', $roundTrip->import->deferredSections);
 
         $export = $runner->export(Time::parse('2026-11-11T15:00:00Z'));
