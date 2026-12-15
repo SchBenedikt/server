@@ -2,12 +2,16 @@
  * SPDX-FileCopyrightText: 2026 Aloha Social contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * Design tokens. The light/dark :root blocks below moved verbatim from
- * design.css (only the light --a-border-strong value changed, for
- * contrast); imported immediately before design.css in main.ts so the
- * final layer in design.css still wins on equal specificity. The
- * spacing, text, stacking and header scales below are consumed by
- * design.css (page padding, sticky offsets, post-card spacing).
+ * Design tokens — the only place the palette is defined.
+ * Imported before design.css in main.ts; system.css (imported last)
+ * is the authoritative geometry layer and restates the palette block
+ * below so no legacy layer can re-theme the app by source order.
+ *
+ * Palette: neutral surfaces (white / true black via --a-main), one
+ * blue accent, hairline borders. Semantic colors (mint/amber/rose/
+ * danger) stay muted and only carry meaning, never decoration.
+ * Radius scale is intentionally tight: 6/10/16px. Shadows exist
+ * only for overlays (dialogs, menus).
  */
 
 :root,
@@ -49,20 +53,20 @@
 	--a-danger: #a53232;
 	--a-danger-soft: #f8e3df;
 	--a-success: #1d6b55;
-	--a-shadow: 0 1px 2px rgba(20, 30, 35, 0.05), 0 18px 44px -26px rgba(20, 30, 35, 0.18);
+	--a-shadow: 0 8px 30px rgba(15, 20, 25, 0.18);
 	--a-shadow-soft: 0 1px 2px rgba(20, 30, 35, 0.04);
 	--a-glow-one: transparent;
 	--a-glow-two: transparent;
 	--a-cover-overlay: rgb(15 20 25 / 0.2);
-	--a-dialog-backdrop: rgb(15 32 38 / 0.55);
+	--a-dialog-backdrop: rgb(91 112 131 / 0.4);
 	--a-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 	--a-font-brand: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 	--a-font-display: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-	--a-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-	--a-radius-sm: 8px;
-	--a-radius-md: 12px;
-	--a-radius-lg: 18px;
-	--a-radius-xl: 22px;
+	--a-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+	--a-radius-sm: 6px;
+	--a-radius-md: 10px;
+	--a-radius-lg: 16px;
+	--a-radius-xl: 16px;
 	--a-post-gutter: 56px;
 }
 
@@ -92,7 +96,7 @@
 	--a-sea: #1d9bf0;
 	--a-sea-soft: rgb(29 155 240 / 0.12);
 	--a-deepsea: #16181c;
-	--a-sand: #fbf4ea;
+	--a-sand: #16181c;
 	--a-mint: #87cbb6;
 	--a-mint-soft: rgb(135 203 182 / 0.14);
 	--a-violet: #1d9bf0;
@@ -104,24 +108,25 @@
 	--a-danger: #ff9b8c;
 	--a-danger-soft: rgb(255 155 140 / 0.14);
 	--a-success: #8ad5bd;
-	--a-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), 0 18px 44px -26px rgba(0, 0, 0, 0.45);
+	--a-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
 	--a-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.18);
 	--a-glow-one: transparent;
 	--a-glow-two: transparent;
-	--a-cover-overlay: rgb(13 32 41 / 0.3);
-	--a-dialog-backdrop: rgb(4 12 16 / 0.72);
+	--a-cover-overlay: rgb(15 20 25 / 0.3);
+	--a-dialog-backdrop: rgb(91 112 131 / 0.55);
 	--a-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 	--a-font-brand: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 	--a-font-display: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-	--a-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+	--a-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 /* ---------------------------------------------------------- new scales */
 
 /* Page padding is owned by the view (.a-page in design.css), not by
-   .a-main__inner: 24px desktop, 16px at ≤900px. Sticky stack, measured
-   from design.css: mobile head is --header-h tall, the page header is
-   --page-header-h tall (min-height), tabs stick below both. */
+   .a-main__inner: 16px at every width, so headers, rows and posts
+   share one inset. Sticky stack: mobile head is --header-h tall,
+   the page header is --page-header-h tall (min-height), tabs stick
+   below both. */
 
 :root,
 :root[data-theme='light'],
@@ -138,18 +143,16 @@
 	--text-lg: 17px;
 	--text-xl: 20px;
 	--text-2xl: 25px;
-	/* Current sticky/fixed stacks: page header 30 over sticky tabs 20,
+	/* Sticky/fixed stacks: page header 30 over sticky tabs 20,
 	   modal sheets 120, toasts 150. Mobile head/nav (90/95) and the
 	   sidebar (40) still carry legacy literals until they migrate. */
 	--z-header: 30;
 	--z-nav: 20;
 	--z-modal: 120;
 	--z-toast: 150;
-	/* Mobile head height; the ≤900px page header sticks at this offset
-	   and tabs stick below the page header (header-h + page-header-h). */
 	--header-h: 58px;
 	--page-header-h: 64px;
-	--page-pad: 24px;
+	--page-pad: 16px;
 }
 
 @media (max-width: 900px) {
