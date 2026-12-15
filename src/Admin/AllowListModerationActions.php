@@ -28,8 +28,9 @@ use DateTimeImmutable;
  *
  * The instance's own domain is always admitted: local actors addressed by
  * their public URL must not be caught by the allow list. Reads other than
- * the two policy checks delegate unchanged, so action history, reversal and
- * admin listings see the stored rows exactly as written.
+ * the policy checks (including their batch forms) delegate unchanged, so
+ * action history, reversal and admin listings see the stored rows exactly
+ * as written.
  */
 final class AllowListModerationActions implements ModerationActionRepository
 {
@@ -113,5 +114,30 @@ final class AllowListModerationActions implements ModerationActionRepository
     public function isActorSuspended(string $actorId): bool
     {
         return $this->inner->isActorSuspended($actorId);
+    }
+
+    public function restrictedActors(array $actorIds): array
+    {
+        return $this->inner->restrictedActors($actorIds);
+    }
+
+    public function blockedDomains(array $domains): array
+    {
+        $blocked = $this->inner->blockedDomains($domains);
+        if (!$this->allows->restricted()) {
+            return $blocked;
+        }
+
+        foreach ($domains as $domain) {
+            $normalized = StoredModerationPolicy::normalizeDomain($domain);
+            if ($normalized === null) {
+                continue;
+            }
+            if ($normalized !== $this->localDomain && !$this->allows->has($normalized)) {
+                $blocked[$domain] = true;
+            }
+        }
+
+        return $blocked;
     }
 }
