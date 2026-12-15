@@ -128,7 +128,9 @@ function submitSearch(): void {
 			</a>
 		</section>
 
-		<section class="a-rail__card">
+		<!-- Empty rail cards are dead weight on every page: show the tags
+		     card only while loading or when the instance has tags. -->
+		<section v-if="discover.loading || visibleTags.length > 0" class="a-rail__card">
 			<header class="a-rail__card-head">
 				<h2>{{ t('rail.tagsTitle') }}</h2>
 				<a href="#/explore" class="a-rail__more">{{ t('common.all') }}</a>
@@ -152,12 +154,16 @@ function submitSearch(): void {
 			<p v-else class="a-rail__muted">{{ t('rail.tagsEmpty') }}</p>
 		</section>
 
-		<section class="a-rail__card">
+		<section v-if="discover.loading || visiblePeople.length > 0" class="a-rail__card">
 			<header class="a-rail__card-head">
 				<h2>{{ t('rail.peopleTitle') }}</h2>
 				<a href="#/explore" class="a-rail__more">{{ t('common.more') }}</a>
 			</header>
-			<ul v-if="visiblePeople.length > 0" class="a-people">
+			<div v-if="discover.loading && visiblePeople.length === 0" class="a-rail__skeleton">
+				<span class="a-skeleton a-skeleton--line" />
+				<span class="a-skeleton a-skeleton--line" />
+			</div>
+			<ul v-else-if="visiblePeople.length > 0" class="a-people">
 				<li v-for="person in visiblePeople" :key="person.id" class="a-person">
 					<a :href="`#/u/${encodeURIComponent(person.id)}`" class="a-person__link">
 						<Avatar :id="person.id" :name="displayNameFor(person.id)" :size="38" />
