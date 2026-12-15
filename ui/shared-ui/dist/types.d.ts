@@ -69,11 +69,23 @@ export interface TimelinePage {
     nextBefore: string | null;
     nextBeforeId: string | null;
 }
+/**
+ * A poll to attach to a new post. `expiresInSeconds` is required by the
+ * core (300..604800) and counts from creation.
+ */
+export interface PollInput {
+    options: string[];
+    multiple?: boolean;
+    hideTotals?: boolean;
+    expiresInSeconds: number;
+}
 export interface CreatePostInput {
     content: string;
     visibility?: PostVisibility;
     contentWarning?: string | null;
     inReplyToId?: string | null;
+    /** A poll to attach; omitted or null creates a poll-less post. */
+    poll?: PollInput | null | undefined;
     /** Who may reply: a core reply rule such as 'followers' or 'nobody'. */
     replyPolicy?: string | null;
     /**
