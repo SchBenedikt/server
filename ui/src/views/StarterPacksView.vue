@@ -348,6 +348,7 @@ onMounted(load);
 					<input
 						v-model="memberQuery"
 						maxlength="255"
+						:aria-label="t('pack.memberPlaceholder')"
 						:placeholder="t('pack.memberPlaceholder')"
 					/>
 					<button type="submit" class="a-btn a-btn--ghost a-btn--small" :disabled="adding || memberQuery.trim() === ''">
