@@ -437,6 +437,108 @@ final class RemoteDirectoryTest extends TestCase
         self::assertSame([], $this->http->requests);
     }
 
+    public function testMastodonStatusAnsweringAnotherIdIsRefused(): void
+    {
+        $this->http->json('https://mastodon.test/api/v1/statuses/123', [
+            'id' => '999',
+            'uri' => 'https://mastodon.test/users/alice/statuses/999',
+            'url' => 'https://mastodon.test/@alice/999',
+            'created_at' => '2026-04-04T12:00:00Z',
+            'content' => '<p>fremder Beitrag</p>',
+            'visibility' => 'public',
+            'account' => [
+                'uri' => 'https://mastodon.test/users/alice',
+                'url' => 'https://mastodon.test/@alice',
+                'acct' => 'alice',
+                'display_name' => 'Alice',
+            ],
+            'media_attachments' => [],
+        ]);
+
+        // The Mastodon API answered with a different status: the thread
+        // falls back to the ActivityPub object, identified by the same
+        // host + numeric status id under its canonical URI.
+        $this->http->json('https://mastodon.test/@alice/123', [
+            'id' => 'https://mastodon.test/users/alice/statuses/123',
+            'type' => 'Note',
+            'content' => '<p>Detail Beitrag</p>',
+            'published' => '2026-04-04T12:00:00Z',
+            'attributedTo' => 'https://mastodon.test/users/alice',
+            'to' => ['https://www.w3.org/ns/activitystreams#Public'],
+        ]);
+
+        $result = $this->directory->remotePost('https://mastodon.test/@alice/123');
+
+        self::assertSame('https://mastodon.test/users/alice/statuses/123', $result['post']['id']);
+        self::assertSame('Detail Beitrag', $result['post']['content']);
+    }
+
+    public function testMastodonThreadSkipsDescendantsOutsideTheChain(): void
+    {
+        $statusUrl = 'https://mastodon.test/api/v1/statuses/123';
+        $contextUrl = 'https://mastodon.test/api/v1/statuses/123/context';
+        $account = [
+            'id' => '7',
+            'uri' => 'https://mastodon.test/users/alice',
+            'url' => 'https://mastodon.test/@alice',
+            'acct' => 'alice',
+            'display_name' => 'Alice',
+        ];
+
+        $this->http->json($statusUrl, [
+            'id' => '123',
+            'uri' => 'https://mastodon.test/users/alice/statuses/123',
+            'url' => 'https://mastodon.test/@alice/123',
+            'created_at' => '2026-04-04T12:00:00Z',
+            'content' => '<p>Detail Beitrag</p>',
+            'visibility' => 'public',
+            'account' => $account,
+            'media_attachments' => [],
+        ]);
+        $this->http->json($contextUrl, [
+            'ancestors' => [],
+            'descendants' => [
+                [
+                    'id' => '124',
+                    'uri' => 'https://mastodon.test/users/carol/statuses/124',
+                    'url' => 'https://mastodon.test/@carol/124',
+                    'created_at' => '2026-04-04T13:00:00Z',
+                    'content' => '<p>echte Antwort</p>',
+                    'visibility' => 'public',
+                    'in_reply_to_id' => '123',
+                    'account' => [
+                        'uri' => 'https://mastodon.test/users/carol',
+                        'url' => 'https://mastodon.test/@carol',
+                        'acct' => 'carol',
+                        'display_name' => 'Carol',
+                    ],
+                    'media_attachments' => [],
+                ],
+                [
+                    'id' => '125',
+                    'uri' => 'https://mastodon.test/users/mallory/statuses/125',
+                    'url' => 'https://mastodon.test/@mallory/125',
+                    'created_at' => '2026-04-04T13:05:00Z',
+                    'content' => '<p>fremde Antwort</p>',
+                    'visibility' => 'public',
+                    'in_reply_to_id' => '555',
+                    'account' => [
+                        'uri' => 'https://mastodon.test/users/mallory',
+                        'url' => 'https://mastodon.test/@mallory',
+                        'acct' => 'mallory',
+                        'display_name' => 'Mallory',
+                    ],
+                    'media_attachments' => [],
+                ],
+            ],
+        ]);
+
+        $result = $this->directory->remotePost('https://mastodon.test/@alice/123');
+
+        self::assertCount(1, $result['replies']);
+        self::assertSame('echte Antwort', $result['replies'][0]['content']);
+    }
+
     public function testMastodonPostDetailIncludesCountsParentAndReplies(): void
     {
         $statusUrl = 'https://mastodon.test/api/v1/statuses/123';
