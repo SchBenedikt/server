@@ -746,7 +746,7 @@ final class ApplicationFactory
                 $accountStack->atprotoTargetPolicy,
                 $accountStack->atprotoJetstream?->name() ?? JetstreamEventSource::NAME,
             ),
-            atprotoHandleVerifier: new HandleVerifier($httpStack->httpClient, $httpStack->targetGuard),
+            atprotoHandleVerifier: new HandleVerifier($httpStack->httpClient, $httpStack->targetGuard, null, $clock),
         );
 
         return $federationRuntime;

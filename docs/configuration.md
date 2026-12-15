@@ -341,6 +341,40 @@ refresh-token expiry times plus a short public identifier derived from the
 stored token hash — token material itself is never displayed. Revoking deletes
 the session row, so the client's access and refresh tokens stop working
 immediately; only the owning account can list or revoke its own sessions.
+When the request carries the client's own Bearer token, that entry is marked
+`current`; `DELETE /api/v1/host/atproto/sessions` signs out every client of the
+account at once (CSRF protected and rate limited).
+
+The same settings card reports configuration problems directly: both the
+member status (`GET /api/v1/host/atproto`) and the operator report include a
+`readiness` block that flags an insecure origin, a PDS URL that differs from the
+instance origin, an invalid handle domain, a missing instance secret, a
+non-HTTPS PLC directory or a non-`wss://` Jetstream relay. `GET
+/api/v1/host/bluesky/diagnostics` checks the handle resolution, the DID document
+PDS, the stored session and `com.atproto.server.describeServer`, returning each
+check with its stable code, detail, `checked_at` and a `summary`. `GET
+/api/v1/host/atproto/identity/verify` includes the observed TXT/well-known
+values, HTTP status and checked time. The verify, identity create/rotate and
+session revoke routes are rate limited, as is starting an OAuth flow; a second
+OAuth start from the same browser session replaces the earlier pending flow,
+and callback validation rejects flows with missing or mismatched issuers.
+
+Failed outbound deliveries can be inspected and requeued by their owner:
+`GET /api/v1/host/bluesky/publication-status` now returns the job ID, last
+error, next attempt time and dead-letter time, and `POST
+/api/v1/host/bluesky/publication-status/retry` moves a dead `atproto.publish`
+job back to pending once (rate limited). Operators get the combined view from
+**Administration** via `GET /api/v1/host/admin/atproto` or the CLI:
+
+```bash
+php bin/atproto-status.php           # human-readable overview
+php bin/atproto-status.php --json    # same report as JSON
+```
+
+The report covers readiness, native identities, linked Bluesky accounts,
+PDS sessions, pending OAuth flows, publication counts, queue states for
+`atproto.publish` and `atproto.delete`, the latest dead-lettered jobs and the
+Jetstream checkpoint/issues.
 
 After creating an identity and publishing a public post, verify discovery from
 outside the instance with:

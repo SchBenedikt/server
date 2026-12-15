@@ -116,13 +116,25 @@ final class AtprotoSessionRepository
         );
     }
 
+    public function countActiveForAccount(string $accountId, string $now): int
+    {
+        $value = $this->db->fetchValue(
+            'SELECT COUNT(*) FROM atproto_session WHERE account_id = :account_id AND refresh_expires_at > :now',
+            ['account_id' => $accountId, 'now' => $now],
+        );
+
+        return is_numeric($value) ? (int) $value : 0;
+    }
+
     /**
      * Sessions are addressed by a prefix of the stored access-token hash —
      * enough bits to name one session without ever exposing token material.
+     * When the caller presents one of its tokens, that session is marked as
+     * `current` so the settings screen can show which client is this one.
      *
-     * @return list<array{id: string, created_at: string, access_expires_at: string, refresh_expires_at: string}>
+     * @return list<array{id: string, created_at: string, access_expires_at: string, refresh_expires_at: string, current: bool}>
      */
-    public function listForAccount(string $accountId, string $now): array
+    public function listForAccount(string $accountId, string $now, ?string $currentTokenHash = null): array
     {
         $rows = $this->db->fetchAll(
             'SELECT access_hash, created_at, access_expires_at, refresh_expires_at FROM atproto_session'
@@ -131,12 +143,19 @@ final class AtprotoSessionRepository
             ['account_id' => $accountId, 'now' => $now],
         );
 
-        return array_map(static function (array $row): array {
+        $currentPrefix = is_string($currentTokenHash) && strlen($currentTokenHash) >= 16
+            ? substr($currentTokenHash, 0, 16)
+            : null;
+
+        return array_map(static function (array $row) use ($currentPrefix): array {
+            $prefix = substr((string) $row['access_hash'], 0, 16);
+
             return [
-                'id' => substr((string) $row['access_hash'], 0, 16),
+                'id' => $prefix,
                 'created_at' => (string) $row['created_at'],
                 'access_expires_at' => (string) $row['access_expires_at'],
                 'refresh_expires_at' => (string) $row['refresh_expires_at'],
+                'current' => $currentPrefix !== null && hash_equals($currentPrefix, $prefix),
             ];
         }, $rows);
     }

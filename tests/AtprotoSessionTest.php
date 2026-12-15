@@ -278,4 +278,55 @@ final class AtprotoSessionTest extends TestCase
         );
         self::assertSame(404, $bad->status, $bad->body);
     }
+
+    public function testSessionListingMarksCurrentClientAndRevokesAllAtOnce(): void
+    {
+        $first = json_decode($this->server->json('POST', '/xrpc/com.atproto.server.createSession', [
+            'identifier' => 'alice',
+            'password' => TestServer::PASSWORD,
+        ])->body, true, 512, JSON_THROW_ON_ERROR);
+        $second = json_decode($this->server->json('POST', '/xrpc/com.atproto.server.createSession', [
+            'identifier' => 'alice',
+            'password' => TestServer::PASSWORD,
+        ])->body, true, 512, JSON_THROW_ON_ERROR);
+        $web = $this->server->signIn('alice');
+
+        $withBearer = $this->server->send('GET', '/api/v1/host/atproto/sessions', [
+            'cookies' => $web['cookies'],
+            'headers' => ['Authorization' => 'Bearer ' . $second['accessJwt']],
+        ]);
+        self::assertSame(200, $withBearer->status, $withBearer->body);
+        $sessions = json_decode($withBearer->body, true, 512, JSON_THROW_ON_ERROR)['sessions'];
+        self::assertCount(2, $sessions);
+        $byCurrent = array_column($sessions, 'current', 'id');
+        $secondId = substr(hash('sha256', $second['accessJwt']), 0, 16);
+        $firstId = substr(hash('sha256', $first['accessJwt']), 0, 16);
+        self::assertTrue($byCurrent[$secondId] ?? null);
+        self::assertFalse($byCurrent[$firstId] ?? null);
+
+        $fromBrowser = $this->server->send('GET', '/api/v1/host/atproto/sessions', [
+            'cookies' => $web['cookies'],
+        ]);
+        $browserSessions = json_decode($fromBrowser->body, true, 512, JSON_THROW_ON_ERROR)['sessions'];
+        self::assertSame([false, false], array_column($browserSessions, 'current'));
+
+        $revokedAll = $this->server->json('DELETE', '/api/v1/host/atproto/sessions', [], $web['cookies'], $web['csrf']);
+        self::assertSame(200, $revokedAll->status, $revokedAll->body);
+        self::assertSame(2, json_decode($revokedAll->body, true, 512, JSON_THROW_ON_ERROR)['removed']);
+
+        $after = $this->server->send('GET', '/api/v1/host/atproto/sessions', ['cookies' => $web['cookies']]);
+        self::assertSame(200, $after->status, $after->body);
+        self::assertSame([], json_decode($after->body, true, 512, JSON_THROW_ON_ERROR)['sessions']);
+
+        foreach ([$first, $second] as $session) {
+            $read = $this->server->send('GET', '/xrpc/com.atproto.server.getSession', [
+                'headers' => ['Authorization' => 'Bearer ' . $session['accessJwt']],
+            ]);
+            self::assertSame(401, $read->status, $read->body);
+            $refresh = $this->server->send('POST', '/xrpc/com.atproto.server.refreshSession', [
+                'headers' => ['Authorization' => 'Bearer ' . $session['refreshJwt']],
+            ]);
+            self::assertSame(401, $refresh->status, $refresh->body);
+        }
+    }
 }

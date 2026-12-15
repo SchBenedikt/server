@@ -229,6 +229,19 @@ if ($decodedPath === '/xrpc/com.atproto.identity.resolveHandle') {
     return true;
 }
 
+// --- Server description (diagnostics) ------------------------------------
+
+if ($decodedPath === '/xrpc/com.atproto.server.describeServer') {
+    $save($stateFile, $state);
+    $respond(200, [
+        'did' => 'did:web:pds.example.test',
+        'availableUserDomains' => ['bsky.social'],
+        'inviteCodeRequired' => false,
+    ]);
+
+    return true;
+}
+
 // --- DID documents (plc.directory shape and did:web) ----------------------
 
 if (str_starts_with($decodedPath, '/did:')) {

@@ -70,6 +70,18 @@ final class AtprotoHandleVerifyTest extends TestCase
         // may not exist, so `verified` follows whichever check succeeded.
         self::assertIsBool($body['verified']);
         self::assertTrue($body['verified']);
+        self::assertMatchesRegularExpression('/\A\d{4}-\d{2}-\d{2}T/', $body['checked_at']);
+        self::assertArrayHasKey('verification', $body);
+        self::assertSame('_atproto.alice.social.example', $body['verification']['dns_name']);
+        self::assertSame('did:plc:test', $body['verification']['dns_value']);
+        self::assertSame('https://alice.social.example/.well-known/atproto-did', $body['verification']['well_known_url']);
+        $wellKnown = array_values(array_filter(
+            $body['checks'],
+            static fn (array $check): bool => $check['method'] === 'well_known',
+        ))[0];
+        self::assertSame(200, $wellKnown['status']);
+        self::assertSame('did:plc:test', $wellKnown['observed']);
+        self::assertSame('https://alice.social.example/.well-known/atproto-did', $wellKnown['url']);
     }
 
     public function testVerifyRequiresIdentity(): void

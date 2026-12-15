@@ -17,6 +17,7 @@ use AlohaSocial\Server\Auth\AuthenticatedSession;
 use AlohaSocial\Core\Migration\CutoverRunner;
 use AlohaSocial\Server\Bootstrap\Runtime;
 use AlohaSocial\Server\Cutover\CutoverRunnerFactory;
+use AlohaSocial\Server\Federation\Atproto\AtprotoStatusReport;
 use AlohaSocial\Server\Community\CommunityException;
 use Throwable;
 
@@ -254,6 +255,12 @@ final class AdminApiController
 
         if ($method === 'GET' && $path === self::PREFIX . '/overview') {
             return Response::json($this->runtime->administration->service->overview());
+        }
+
+        if ($method === 'GET' && $path === self::PREFIX . '/atproto') {
+            return Response::json([
+                'atproto' => (new AtprotoStatusReport($this->runtime->database, $this->runtime->config, $this->runtime->clock))->build(),
+            ]);
         }
 
         if ($method === 'GET' && $path === self::PREFIX . '/preflight') {

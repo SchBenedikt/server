@@ -16,6 +16,8 @@ use AlohaSocial\Core\Support\Time;
 use AlohaSocial\Server\Auth\AtprotoSessionRepository;
 use AlohaSocial\Server\Auth\AuthenticatedSession;
 use AlohaSocial\Server\Bootstrap\Runtime;
+use AlohaSocial\Server\Federation\Atproto\AtprotoReadiness;
+use Throwable;
 
 /**
  * The member-facing half of the optional native PDS.
@@ -67,17 +69,37 @@ final class AtprotoIdentityController
             }
 
             if ($request->method === 'GET' && $request->path === self::PREFIX . '/sessions') {
+                $token = self::bearer($request);
+                $currentHash = $token === null ? null : hash('sha256', $token);
+
                 return Response::json([
                     'sessions' => $this->atprotoSessions->listForAccount(
                         $userId,
                         Time::format($this->runtime->clock->now()),
+                        $currentHash,
                     ),
+                ]);
+            }
+
+            if ($request->method === 'DELETE' && $request->path === self::PREFIX . '/sessions') {
+                $limited = $this->rateLimited('host.atproto_sessions_revoke', $userId, 20, 900);
+                if ($limited !== null) {
+                    return $limited;
+                }
+
+                return Response::json([
+                    'removed' => $this->atprotoSessions->deleteForAccount($userId),
                 ]);
             }
 
             if ($request->method === 'DELETE'
                 && preg_match('#^' . preg_quote(self::PREFIX . '/sessions/', '#') . '([0-9a-f]{16,64})$#', $request->path, $match) === 1
             ) {
+                $limited = $this->rateLimited('host.atproto_sessions_revoke', $userId, 20, 900);
+                if ($limited !== null) {
+                    return $limited;
+                }
+
                 $removed = $this->atprotoSessions->revokeForAccount($userId, $match[1]);
 
                 return Response::json(['removed' => $removed], $removed ? 200 : 404);
@@ -100,12 +122,28 @@ final class AtprotoIdentityController
     {
         $identity = $this->runtime->federation->pdsRepository->identityForUser($userId);
         $external = $this->runtime->federation->blueskyAccounts->status($userId);
+        $now = Time::format($this->runtime->clock->now());
+        $publications = 0;
+        try {
+            $value = $this->runtime->database->fetchValue(
+                'SELECT COUNT(*) FROM social_atproto_publication WHERE local_user_id = :account',
+                ['account' => $userId],
+            );
+            $publications = is_numeric($value) ? (int) $value : 0;
+        } catch (Throwable) {
+            // The status card stays usable even before the publication table exists.
+        }
 
         return [
             'enabled' => $this->runtime->config->atprotoPds,
             'publish' => $this->runtime->config->atprotoPublish,
             'handle_domain' => $this->runtime->config->atprotoPdsHandleDomain,
             'pds_url' => $this->runtime->config->atprotoPdsUrl,
+            'readiness' => (new AtprotoReadiness($this->runtime->config))->report(),
+            'stats' => [
+                'sessions_active' => $this->atprotoSessions->countActiveForAccount($userId, $now),
+                'publications' => $publications,
+            ],
             'identity' => $identity === null ? null : [
                 'did' => $identity->did,
                 'handle' => $identity->handle,
@@ -143,14 +181,29 @@ final class AtprotoIdentityController
             ], 503);
         }
 
+        $limited = $this->rateLimited('host.atproto_verify', $userId, 20, 600);
+        if ($limited !== null) {
+            return $limited;
+        }
+
         return Response::json([
             'handle' => $identity->handle,
             'did' => $identity->did,
+            'verification' => [
+                'dns_name' => '_atproto.' . $identity->handle,
+                'dns_value' => $identity->did,
+                'well_known_url' => 'https://' . $identity->handle . '/.well-known/atproto-did',
+            ],
         ] + $verifier->verify($identity->handle, $identity->did));
     }
 
     private function createIdentity(Request $request, string $userId): Response
     {
+        $limited = $this->rateLimited('host.atproto_identity_create', $userId, 10, 3600);
+        if ($limited !== null) {
+            return $limited;
+        }
+
         if ($this->runtime->federation->pds === null) {
             return Response::json([
                 'error' => [
@@ -177,6 +230,11 @@ final class AtprotoIdentityController
 
     private function rotate(string $userId): Response
     {
+        $limited = $this->rateLimited('host.atproto_identity_rotate', $userId, 10, 3600);
+        if ($limited !== null) {
+            return $limited;
+        }
+
         if ($this->runtime->federation->pds === null) {
             return Response::json([
                 'error' => ['code' => 'pds_disabled', 'message' => 'This instance does not host a native PDS.'],
@@ -184,5 +242,29 @@ final class AtprotoIdentityController
         }
 
         return Response::json(['identity' => $this->runtime->federation->pds->rotateKeys($userId)]);
+    }
+
+    private function rateLimited(string $key, string $userId, int $limit, int $windowSeconds): ?Response
+    {
+        $retryAfter = $this->runtime->rateLimiter->attempt($key, $userId, $limit, $windowSeconds);
+        if ($retryAfter === null) {
+            return null;
+        }
+
+        return Response::json(
+            ['error' => ['code' => 'rate_limited', 'message' => 'Too many requests. Try again later.']],
+            429,
+            ['Retry-After' => (string) $retryAfter],
+        );
+    }
+
+    private static function bearer(Request $request): ?string
+    {
+        $header = trim((string) ($request->header('authorization') ?? ''));
+        if (preg_match('/^Bearer\s+(\S+)$/i', $header, $matches) !== 1) {
+            return null;
+        }
+
+        return $matches[1];
     }
 }

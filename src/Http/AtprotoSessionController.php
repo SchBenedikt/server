@@ -204,22 +204,7 @@ final class AtprotoSessionController
             return $this->error(409, 'RepoNotFound', 'This account has no AT Protocol repository.');
         }
 
-        $payload = [
-            'did' => $identity->did,
-            'handle' => $identity->handle,
-            'email' => $account->email,
-            'emailConfirmed' => true,
-            'active' => true,
-        ];
-
-        try {
-            $payload['didDoc'] = $this->runtime->federation->pds?->resolveDid($identity->did);
-        } catch (\Throwable) {
-            // A DID document is helpful but not required to keep an already
-            // authenticated client session alive.
-        }
-
-        return Response::json($payload);
+        return Response::json($this->profilePayload($account, $identity->did, $identity->handle));
     }
 
     private function refreshSession(Request $request): Response
@@ -340,18 +325,39 @@ final class AtprotoSessionController
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    private function profilePayload(Account $account, string $did, string $handle): array
+    {
+        $payload = [
+            'did' => $did,
+            'handle' => $handle,
+            'email' => $account->email,
+            'emailConfirmed' => true,
+            'active' => true,
+        ];
+
+        try {
+            $didDoc = $this->runtime->federation->pds?->resolveDid($did);
+            if (is_array($didDoc)) {
+                $payload['didDoc'] = $didDoc;
+            }
+        } catch (\Throwable) {
+            // A DID document is helpful but not required to keep an already
+            // authenticated client session alive.
+        }
+
+        return $payload;
+    }
+
+    /**
      * @param array{accessJwt: string, refreshJwt: string} $tokens
      *
      * @return array<string, mixed>
      */
     private function sessionPayload(Account $account, string $did, string $handle, array $tokens): array
     {
-        return [
-            'did' => $did,
-            'handle' => $handle,
-            'email' => $account->email,
-            'emailConfirmed' => true,
-            'active' => true,
+        return $this->profilePayload($account, $did, $handle) + [
             'accessJwt' => $tokens['accessJwt'],
             'refreshJwt' => $tokens['refreshJwt'],
         ];

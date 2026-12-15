@@ -62,6 +62,8 @@ final class FakeBlueskyHttpClient implements BoundedHttpClient
 
     public ?int $resolveHandleStatus = null;
 
+    public ?int $pdsServerStatus = null;
+
     /** @var list<array{name: string, createdAt: string, privileged: bool}> */
     public array $appPasswords = [];
 
@@ -95,6 +97,18 @@ final class FakeBlueskyHttpClient implements BoundedHttpClient
             }
 
             return new HttpResponse(200, [], json_encode(['did' => $this->resolvedDid], JSON_THROW_ON_ERROR));
+        }
+
+        if (str_contains($url, 'com.atproto.server.describeServer')) {
+            if ($this->pdsServerStatus !== null) {
+                return new HttpResponse($this->pdsServerStatus, [], '{"message":"PDS unavailable"}');
+            }
+
+            return new HttpResponse(200, [], json_encode([
+                'did' => 'did:web:pds.example.test',
+                'availableUserDomains' => ['bsky.social'],
+                'inviteCodeRequired' => false,
+            ], JSON_THROW_ON_ERROR));
         }
 
         if (str_starts_with($url, 'https://plc.directory/')) {
@@ -1318,6 +1332,13 @@ final class BlueskyAccountTest extends TestCase
         self::assertSame('app_password', $diagnostics['auth_method']);
         self::assertTrue($diagnostics['checks']['handle']['ok']);
         self::assertTrue($diagnostics['checks']['pds']['ok']);
+        self::assertTrue($diagnostics['checks']['session']['ok']);
+        self::assertTrue($diagnostics['checks']['pds_server']['ok']);
+        self::assertSame('did:web:pds.example.test', $diagnostics['checks']['pds_server']['server_did']);
+        self::assertSame(['bsky.social'], $diagnostics['checks']['pds_server']['available_user_domains']);
+        self::assertMatchesRegularExpression('/\A\d{4}-\d{2}-\d{2}T/', $diagnostics['checked_at']);
+        self::assertIsString($diagnostics['access_expires_at']);
+        self::assertSame(['ok' => 4, 'failed' => 0, 'total' => 4, 'failed_checks' => []], $diagnostics['summary']);
         self::assertArrayNotHasKey('access_token', $diagnostics);
         self::assertArrayNotHasKey('refresh_token', $diagnostics);
     }
@@ -1346,5 +1367,26 @@ final class BlueskyAccountTest extends TestCase
         self::assertFalse($diagnostics['healthy']);
         self::assertSame('bluesky_handle_unknown', $diagnostics['checks']['handle']['code']);
         self::assertTrue($diagnostics['checks']['pds']['ok']);
+    }
+
+    public function testDiagnoseFlagsAnUnreachablePdsAndKeepsSessionDetails(): void
+    {
+        $this->bluesky->connect('alice', 'alice.bsky.social', 'abcd-efgh-ijkl-mnop');
+        $this->http->pdsServerStatus = 503;
+
+        $diagnostics = $this->bluesky->diagnose('alice');
+
+        self::assertTrue($diagnostics['connected']);
+        self::assertFalse($diagnostics['healthy']);
+        self::assertFalse($diagnostics['checks']['pds_server']['ok']);
+        self::assertSame('bluesky_pds_unreachable', $diagnostics['checks']['pds_server']['code']);
+        self::assertStringContainsString('HTTP 503', $diagnostics['checks']['pds_server']['detail']);
+        self::assertTrue($diagnostics['checks']['session']['ok']);
+        self::assertSame('app_password', $diagnostics['checks']['session']['auth_method']);
+        self::assertTrue($diagnostics['checks']['session']['refreshable']);
+        self::assertSame(['pds_server'], $diagnostics['summary']['failed_checks']);
+        self::assertSame(3, $diagnostics['summary']['ok']);
+        self::assertSame(1, $diagnostics['summary']['failed']);
+        self::assertSame(4, $diagnostics['summary']['total']);
     }
 }

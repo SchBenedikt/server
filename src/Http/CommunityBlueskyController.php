@@ -129,6 +129,62 @@ final class CommunityBlueskyController implements CommunityRouteHandler
             $external = $this->runtime->federation->blueskyAccounts->status($userId);
             $allowedDids = array_values(array_filter([
                 $identity?->did,
+                $external['connected'] === true ? ($external['did'] ?? null) : null,
+            ], 'is_string'));
+            if (!in_array($accountDid, $allowedDids, true)) {
+                return $this->support->error(404, 'atproto_account_not_connected', 'This Bluesky identity is not connected.');
+            }
+
+            $service = $this->runtime->app->atproto;
+            if ($service === null) {
+                return $this->support->error(503, 'atproto_not_configured', 'Bluesky publishing is not configured.');
+            }
+
+            try {
+                $publication = $service->publicationFor($userId, $postId, $accountDid);
+            } catch (PostNotFoundException) {
+                return $this->support->error(404, 'not_found', 'This post does not exist.');
+            }
+
+            $defaultDid = $identity !== null ? $identity->did : null;
+            if ($defaultDid === null && $external['connected'] === true && is_string($external['did'] ?? null)) {
+                $defaultDid = $external['did'];
+            }
+
+            return Response::json((new AtprotoPublicationDeliveryStatus($this->runtime->database, $this->runtime->clock))->forPost(
+                $userId,
+                $postId,
+                $accountDid,
+                $defaultDid,
+                $publication,
+            ));
+        }
+
+        if ($method === 'POST' && $path === '/api/v1/host/bluesky/publication-status/retry') {
+            if ($userId === null) {
+                return $this->support->error(401, 'not_authenticated', 'Sign in to retry your Bluesky publication.');
+            }
+
+            $retryAfter = $this->runtime->rateLimiter->attempt('host.bluesky_publish_retry', $userId, 30, 900);
+            if ($retryAfter !== null) {
+                return Response::json(
+                    ['error' => ['code' => 'rate_limited', 'message' => 'Too many retries. Try again later.']],
+                    429,
+                    ['Retry-After' => (string) $retryAfter],
+                );
+            }
+
+            $body = $this->support->jsonBody($request);
+            $postId = is_string($body['post_id'] ?? null) ? trim($body['post_id']) : '';
+            $accountDid = is_string($body['account_did'] ?? null) ? trim($body['account_did']) : '';
+            if ($postId === '' || preg_match('/^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$/', $accountDid) !== 1) {
+                return $this->support->error(422, 'invalid_request', 'A post ID and linked Bluesky identity are required.');
+            }
+
+            $identity = $this->runtime->federation->pdsRepository->identityForUser($userId);
+            $external = $this->runtime->federation->blueskyAccounts->status($userId);
+            $allowedDids = array_values(array_filter([
+                $identity?->did,
                 ($external['connected'] ?? false) === true ? ($external['did'] ?? null) : null,
             ], 'is_string'));
             if (!in_array($accountDid, $allowedDids, true)) {
@@ -150,14 +206,13 @@ final class CommunityBlueskyController implements CommunityRouteHandler
                 ?? (($external['connected'] ?? false) === true && is_string($external['did'] ?? null)
                     ? $external['did']
                     : null);
+            $status = new AtprotoPublicationDeliveryStatus($this->runtime->database, $this->runtime->clock);
+            $retried = $status->retry($userId, $postId, $accountDid, $defaultDid, $publication);
+            if ($retried === null) {
+                return $this->support->error(409, 'not_retryable', 'This Bluesky delivery has no failed job to retry.');
+            }
 
-            return Response::json((new AtprotoPublicationDeliveryStatus($this->runtime->database))->forPost(
-                $userId,
-                $postId,
-                $accountDid,
-                $defaultDid,
-                $publication,
-            ));
+            return Response::json($retried);
         }
 
         if ($method === 'GET' && $path === '/api/v1/host/bluesky/follows') {
