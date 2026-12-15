@@ -49,4 +49,21 @@ final class PasswordPolicyTest extends TestCase
         self::assertFalse($hasher->verify(trim($password), $hash));
         self::assertFalse($hasher->needsRehash($hash));
     }
+
+    public function testCommonPasswordsAreRejected(): void
+    {
+        foreach (['password', 'Password1', '12345678', '  password  ', 'letmein2026', 'qwerty123', 'alohasocial', '123456'] as $common) {
+            self::assertNotNull(PasswordPolicy::error($common), $common);
+        }
+        self::assertStringContainsString('too common', (string) PasswordPolicy::error('password'));
+    }
+
+    public function testUncommonPassphrasesStillPass(): void
+    {
+        self::assertNull(PasswordPolicy::error('correct-horse-battery-staple'));
+        // Only exact matches are screened; a listed word inside a longer
+        // unique passphrase is fine.
+        self::assertNull(PasswordPolicy::error('my-password-is-great-2026'));
+        self::assertNull(PasswordPolicy::error('Tr7$kQ9!mZ2#wobble'));
+    }
 }
