@@ -139,6 +139,68 @@ final class AtprotoOAuthControllerTest extends TestCase
         self::assertStringNotContainsString('BEGIN EC PRIVATE KEY', (string) $oauth['dpop_private_key']);
     }
 
+    public function testCallbackRedirectsAnonymousVisitorsToSignIn(): void
+    {
+        $server = new TestServer();
+
+        $response = $server->send('GET', '/oauth/atproto/callback', [
+            'query' => ['state' => 'x', 'code' => 'y'],
+        ]);
+
+        self::assertSame(303, $response->status);
+        self::assertSame('/login?next=%2Fapp%23%2Fsettings', $response->header('Location'));
+    }
+
+    public function testCallbackReportsStableCancellationReasonOnSettingsRoute(): void
+    {
+        $server = new TestServer();
+        $server->createAccount('alice');
+        $session = $server->signIn('alice');
+
+        $response = $server->send('GET', '/oauth/atproto/callback', [
+            'cookies' => $session['cookies'],
+            'query' => ['error' => 'access_denied'],
+        ]);
+
+        self::assertSame(303, $response->status);
+        self::assertSame('/app?atproto=error&atproto_error=denied#/settings', $response->header('Location'));
+    }
+
+    public function testCallbackReportsExpiredStateReason(): void
+    {
+        $server = new TestServer();
+        $server->createAccount('alice');
+        $session = $server->signIn('alice');
+
+        $response = $server->send('GET', '/oauth/atproto/callback', [
+            'cookies' => $session['cookies'],
+            'query' => ['state' => 'unknown-state', 'code' => 'auth-code'],
+        ]);
+
+        self::assertSame(303, $response->status);
+        self::assertSame('/app?atproto=error&atproto_error=expired#/settings', $response->header('Location'));
+    }
+
+    public function testSuccessfulFlowRedirectsToSettingsInTheApp(): void
+    {
+        $http = new FakeOAuthDiscoveryClient();
+        $server = new TestServer([], $http, new FakeOAuthHostResolver());
+        $server->createAccount('alice');
+        $session = $server->signIn('alice');
+        // The browser session hash is private to the session row; start the
+        // flow through the HTTP API so the stored flow matches this browser.
+        $start = $server->json('POST', '/api/v1/host/bluesky/oauth', ['handle' => 'alice.bsky.social'], $session['cookies'], $session['csrf']);
+        self::assertSame(200, $start->status, $start->body);
+
+        $callback = $server->send('GET', '/oauth/atproto/callback', [
+            'cookies' => $session['cookies'],
+            'query' => ['state' => $http->state, 'code' => 'auth-code', 'iss' => 'https://auth.example.test'],
+        ]);
+
+        self::assertSame(303, $callback->status);
+        self::assertSame('/app?atproto=connected#/settings', $callback->header('Location'));
+    }
+
     public function testStartsSessionBoundParFlowWithEncryptedVerifier(): void
     {
         $server = new TestServer([], new FakeOAuthDiscoveryClient(), new FakeOAuthHostResolver());

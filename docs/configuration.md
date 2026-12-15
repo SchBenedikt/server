@@ -174,7 +174,7 @@ section flag a `/0` trusted range, an undeclared proxy that still forwards
 | `ALOHASOCIAL_MASTODON_STREAM_MAX_PER_ADDRESS` | — | `8` | Maximum simultaneous stream connections per client address. |
 | `ALOHASOCIAL_MASTODON_STREAM_MAX_SECONDS` | — | `86400` | Maximum lifetime of one stream connection in seconds. |
 | `ALOHASOCIAL_MASTODON_STREAM_ALLOWED_ORIGINS` | — | empty | Comma-separated extra `Origin` values allowed to open the stream; the instance origin is always allowed. |
-| `ALOHASOCIAL_ATPROTO_PUBLISH` | `atproto_publish` | `true` | Allows members to publish supported public posts to a linked AT Protocol account. The instance's native PDS is not required. |
+| `ALOHASOCIAL_ATPROTO_PUBLISH` | `atproto_publish` | `true` | Allows members to publish supported public posts to a linked AT Protocol account. The instance's native PDS is not required. Can be toggled under Administration → Instance. |
 | `ALOHASOCIAL_ATPROTO_PDS` | `atproto_pds` | `false` | Enables the optional native AT Protocol PDS hosted by this instance. |
 | `PDS_FIREHOSE_MAX_CLIENTS` | — | `256` | Maximum simultaneous native PDS WebSocket clients (1–4096). Connections over the limit receive HTTP 503 before upgrade. |
 
@@ -314,8 +314,17 @@ When the native PDS is disabled, its `subscribeRepos` WebSocket endpoint also
 returns `503 Service Unavailable`; enabling the PDS makes that endpoint
 available through the firehose service.
 
-A new identity is created under **Settings → AT Protocol** in the app. Rotating
-the keys is available there as well. Keep the PDS disabled until the domain and
+The optional PDS can be enabled in the setup wizard (step 3) or later under
+**Administration → Instance → AT Protocol & Bluesky**. The same card holds the
+publishing toggle (`ALOHASOCIAL_ATPROTO_PUBLISH`). Turning publishing off keeps
+existing identities and linked Bluesky accounts intact, but members cannot
+publish, mirror or connect new accounts; the admin overview warns when the PDS
+is enabled while publishing is off.
+
+A new identity is created under **Settings → Bluesky & AT Protocol**, where
+members can also link an existing Bluesky account (OAuth is recommended; app
+passwords stay available as a fallback). Rotating the keys and revoking
+connected apps live there as well. Keep the PDS disabled until the domain and
 TLS certificate are reachable from the public internet.
 
 The PDS exposes the standard `com.atproto.server.createSession`,

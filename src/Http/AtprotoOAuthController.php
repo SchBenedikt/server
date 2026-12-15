@@ -38,10 +38,21 @@ final class AtprotoOAuthController
         }
         if ($request->method === 'GET' && $request->path === '/oauth/atproto/callback') {
             $userId = $session?->userId();
-            if ($userId === null) return new Response(303, ['Location' => '/login?next=%2Fsettings', 'Cache-Control' => 'no-store']);
+            if ($userId === null) {
+                // The flow is bound to the browser session, so an anonymous
+                // callback can never succeed. Send the member back to the
+                // settings page after signing in instead of landing on a
+                // nonexistent /settings route.
+                return new Response(303, [
+                    'Location' => '/login?next=' . rawurlencode('/app#/settings'),
+                    'Cache-Control' => 'no-store',
+                ]);
+            }
             $denial = $request->queryParam('error');
             try {
-                if ($denial !== null) throw new BlueskyException(400, 'bluesky_oauth_denied', 'Bluesky authorization was cancelled.');
+                if ($denial !== null) {
+                    throw new BlueskyException(400, 'bluesky_oauth_denied', 'Bluesky authorization was cancelled.');
+                }
                 $this->runtime->federation->atprotoOAuth->complete(
                     $userId,
                     $session->session->idHash,
@@ -49,11 +60,42 @@ final class AtprotoOAuthController
                     (string) $request->queryParam('code', ''),
                     (string) $request->queryParam('iss', ''),
                 );
-                return new Response(303, ['Location' => '/settings?atproto=connected', 'Cache-Control' => 'no-store']);
-            } catch (Throwable) {
-                return new Response(303, ['Location' => '/settings?atproto=error', 'Cache-Control' => 'no-store']);
+                return new Response(303, [
+                    'Location' => '/app?atproto=connected#/settings',
+                    'Cache-Control' => 'no-store',
+                ]);
+            } catch (Throwable $error) {
+                // The SPA shows a localized message per stable reason code so
+                // the member knows whether to retry, sign in again or pick a
+                // different handle. Never echo provider internals in the URL.
+                return new Response(303, [
+                    'Location' => '/app?atproto=error&atproto_error='
+                        . rawurlencode(self::failureReason($error, $denial !== null))
+                        . '#/settings',
+                    'Cache-Control' => 'no-store',
+                ]);
             }
         }
         return null;
+    }
+
+    private static function failureReason(Throwable $error, bool $denied): string
+    {
+        if ($denied) {
+            return 'denied';
+        }
+        if (!$error instanceof BlueskyException) {
+            return 'unavailable';
+        }
+
+        return match ($error->errorCode) {
+            'bluesky_oauth_state_invalid' => 'expired',
+            'bluesky_oauth_callback_invalid' => 'incomplete',
+            'bluesky_oauth_flow_invalid' => 'invalid',
+            'bluesky_identity_mismatch' => 'mismatch',
+            'bluesky_handle_invalid' => 'invalid_handle',
+            'bluesky_handle_unknown' => 'unknown_handle',
+            default => 'exchange',
+        };
     }
 }

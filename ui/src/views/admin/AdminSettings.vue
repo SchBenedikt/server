@@ -26,6 +26,7 @@ const form = ref({
 	registration_approval: true,
 	core_channel: 'main',
 	core_version: '',
+	atproto_publish: true,
 	atproto_pds: false,
 	atproto_pds_url: '',
 	atproto_pds_handle_domain: '',
@@ -161,6 +162,7 @@ async function loadSettings(): Promise<void> {
 			registration_approval: loaded.registrations.approval,
 			core_channel: loaded.core.channel,
 			core_version: loaded.core.version,
+			atproto_publish: loaded.atproto.publish,
 			atproto_pds: loaded.atproto.pds_enabled,
 			atproto_pds_url: loaded.atproto.pds_url,
 			atproto_pds_handle_domain: loaded.atproto.handle_domain,
@@ -227,67 +229,125 @@ onMounted(() => {
 			<p v-if="saveError !== ''" class="a-form-error" role="alert">{{ saveError }}</p>
 			<p v-if="saved !== ''" class="a-admin-muted" role="status">{{ saved }}</p>
 
-			<div class="a-admin-form__grid">
+			<section class="a-admin-form__section">
+				<header class="a-admin-form__section-head">
+					<h4>{{ t('aset.generalTitle') }}</h4>
+				</header>
+				<div class="a-admin-form__grid">
+					<label>
+						<span>{{ t('aset.instanceName') }}</span>
+						<input v-model="form.instance_name" class="a-input" maxlength="80" />
+					</label>
+					<label>
+						<span>{{ t('aset.contactEmail') }}</span>
+						<input v-model="form.contact_email" class="a-input" type="email" />
+					</label>
+					<label>
+						<span>{{ t('aset.coreChannel') }}</span>
+						<select v-model="form.core_channel" class="a-input">
+							<option value="main">main</option>
+							<option value="release">release</option>
+						</select>
+					</label>
+					<label>
+						<span>{{ t('aset.coreVersion') }}</span>
+						<input v-model="form.core_version" class="a-input" placeholder="0.8.0" />
+					</label>
+				</div>
 				<label>
-					<span>{{ t('aset.instanceName') }}</span>
-					<input v-model="form.instance_name" class="a-input" maxlength="80" />
+					<span>{{ t('aset.description') }}</span>
+					<textarea v-model="form.instance_description" class="a-input" rows="3" maxlength="500" />
 				</label>
-				<label>
-					<span>{{ t('aset.contactEmail') }}</span>
-					<input v-model="form.contact_email" class="a-input" type="email" />
-				</label>
-				<label>
-					<span>{{ t('aset.coreChannel') }}</span>
-					<select v-model="form.core_channel" class="a-input">
-						<option value="main">main</option>
-						<option value="release">release</option>
-					</select>
-				</label>
-				<label>
-					<span>{{ t('aset.coreVersion') }}</span>
-					<input v-model="form.core_version" class="a-input" placeholder="0.8.0" />
-				</label>
-				<label>
-					<span>{{ t('aset.jetstream') }}</span>
-					<input v-model="form.atproto_jetstream" class="a-input" placeholder="wss://jetstream2.us-east.bsky.network" />
-				</label>
-				<label>
-					<span>{{ t('aset.pdsUrl') }}</span>
-					<input v-model="form.atproto_pds_url" class="a-input" placeholder="https://social.example" />
-				</label>
-				<label>
-					<span>{{ t('aset.pdsDomain') }}</span>
-					<input v-model="form.atproto_pds_handle_domain" class="a-input" placeholder="social.example" />
-				</label>
-				<label>
-					<span>{{ t('aset.plc') }}</span>
-					<input v-model="form.atproto_plc_url" class="a-input" />
-				</label>
-			</div>
+			</section>
 
-			<label>
-				<span>{{ t('aset.description') }}</span>
-				<textarea v-model="form.instance_description" class="a-input" rows="3" maxlength="500" />
-			</label>
+			<section class="a-admin-form__section">
+				<header class="a-admin-form__section-head">
+					<h4>{{ t('aset.registrationTitle') }}</h4>
+				</header>
+				<div class="a-admin-form__toggles">
+					<label class="a-admin-form__toggle">
+						<input v-model="form.registrations" type="checkbox" />
+						<span>
+							<strong>{{ t('aset.openRegistration') }}</strong>
+						</span>
+					</label>
+					<label class="a-admin-form__toggle">
+						<input v-model="form.registration_approval" type="checkbox" />
+						<span>
+							<strong>{{ t('aset.approval') }}</strong>
+						</span>
+					</label>
+				</div>
+			</section>
 
-			<div class="a-admin-form__grid">
-				<label class="a-admin-form__check">
-					<input v-model="form.registrations" type="checkbox" />
-					<span>{{ t('aset.openRegistration') }}</span>
-				</label>
-				<label class="a-admin-form__check">
-					<input v-model="form.registration_approval" type="checkbox" />
-					<span>{{ t('aset.approval') }}</span>
-				</label>
-				<label class="a-admin-form__check">
-					<input v-model="form.atproto_pds" type="checkbox" />
-					<span>{{ t('aset.enablePds') }}</span>
-				</label>
-				<label class="a-admin-form__check">
-					<input v-model="form.publish_domain_blocks" type="checkbox" />
-					<span>{{ t('aset.publishBlocks') }}</span>
-				</label>
-			</div>
+			<section class="a-admin-form__section a-admin-form__section--atproto">
+				<header class="a-admin-form__section-head">
+					<div>
+						<h4>{{ t('aset.atprotoTitle') }}</h4>
+						<p>{{ t('aset.atprotoHint') }}</p>
+					</div>
+					<div class="a-admin-form__badges">
+						<span class="a-admin-pill" :class="form.atproto_publish ? 'a-admin-pill--ok' : 'a-admin-pill--warn'">
+							{{ t(form.atproto_publish ? 'settings.atprotoStateOn' : 'settings.atprotoStateOff') }}
+						</span>
+						<span v-if="form.atproto_pds" class="a-admin-pill a-admin-pill--ok">{{ t('aset.nativePdsOn') }}</span>
+					</div>
+				</header>
+
+				<div class="a-admin-form__toggles">
+					<label class="a-admin-form__toggle">
+						<input v-model="form.atproto_publish" type="checkbox" />
+						<span>
+							<strong>{{ t('aset.publishToggle') }}</strong>
+							<small>{{ t('aset.publishToggleHint') }}</small>
+						</span>
+					</label>
+					<label class="a-admin-form__toggle">
+						<input v-model="form.atproto_pds" type="checkbox" />
+						<span>
+							<strong>{{ t('aset.enablePds') }}</strong>
+							<small>{{ t('aset.enablePdsHint') }}</small>
+						</span>
+					</label>
+				</div>
+
+				<div class="a-admin-form__grid">
+					<label class="a-admin-form__span">
+						<span>{{ t('aset.pdsUrl') }}</span>
+						<input v-model="form.atproto_pds_url" class="a-input" type="url" placeholder="https://social.example" />
+						<small class="a-admin-form__hint">{{ t('aset.pdsUrlHint') }}</small>
+					</label>
+					<label>
+						<span>{{ t('aset.pdsDomain') }}</span>
+						<input v-model="form.atproto_pds_handle_domain" class="a-input" placeholder="social.example" />
+						<small class="a-admin-form__hint">{{ t('aset.pdsDomainHint') }}</small>
+					</label>
+					<label>
+						<span>{{ t('aset.plc') }}</span>
+						<input v-model="form.atproto_plc_url" class="a-input" type="url" />
+						<small class="a-admin-form__hint">{{ t('aset.plcHint') }}</small>
+					</label>
+					<label class="a-admin-form__span">
+						<span>{{ t('aset.jetstream') }}</span>
+						<input v-model="form.atproto_jetstream" class="a-input" type="url" placeholder="wss://jetstream2.us-east.bsky.network" />
+						<small class="a-admin-form__hint">{{ t('aset.jetstreamHint') }}</small>
+					</label>
+				</div>
+			</section>
+
+			<section class="a-admin-form__section">
+				<header class="a-admin-form__section-head">
+					<h4>{{ t('aset.moderationTitle') }}</h4>
+				</header>
+				<div class="a-admin-form__toggles">
+					<label class="a-admin-form__toggle">
+						<input v-model="form.publish_domain_blocks" type="checkbox" />
+						<span>
+							<strong>{{ t('aset.publishBlocks') }}</strong>
+						</span>
+					</label>
+				</div>
+			</section>
 
 			<div class="a-admin-form__actions">
 				<button type="submit" class="a-btn a-btn--primary a-btn--small" :disabled="saving">
