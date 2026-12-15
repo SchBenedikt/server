@@ -32,6 +32,8 @@ export declare class CoreApi {
     hashtagTimelinePage(tag: string, options?: PublicTimelineOptions): Promise<TimelinePage>;
     publicTimeline(options?: PublicTimelineOptions): Promise<Post[]>;
     hashtagTimeline(tag: string, options?: PublicTimelineOptions): Promise<Post[]>;
+    getPostRepliesPage(id: string, options?: PublicTimelineOptions): Promise<TimelinePage>;
+    getPostReplies(id: string, options?: PublicTimelineOptions): Promise<Post[]>;
     getPost(id: string): Promise<Post>;
     getAccount(id: string): Promise<Account>;
     followAccount(id: string): Promise<Relationship>;

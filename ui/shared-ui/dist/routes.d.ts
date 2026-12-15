@@ -9,6 +9,8 @@ export declare const coreRoutes: {
     readonly posts: "/api/v1/posts";
     readonly postPattern: "/api/v1/posts/{id}";
     readonly post: (id: string) => string;
+    readonly postRepliesPattern: "/api/v1/posts/{id}/replies";
+    readonly postReplies: (id: string) => string;
     readonly accountPattern: "/api/v1/accounts/{id}";
     readonly account: (id: string) => string;
     readonly accountFollowPattern: "/api/v1/accounts/{id}/follow";
