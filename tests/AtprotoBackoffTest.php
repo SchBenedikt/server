@@ -11,6 +11,7 @@ namespace AlohaSocial\Server\Tests;
 
 use AlohaSocial\Core\Platform\Clock\SystemClock;
 use AlohaSocial\Server\Federation\Atproto\AtprotoBackoff;
+use AlohaSocial\Server\Tests\Support\TestServer;
 use PHPUnit\Framework\TestCase;
 
 use function bin2hex;
@@ -39,5 +40,18 @@ final class AtprotoBackoffTest extends TestCase
 
         self::assertTrue($backoff->ready());
         self::assertFileDoesNotExist($file);
+    }
+
+    public function testReconcilerHasItsOwnBackoffWhenJetstreamIsConfigured(): void
+    {
+        $withJetstream = new TestServer(['atproto_jetstream' => 'wss://relay.example/subscribe']);
+        self::assertNotNull($withJetstream->runtime->federation->atprotoReconcileBackoff);
+        self::assertNotSame(
+            $withJetstream->runtime->federation->atprotoBackoff,
+            $withJetstream->runtime->federation->atprotoReconcileBackoff,
+        );
+
+        $without = new TestServer();
+        self::assertNull($without->runtime->federation->atprotoReconcileBackoff);
     }
 }

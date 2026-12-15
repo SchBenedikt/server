@@ -42,13 +42,21 @@ function syncAtproto(Runtime $runtime): void
         }
     }
 
-    if ($runtime->federation->atprotoReconciler !== null) {
+    if ($runtime->federation->atprotoReconciler !== null
+        && ($runtime->federation->atprotoReconcileBackoff === null || $runtime->federation->atprotoReconcileBackoff->ready())
+    ) {
         try {
             $runtime->federation->atprotoReconciler->run();
+            $runtime->federation->atprotoReconcileBackoff?->recordSuccess();
             $runtime->administration->service->taskSuccess('atproto-reconcile');
         } catch (Throwable $exception) {
             $runtime->administration->service->taskFailure('atproto-reconcile', $exception->getMessage());
-            fwrite(STDERR, 'AT Protocol reconciliation failed: ' . $exception->getMessage() . "\n");
+            $delay = $runtime->federation->atprotoReconcileBackoff?->recordFailure() ?? 0;
+            fwrite(
+                STDERR,
+                'AT Protocol reconciliation failed: ' . $exception->getMessage()
+                . ($delay > 0 ? ' (retrying in ' . $delay . 's)' : '') . "\n",
+            );
         }
     }
 }

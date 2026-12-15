@@ -57,6 +57,7 @@ final readonly class AccountStack
         public RemoteActorProfiles $remoteActorProfiles,
         public ?JetstreamEventSource $atprotoJetstream,
         public ?AtprotoBackoff $atprotoBackoff,
+        public ?AtprotoBackoff $atprotoReconcileBackoff,
         public PdoAtprotoFollowRepository $atprotoFollowRepository,
         public PdoAtprotoInboundRepository $atprotoInboundRepository,
         public RemoteInteractionTargetPolicy $atprotoTargetPolicy,
