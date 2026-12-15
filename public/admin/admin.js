@@ -100,10 +100,14 @@
             + '<div class="admin-split"><div><h2>Health</h2><ul class="admin-list">'
             + asArray(data.health).map((check) => '<li><span>' + esc(check.label) + '</span><strong class="'
                 + (check.status === 'ok' ? 'admin-ok' : 'admin-bad') + '">' + esc(check.status) + '</strong></li>').join('')
-            + '</ul></div><div><h2>Recent audit</h2><ul class="admin-list">'
-            + asArray(data.audit).slice(0, 8).map((entry) => '<li><span>' + esc(entry.action) + '</span><small class="admin-muted">'
-                + esc(entry.created_at) + '</small></li>').join('')
-            + '</ul></div></div></section>';
+            + '</ul></div><div><h2>Recent audit</h2>'
+            + (asArray(data.audit).length > 0
+                ? '<ul class="admin-list">'
+                    + asArray(data.audit).slice(0, 8).map((entry) => '<li><span>' + esc(entry.action) + '</span><small class="admin-muted">'
+                        + esc(entry.created_at) + '</small></li>').join('')
+                    + '</ul>'
+                : '<p class="admin-muted">No audit entries yet.</p>')
+            + '</div></div></section>';
     }
 
     async function users() {
