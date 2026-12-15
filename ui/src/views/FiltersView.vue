@@ -339,7 +339,7 @@ function contextLabel(value: FilterContext): string {
 					<p class="a-profile-edit__label">{{ t('filters.keywords') }}</p>
 					<div class="a-management-keyword-editor">
 						<div v-for="(keyword, index) in keywords" :key="index" class="a-management-keyword-row">
-							<input v-model="keyword.text" type="text" maxlength="100" :placeholder="t('filters.keywordPlaceholder', { n: index + 1 })">
+							<input v-model="keyword.text" type="text" maxlength="100" :aria-label="t('filters.keywordPlaceholder', { n: index + 1 })" :placeholder="t('filters.keywordPlaceholder', { n: index + 1 })">
 							<label class="a-management-check a-management-check--inline">
 								<input v-model="keyword.whole_word" type="checkbox">
 								<span>{{ t('filters.wholeWord') }}</span>

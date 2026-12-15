@@ -793,6 +793,7 @@ onUnmounted(() => {
 								v-model="replyDraft"
 								type="text"
 								maxlength="2000"
+								:aria-label="t('story.replyPlaceholder')"
 								:placeholder="t('story.replyPlaceholder')"
 							/>
 							<button type="submit" class="a-btn a-btn--primary a-btn--small" :disabled="sendingReply || replyDraft.trim() === ''">

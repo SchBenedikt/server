@@ -1439,6 +1439,7 @@ watch(signedIn, (value) => {
 						v-model="newDomain"
 						type="text"
 						inputmode="url"
+						:aria-label="t('settings.hiddenServersLabel')"
 						:placeholder="t('settings.hiddenServersPlaceholder')"
 						:disabled="domainHideBusy"
 						required

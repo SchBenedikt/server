@@ -121,7 +121,7 @@ function close(): void {
 				<p v-else-if="!creating" class="a-muted">{{ t('coll.empty') }}</p>
 
 				<form v-if="creating" class="a-collection-picker__create" @submit.prevent="create">
-					<input v-model="title" maxlength="100" required :placeholder="t('coll.namePlaceholder')" />
+					<input v-model="title" maxlength="100" required :aria-label="t('coll.namePlaceholder')" :placeholder="t('coll.namePlaceholder')" />
 					<button type="submit" class="a-btn a-btn--primary a-btn--small" :disabled="saving || title.trim() === ''">
 						{{ saving ? t('coll.creating') : t('coll.create') }}
 					</button>

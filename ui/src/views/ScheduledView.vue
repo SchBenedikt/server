@@ -330,7 +330,7 @@ function stateClass(state: ScheduledPost['state']): string {
 						</label>
 						<template v-if="editingPollEnabled">
 							<div v-for="(option, index) in editingPollOptions" :key="index" class="a-scheduled-edit__poll-option">
-								<input v-model="editingPollOptions[index]" type="text" :placeholder="t('scheduled.optionPlaceholder', { n: index + 1 })" maxlength="100">
+								<input v-model="editingPollOptions[index]" type="text" :aria-label="t('scheduled.optionPlaceholder', { n: index + 1 })" :placeholder="t('scheduled.optionPlaceholder', { n: index + 1 })" maxlength="100">
 								<button
 									type="button"
 									class="a-icon-btn"
