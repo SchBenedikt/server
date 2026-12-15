@@ -14,7 +14,9 @@ use AlohaSocial\Core\Http\Response;
 use AlohaSocial\Server\Admin\AdminException;
 use AlohaSocial\Server\Admin\AdminService;
 use AlohaSocial\Server\Auth\AuthenticatedSession;
+use AlohaSocial\Core\Migration\CutoverRunner;
 use AlohaSocial\Server\Bootstrap\Runtime;
+use AlohaSocial\Server\Cutover\CutoverRunnerFactory;
 use AlohaSocial\Server\Community\CommunityException;
 use Throwable;
 
@@ -27,6 +29,7 @@ use function is_bool;
 use function is_int;
 use function is_string;
 use function json_decode;
+use function json_encode;
 use function max;
 use function min;
 use function preg_match;
@@ -613,6 +616,36 @@ final class AdminApiController
             return Response::json($this->runtime->administration->service->updateSettings($userId, $this->jsonBody($request)));
         }
 
+        if ($method === 'GET' && $path === self::PREFIX . '/cutover') {
+            $runner = $this->cutoverRunner();
+            $export = $runner->export(new \DateTimeImmutable());
+            $validation = $runner->validate(json_encode($export->dataset, JSON_THROW_ON_ERROR));
+            $violations = [];
+            foreach (array_slice($validation->violations(), 0, 20) as $violation) {
+                $violations[] = [
+                    'record' => $violation->record,
+                    'field' => $violation->field,
+                    'message' => $violation->message,
+                ];
+            }
+
+            return Response::json([
+                'version' => $export->dataset['version'],
+                'counts' => $export->counts(),
+                'omitted' => $export->omittedSections,
+                'validation' => $validation->status(),
+                'violations' => $violations,
+            ]);
+        }
+
+        if ($method === 'GET' && $path === self::PREFIX . '/cutover/export') {
+            return new Response(200, [
+                'Content-Type' => 'application/json; charset=utf-8',
+                'Content-Disposition' => 'attachment; filename="cutover-export.json"',
+                'Cache-Control' => 'no-store',
+            ], $this->cutoverRunner()->exportJson(new \DateTimeImmutable()));
+        }
+
         if ($method === 'GET' && $path === self::PREFIX . '/audit') {
             return Response::json([
                 'entries' => $this->runtime->administration->service->audit($this->intParam($request, 'limit', 100, 1, 500)),
@@ -654,6 +687,16 @@ final class AdminApiController
         $value = $body[$key];
 
         return is_string($value) ? trim($value) : null;
+    }
+
+    private function cutoverRunner(): CutoverRunner
+    {
+        return CutoverRunnerFactory::create(
+            $this->runtime->database,
+            $this->runtime->config,
+            $this->runtime->accountsAuth->accounts,
+            $this->runtime->clock,
+        );
     }
 
     private function intParam(Request $request, string $key, int $default, int $min, int $max): int

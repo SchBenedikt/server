@@ -23,6 +23,7 @@
         moderation: 'Moderation',
         settings: 'Settings',
         audit: 'Audit log',
+        cutover: 'Cutover',
     };
     let section = location.hash.replace(/^#\/?/, '') || 'overview';
     if (!labels[section]) section = 'overview';
@@ -212,6 +213,27 @@
             + '</fieldset><button class="admin-button" type="submit">Save settings</button></div></form></section>';
     }
 
+    async function cutover() {
+        const data = await api('GET', '/cutover');
+        const counts = Object.entries(data.counts || {}).map(([section, count]) =>
+            '<tr><td>' + esc(section) + '</td><td class="admin-mono">' + esc(count) + '</td></tr>').join('');
+        const omitted = (data.omitted || []).length
+            ? '<p>Omitted (no read side in this host wiring): ' + esc(data.omitted.join(', ')) + '</p>'
+            : '<p>Nothing omitted — every section enumerates.</p>';
+        const violations = (data.violations || []).map((violation) =>
+            '<li><code>' + esc(violation.record) + '</code> [' + esc(violation.field) + '] ' + esc(violation.message) + '</li>').join('');
+        return '<section class="admin-section"><h2>Instance cutover (format v' + esc(data.version)
+            + ')</h2>'
+            + '<p>Validation: <strong>' + esc(data.validation) + '</strong> — computed live from the '
+            + 'current repositories; nothing was written by this check.</p>'
+            + omitted
+            + (violations ? '<ul>' + violations + '</ul>' : '')
+            + table(['Section', 'Rows'], counts)
+            + '<p><a class="admin-button" href="/api/v1/host/admin/cutover/export" download>Download export (JSON)</a></p>'
+            + '<p><small>Import stays a CLI operation (<code>bin/cutover.php import</code>) so a '
+            + 'migration is a deliberate, logged host action — never a button.</small></p></section>';
+    }
+
     async function audit() {
         const data = await api('GET', '/audit?limit=200');
         return '<section class="admin-section"><h2>Audit log</h2>'
@@ -221,7 +243,7 @@
                 + '<td class="admin-pre">' + esc(JSON.stringify(entry.details)) + '</td></tr>').join('')) + '</section>';
     }
 
-    const loaders = { overview, users, reports, queue, errors, moderation, settings, audit };
+    const loaders = { overview, users, reports, queue, errors, moderation, settings, audit, cutover };
 
     async function load() {
         clearError();
