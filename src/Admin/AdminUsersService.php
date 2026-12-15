@@ -83,11 +83,18 @@ final class AdminUsersService
 
         $total = $this->intValue('SELECT COUNT(*) FROM account' . $where, $parameters);
 
+        // Counts mirror the core's LocalRelationshipService: accepted rows
+        // only, and local-to-local follows live in social_follower (marked
+        // is_local, keyed by the follower's actor URL), not in
+        // social_following — counting only the latter showed 0 following
+        // for every local account.
+        $parameters['actor_prefix'] = rtrim($this->config->instanceUrl, '/') . '/@';
         $rows = $this->db->fetchAll(
             'SELECT a.id, a.handle, a.email, a.pending_email, a.email_verified_at, a.role, a.display_name, a.created_at, a.disabled_at, a.disabled_reason,'
             . ' (SELECT COUNT(*) FROM social_post p WHERE p.author_id = a.id AND p.deleted_at IS NULL) AS post_count,'
-            . ' (SELECT COUNT(*) FROM social_follower f WHERE f.local_user_id = a.id) AS follower_count,'
-            . ' (SELECT COUNT(*) FROM social_following g WHERE g.local_user_id = a.id) AS following_count'
+            . " (SELECT COUNT(*) FROM social_follower f WHERE f.local_user_id = a.id AND f.state = 'accepted') AS follower_count,"
+            . " (SELECT COUNT(*) FROM social_following g WHERE g.local_user_id = a.id AND g.state = 'accepted')"
+            . " + (SELECT COUNT(*) FROM social_follower lf WHERE lf.actor_id = :actor_prefix || a.handle AND lf.is_local = 1 AND lf.state = 'accepted') AS following_count"
             . ' FROM account a' . $where . ' ORDER BY a.created_at DESC, a.handle ASC'
             . ' LIMIT ' . $perPage . ' OFFSET ' . $offset,
             $parameters,
@@ -350,10 +357,11 @@ final class AdminUsersService
         $row = $this->db->fetchOne(
             'SELECT a.id, a.handle, a.email, a.pending_email, a.email_verified_at, a.role, a.display_name, a.created_at, a.disabled_at, a.disabled_reason,'
             . ' (SELECT COUNT(*) FROM social_post p WHERE p.author_id = a.id AND p.deleted_at IS NULL) AS post_count,'
-            . ' (SELECT COUNT(*) FROM social_follower f WHERE f.local_user_id = a.id) AS follower_count,'
-            . ' (SELECT COUNT(*) FROM social_following g WHERE g.local_user_id = a.id) AS following_count'
+            . " (SELECT COUNT(*) FROM social_follower f WHERE f.local_user_id = a.id AND f.state = 'accepted') AS follower_count,"
+            . " (SELECT COUNT(*) FROM social_following g WHERE g.local_user_id = a.id AND g.state = 'accepted')"
+            . " + (SELECT COUNT(*) FROM social_follower lf WHERE lf.actor_id = :actor_prefix || a.handle AND lf.is_local = 1 AND lf.state = 'accepted') AS following_count"
             . ' FROM account a WHERE a.id = :id',
-            ['id' => $id],
+            ['id' => $id, 'actor_prefix' => rtrim($this->config->instanceUrl, '/') . '/@'],
         );
         if ($row === null) {
             throw AdminException::notFound('This account does not exist.');

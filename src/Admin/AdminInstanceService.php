@@ -99,7 +99,8 @@ final class AdminInstanceService
                 'remote_posts' => $this->intValue('SELECT COUNT(*) FROM social_remote_post WHERE deleted_at IS NULL'),
                 'remote_actors' => $this->intValue('SELECT COUNT(DISTINCT actor_id) FROM social_remote_post WHERE deleted_at IS NULL'),
                 'followers' => $this->intValue('SELECT COUNT(*) FROM social_follower'),
-                'following' => $this->intValue('SELECT COUNT(*) FROM social_following'),
+                'following' => $this->intValue('SELECT COUNT(*) FROM social_following')
+                    + $this->intValue("SELECT COUNT(*) FROM social_follower WHERE is_local = 1 AND state = 'accepted'"),
                 'blocks' => $this->intValue('SELECT COUNT(*) FROM social_block'),
                 'peers' => count($peers),
             ],
