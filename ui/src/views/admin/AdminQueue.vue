@@ -7,7 +7,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import AppIcon from '../../components/AppIcon.vue';
 import ConfirmDialog from '../../components/ConfirmDialog.vue';
 import { getAdminApi, type AdminJob, type JobList } from '../../lib/admin';
-import { absoluteTime, relativeTime } from '../../lib/format';
+import { absoluteTime, formatCount, relativeTime } from '../../lib/format';
 import { showToast } from '../../lib/state';
 import { t } from '../../lib/i18n';
 import { loadErrorMessage } from '../../lib/api';
@@ -201,7 +201,7 @@ onBeforeUnmount(() => {
 				<span class="a-admin-stat__icon"><AppIcon name="clock" :size="19" /></span>
 				<div>
 					<p class="a-admin-stat__label">{{ t('aq.pending') }}</p>
-					<strong class="a-admin-stat__value">{{ counts.pending }}</strong>
+					<strong class="a-admin-stat__value">{{ formatCount(counts.pending) }}</strong>
 					<p class="a-admin-stat__meta">
 						{{ counts.oldest_pending ? t('aq.oldest', { time: relativeTime(counts.oldest_pending) }) : t('aq.nothingScheduled') }}
 					</p>
@@ -211,7 +211,7 @@ onBeforeUnmount(() => {
 				<span class="a-admin-stat__icon"><AppIcon name="activity" :size="19" /></span>
 				<div>
 					<p class="a-admin-stat__label">{{ t('aq.running') }}</p>
-					<strong class="a-admin-stat__value">{{ counts.running }}</strong>
+					<strong class="a-admin-stat__value">{{ formatCount(counts.running) }}</strong>
 					<p class="a-admin-stat__meta">{{ t('aq.reserved') }}</p>
 				</div>
 			</article>
@@ -219,7 +219,7 @@ onBeforeUnmount(() => {
 				<span class="a-admin-stat__icon"><AppIcon name="alert" :size="19" /></span>
 				<div>
 					<p class="a-admin-stat__label">{{ t('aq.failed') }}</p>
-					<strong class="a-admin-stat__value">{{ counts.dead }}</strong>
+					<strong class="a-admin-stat__value">{{ formatCount(counts.dead) }}</strong>
 					<p class="a-admin-stat__meta">{{ t('aq.permanent') }}</p>
 				</div>
 			</article>
@@ -235,7 +235,7 @@ onBeforeUnmount(() => {
 				<span class="a-admin-stat__icon"><AppIcon name="server" :size="19" /></span>
 				<div>
 					<p class="a-admin-stat__label">{{ t('aq.total') }}</p>
-					<strong class="a-admin-stat__value">{{ counts.total }}</strong>
+					<strong class="a-admin-stat__value">{{ formatCount(counts.total) }}</strong>
 					<p class="a-admin-stat__meta">{{ t('aq.allEntries') }}</p>
 				</div>
 			</article>
@@ -257,10 +257,10 @@ onBeforeUnmount(() => {
 				</button>
 			</div>
 			<div class="a-admin-actions">
-				<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="busy !== '' || counts.dead === 0" @click="ask('retryAll')">
+				<button type="button" class="a-btn a-btn--ghost a-btn--small" :disabled="busy !== '' || !((counts.dead ?? 0) > 0)" @click="ask('retryAll')">
 					<AppIcon name="refresh" :size="15" /> {{ t('aq.retryDead') }}
 				</button>
-				<button type="button" class="a-btn a-btn--danger a-btn--small" :disabled="busy !== '' || counts.dead === 0" @click="ask('purge')">
+				<button type="button" class="a-btn a-btn--danger a-btn--small" :disabled="busy !== '' || !((counts.dead ?? 0) > 0)" @click="ask('purge')">
 					<AppIcon name="trash" :size="15" /> {{ t('aq.deleteOld') }}
 				</button>
 			</div>
