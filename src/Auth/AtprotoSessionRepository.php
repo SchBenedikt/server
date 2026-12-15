@@ -70,27 +70,11 @@ final class AtprotoSessionRepository
         return is_string($value) && $value !== '' ? $value : null;
     }
 
-    public function deleteByAccess(string $accessHash): void
-    {
-        $this->db->execute(
-            'DELETE FROM atproto_session WHERE access_hash = :access_hash',
-            ['access_hash' => $accessHash],
-        );
-    }
-
     public function deleteByTokenHash(string $hash): void
     {
         $this->db->execute(
             'DELETE FROM atproto_session WHERE access_hash = :hash OR refresh_hash = :hash',
             ['hash' => $hash],
-        );
-    }
-
-    public function deleteByRefresh(string $refreshHash): void
-    {
-        $this->db->execute(
-            'DELETE FROM atproto_session WHERE refresh_hash = :refresh_hash',
-            ['refresh_hash' => $refreshHash],
         );
     }
 

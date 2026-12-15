@@ -97,10 +97,6 @@ final class MastodonStreamDaemon
         return $port;
     }
 
-    public function clientCount(): int
-    {
-        return count($this->clients);
-    }
 
     public function stop(): void
     {
