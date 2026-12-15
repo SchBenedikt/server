@@ -125,4 +125,62 @@ final class ActivityPubDeliveryStatusTest extends TestCase
 		self::assertSame(3, $retriedData['retried']);
 		self::assertSame('pending', $retriedData['state']);
 	}
+
+	public function testStatusFindsThePostsJobsAmongManyUnrelatedDeliveries(): void
+	{
+		$server = new TestServer();
+		$server->createAccount('alice', 'alice@example.test');
+		$alice = $server->signIn('alice');
+		$post = $server->runtime->app->posts->create(new CreatePost('alice', 'Target post', Visibility::Public));
+		$factory = new ActivityFactory($server->runtime->config->coreConfig());
+		$db = $server->runtime->database;
+
+		// 600 unrelated dead deliveries for the same account, all newer than
+		// the target job: status must still report only the target post's
+		// delivery (the SQL note-id prefilter, not a full payload scan).
+		$insert = static function (string $id, string $noteId, string $availableAt, ?string $deadAt) use ($db): void {
+			$db->execute(
+				'INSERT INTO social_job (id, type, payload, available_at, attempts, reserved_at, dead_at, subject_type, subject_id)'
+				. ' VALUES (:id, :type, :payload, :available, 2, NULL, :dead, :subject_type, :subject_id)',
+				[
+					'id' => $id,
+					'type' => JobType::FEDERATION_DELIVER,
+					// Mirror the queue's storage encoding (unescaped slashes),
+					// which the SQL prefilter relies on.
+					'payload' => json_encode([
+						'inbox' => 'https://remote.example/inbox',
+						'key_id' => 'https://app.test/@alice#main-key',
+						'activity' => ['id' => $id . '/activity', 'type' => 'Create', 'object' => ['id' => $noteId]],
+					], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+					'available' => $availableAt,
+					'dead' => $deadAt,
+					'subject_type' => 'account',
+					'subject_id' => 'alice',
+				],
+			);
+		};
+		$db->transaction(function () use ($insert, $factory, $post): void {
+			for ($i = 0; $i < 600; $i++) {
+				$insert(
+					'filler-' . $i,
+					$factory->noteIdFor('other-post-' . $i),
+					'2026-11-24T12:00:00Z',
+					'2026-11-24T12:01:00Z',
+				);
+			}
+			$insert('target-job', $factory->noteIdFor($post->id), '2026-11-24T11:00:00Z', '2026-11-24T11:01:00Z');
+		});
+		// The post creation above queued its own delivery job for alice;
+		// remove every job except the seeded target and fillers.
+		$db->execute("DELETE FROM social_job WHERE id NOT LIKE 'filler-%' AND id != 'target-job'");
+
+		$path = '/api/v1/host/posts/' . rawurlencode($post->id) . '/activitypub-delivery';
+		$status = $server->send('GET', $path, ['cookies' => $alice['cookies']]);
+
+		self::assertSame(200, $status->status, $status->body);
+		$data = json_decode($status->body, true, 32, JSON_THROW_ON_ERROR);
+		self::assertSame('failed', $data['state']);
+		self::assertSame(1, $data['failed']);
+		self::assertSame(0, $data['pending']);
+	}
 }
