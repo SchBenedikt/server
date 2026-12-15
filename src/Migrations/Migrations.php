@@ -119,6 +119,8 @@ final class Migrations
             new Version202612010002ImportJobSingleActive(),
             new Version202612140001PdsBlobReferences(),
             new Version202612140002MfaRecoveryCodeHashWidth(),
+            new Version202612150001JobSubjectRef(),
+            new Version202612150002AtprotoOAuthFlowUniqueness(),
         ];
     }
 }

@@ -15,6 +15,7 @@ use AlohaSocial\Core\Platform\Clock\Clock;
 use AlohaSocial\Core\Platform\Clock\SystemClock;
 use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Support\Time;
+use AlohaSocial\Server\Support\LogRedactor;
 
 /** Reads and requeues the durable delivery state of one local post for one AT Protocol DID. */
 final class AtprotoPublicationDeliveryStatus
@@ -120,7 +121,9 @@ final class AtprotoPublicationDeliveryStatus
 			'attempts' => $attempts,
 			'retryable' => $retryable,
 			'job_id' => $job === null ? null : (string) ($job['id'] ?? ''),
-			'last_error' => $error === '' ? null : $error,
+			// The row belongs to the caller, but a stored error can still
+			// embed a credentialed URL; redact before it leaves the host.
+			'last_error' => $error === '' ? null : LogRedactor::text($error, 300),
 			'next_attempt_at' => $deadAt === null ? $availableAt : null,
 			'dead_at' => $deadAt,
 		];
@@ -136,9 +139,31 @@ final class AtprotoPublicationDeliveryStatus
 		?string $defaultAccountDid,
 		?AtprotoPublication $publication,
 	): ?array {
+		// Indexed path: publish jobs carry post id and target DID in the
+		// subject_ref column (see JobSchema), so this matches a handful of
+		// rows regardless of queue size. Only rows queued before that
+		// column existed fall back to the bounded payload scan below.
+		$indexed = $this->db->fetchAll(
+			'SELECT id, payload, attempts, available_at, dead_at, last_error FROM social_job'
+			. ' WHERE type = :type AND subject_type = :subject_type AND subject_id = :user_id AND subject_ref = :ref'
+			. ' ORDER BY CASE WHEN dead_at IS NULL THEN available_at ELSE dead_at END DESC, id DESC LIMIT 20',
+			[
+				'type' => JobType::ATPROTO_PUBLISH,
+				'subject_type' => 'account',
+				'user_id' => $userId,
+				'ref' => $postId . '|' . $accountDid,
+			],
+		);
+		foreach ($indexed as $job) {
+			$match = $this->matchesJob($job, $userId, $postId, $accountDid, $defaultAccountDid, $publication);
+			if ($match !== null) {
+				return $match;
+			}
+		}
+
 		$jobs = $this->db->fetchAll(
 			'SELECT id, payload, attempts, available_at, dead_at, last_error FROM social_job'
-			. ' WHERE type = :type AND subject_type = :subject_type AND subject_id = :user_id'
+			. ' WHERE type = :type AND subject_type = :subject_type AND subject_id = :user_id AND subject_ref IS NULL'
 			. ' ORDER BY CASE WHEN dead_at IS NULL THEN available_at ELSE dead_at END DESC, id DESC LIMIT 1000',
 			[
 				'type' => JobType::ATPROTO_PUBLISH,
@@ -148,37 +173,55 @@ final class AtprotoPublicationDeliveryStatus
 		);
 
 		foreach ($jobs as $job) {
-			$payload = json_decode((string) ($job['payload'] ?? ''), true);
-			if (!is_array($payload)
-				|| ($payload['user_id'] ?? null) !== $userId
-				|| ($payload['post_id'] ?? null) !== $postId
-			) {
-				continue;
+			$match = $this->matchesJob($job, $userId, $postId, $accountDid, $defaultAccountDid, $publication);
+			if ($match !== null) {
+				return $match;
 			}
-
-			$jobAccountDid = $payload['account_did'] ?? null;
-			if (is_string($jobAccountDid)) {
-				if ($jobAccountDid !== $accountDid) {
-					continue;
-				}
-			} elseif ($defaultAccountDid !== $accountDid) {
-				// Jobs queued by older Core versions did not snapshot the DID. They
-				// can only be attributed to the currently selected default identity.
-				continue;
-			}
-			$jobTime = is_string($job['dead_at'] ?? null) && $job['dead_at'] !== ''
-				? $job['dead_at']
-				: (string) ($job['available_at'] ?? '');
-			if ($publication !== null && $jobTime !== '' && $jobTime <= Time::format($publication->publishedAt)) {
-				// A later manual retry may have succeeded while the old dead letter
-				// remains in the queue for operator review. It is no longer the
-				// current delivery state once a newer record was confirmed.
-				continue;
-			}
-
-			return $job;
 		}
 
 		return null;
+	}
+
+	/**
+	 * @param array<string, mixed> $job
+	 * @return array<string, mixed>|null
+	 */
+	private function matchesJob(
+		array $job,
+		string $userId,
+		string $postId,
+		string $accountDid,
+		?string $defaultAccountDid,
+		?AtprotoPublication $publication,
+	): ?array {
+		$payload = json_decode((string) ($job['payload'] ?? ''), true);
+		if (!is_array($payload)
+			|| ($payload['user_id'] ?? null) !== $userId
+			|| ($payload['post_id'] ?? null) !== $postId
+		) {
+			return null;
+		}
+
+		$jobAccountDid = $payload['account_did'] ?? null;
+		if (is_string($jobAccountDid)) {
+			if ($jobAccountDid !== $accountDid) {
+				return null;
+			}
+		} elseif ($defaultAccountDid !== $accountDid) {
+			// Jobs queued by older Core versions did not snapshot the DID. They
+			// can only be attributed to the currently selected default identity.
+			return null;
+		}
+		$jobTime = is_string($job['dead_at'] ?? null) && $job['dead_at'] !== ''
+			? $job['dead_at']
+			: (string) ($job['available_at'] ?? '');
+		if ($publication !== null && $jobTime !== '' && $jobTime <= Time::format($publication->publishedAt)) {
+			// A later manual retry may have succeeded while the old dead letter
+			// remains in the queue for operator review. It is no longer the
+			// current delivery state once a newer record was confirmed.
+			return null;
+		}
+
+		return $job;
 	}
 }

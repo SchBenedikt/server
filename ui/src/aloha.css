@@ -27,13 +27,17 @@
 	--a-border-strong: #d3c7b8;
 	--a-text: #21333a;
 	--a-text-strong: #122429;
-	--a-muted: #66777c;
-	--a-faint: #7b8a8e;
-	--a-primary: #d8503a;
-	--a-primary-strong: #be3f2a;
+	/* Muted/faint/accent/mint/amber and the white-on-primary pair meet
+	   WCAG AA (>= 4.5:1) on --a-bg as well as on white surfaces; the
+	   css-tokens test recomputes every pair so a palette tweak cannot
+	   silently regress them. */
+	--a-muted: #54666d;
+	--a-faint: #5f6c6f;
+	--a-primary: #cb3e28;
+	--a-primary-strong: #b23420;
 	--a-primary-soft: #fdeee9;
 	--a-primary-ink: #ffffff;
-	--a-accent: #2b7a80;
+	--a-accent: #287378;
 	--a-accent-soft: #e6f2f3;
 	--a-coral-brand: #e8604c;
 	--a-coral-on-dark: #ffc0b4;
@@ -41,17 +45,17 @@
 	--a-sea-soft: #e6f2f3;
 	--a-deepsea: #16323a;
 	--a-sand: #f3ede5;
-	--a-mint: #2c7a66;
+	--a-mint: #26705c;
 	--a-mint-soft: #e6f2ed;
 	--a-violet: #6a5a9e;
 	--a-violet-soft: #eeebf6;
-	--a-amber: #94631f;
+	--a-amber: #8a5a1b;
 	--a-amber-soft: #f8efdd;
 	--a-rose: #a84f5f;
 	--a-rose-soft: #f8e8ea;
 	--a-danger: #b93c32;
 	--a-danger-soft: #fae7e3;
-	--a-success: #2c7a66;
+	--a-success: #26705c;
 	--a-shadow: 0 1px 2px rgba(45, 32, 22, 0.05), 0 14px 36px -24px rgba(45, 32, 22, 0.28);
 	--a-shadow-soft: 0 1px 2px rgba(45, 32, 22, 0.05);
 	--a-glow-one: transparent;

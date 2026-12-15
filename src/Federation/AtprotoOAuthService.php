@@ -76,20 +76,26 @@ final class AtprotoOAuthService
             'revocation_endpoint' => $server->revocationEndpoint, 'handle' => $identity['handle'], 'pem' => $pem,
         ];
         $now = $this->clock->now();
-        $this->db->execute('DELETE FROM atproto_oauth_flow WHERE expires_at <= :now', ['now' => Time::format($now)]);
         // Only one pending handshake per browser session: starting a new
         // attempt replaces the old state instead of leaving several live
-        // callbacks that could finish out of order.
-        $this->db->execute(
-            'DELETE FROM atproto_oauth_flow WHERE account_id = :account AND browser_session_hash = :session',
-            ['account' => $userId, 'session' => $browserSessionHash],
-        );
-        $this->db->execute(
-            'INSERT INTO atproto_oauth_flow (state_hash, account_id, browser_session_hash, payload, created_at, expires_at) VALUES (:state, :account, :session, :payload, :created, :expires)',
-            ['state' => hash('sha256', $request->state), 'account' => $userId, 'session' => $browserSessionHash,
-                'payload' => $this->box->seal(json_encode($payload, JSON_THROW_ON_ERROR)),
-                'created' => Time::format($now), 'expires' => Time::format($now->modify('+10 minutes'))],
-        );
+        // callbacks that could finish out of order. Delete + insert run in
+        // one transaction, and the (account_id, browser_session_hash)
+        // unique index backstops it at the database level, so two parallel
+        // starts cannot both leave a live flow behind.
+        $sealed = $this->box->seal(json_encode($payload, JSON_THROW_ON_ERROR));
+        $this->db->transaction(function () use ($userId, $browserSessionHash, $request, $sealed, $now): void {
+            $this->db->execute('DELETE FROM atproto_oauth_flow WHERE expires_at <= :now', ['now' => Time::format($now)]);
+            $this->db->execute(
+                'DELETE FROM atproto_oauth_flow WHERE account_id = :account AND browser_session_hash = :session',
+                ['account' => $userId, 'session' => $browserSessionHash],
+            );
+            $this->db->execute(
+                'INSERT INTO atproto_oauth_flow (state_hash, account_id, browser_session_hash, payload, created_at, expires_at) VALUES (:state, :account, :session, :payload, :created, :expires)',
+                ['state' => hash('sha256', $request->state), 'account' => $userId, 'session' => $browserSessionHash,
+                    'payload' => $sealed,
+                    'created' => Time::format($now), 'expires' => Time::format($now->modify('+10 minutes'))],
+            );
+        });
         return $request->authorizationUrl;
     }
 

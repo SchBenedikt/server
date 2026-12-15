@@ -15,13 +15,16 @@ use AlohaSocial\Core\Platform\Clock\Clock;
 use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Support\Time;
 use AlohaSocial\Server\Config\HostConfig;
+use AlohaSocial\Server\Support\LogRedactor;
 use Throwable;
 
+use function in_array;
 use function is_array;
 use function is_string;
 use function json_decode;
 use function max;
-use function mb_substr;
+use function preg_match;
+use function strtolower;
 use function trim;
 
 /**
@@ -34,6 +37,15 @@ use function trim;
  */
 final class AtprotoStatusReport
 {
+    /**
+     * Probes that failed during the current build, by table. A failed probe
+     * must never look like a zero count or an empty result set: the report
+     * records it here and answers with state `unknown` instead of healthy.
+     *
+     * @var list<string>
+     */
+    private array $failedProbes = [];
+
     public function __construct(
         private readonly Connection $db,
         private readonly HostConfig $config,
@@ -46,6 +58,7 @@ final class AtprotoStatusReport
      */
     public function build(): array
     {
+        $this->failedProbes = [];
         $now = $this->clock->now();
         $nowFormatted = Time::format($now);
         $readiness = (new AtprotoReadiness($this->config))->report();
@@ -83,6 +96,7 @@ final class AtprotoStatusReport
         $jobs = [];
         $deadTotal = 0;
         foreach ($jobTypes as $type) {
+            // A failed count stays null (unknown), never a silent zero.
             $pending = $this->count(
                 'SELECT COUNT(*) FROM social_job WHERE type = :type AND dead_at IS NULL AND reserved_at IS NULL',
                 ['type' => $type],
@@ -95,7 +109,7 @@ final class AtprotoStatusReport
                 'SELECT COUNT(*) FROM social_job WHERE type = :type AND dead_at IS NOT NULL',
                 ['type' => $type],
             );
-            $deadTotal += $dead;
+            $deadTotal = $deadTotal === null || $dead === null ? null : $deadTotal + $dead;
             $jobs[$type] = [
                 'pending' => $pending,
                 'running' => $running,
@@ -119,7 +133,7 @@ final class AtprotoStatusReport
                 'post_id' => is_string($payload['post_id'] ?? null) ? (string) $payload['post_id'] : null,
                 'account_did' => is_string($payload['account_did'] ?? null) ? (string) $payload['account_did'] : null,
                 'attempts' => max(0, (int) ($row['attempts'] ?? 0)),
-                'last_error' => $error === '' ? null : mb_substr($error, 0, 300),
+                'last_error' => $error === '' ? null : LogRedactor::text($error, 300),
                 'dead_at' => is_string($row['dead_at'] ?? null) ? (string) $row['dead_at'] : null,
             ];
         }
@@ -127,7 +141,8 @@ final class AtprotoStatusReport
         $checkpoint = $this->checkpoint();
         $cursorState = [
             'configured' => $readiness['jetstream']['configured'] ?? false,
-            'relay' => $readiness['jetstream']['url'] ?? '',
+            // Admin audience only, and still without credentials/query.
+            'relay' => LogRedactor::url((string) ($readiness['jetstream']['url'] ?? '')),
             'cursor' => $checkpoint?->cursor,
             'last_sequence' => $checkpoint?->lastSequence,
             'last_event_at' => $checkpoint?->lastEventAt?->format(DATE_ATOM),
@@ -137,11 +152,13 @@ final class AtprotoStatusReport
                 : max(0, $now->getTimestamp() - $checkpoint->lastEventAt->getTimestamp()),
             'stale' => $checkpoint !== null && $checkpoint->stale,
             'reconcile_required' => $checkpoint !== null && $checkpoint->reconcileRequired,
-            'last_error' => $checkpoint?->lastError,
+            'last_error' => $checkpoint?->lastError === null || $checkpoint->lastError === ''
+                ? null
+                : LogRedactor::text($checkpoint->lastError, 200),
             'records' => $this->recordsByCollection(),
         ];
 
-        if ($deadTotal > 0) {
+        if ($deadTotal !== null && $deadTotal > 0) {
             $issues[] = [
                 'code' => 'atproto_jobs_dead',
                 'severity' => 'warning',
@@ -166,21 +183,53 @@ final class AtprotoStatusReport
             $issues[] = [
                 'code' => 'atproto_jetstream_error',
                 'severity' => 'warning',
-                'message' => 'The last Jetstream attempt failed: ' . mb_substr($checkpoint->lastError, 0, 200),
+                'message' => 'The last Jetstream attempt failed: ' . LogRedactor::text($checkpoint->lastError, 200),
+            ];
+        }
+        if ($this->failedProbes !== []) {
+            $issues[] = [
+                'code' => 'atproto_status_incomplete',
+                'severity' => 'error',
+                'message' => 'Some AT Protocol status probes failed. Counts are reported as unknown instead of zero.',
             ];
         }
 
         $hasErrors = false;
+        $hasWarnings = false;
         foreach ($issues as $issue) {
             if (($issue['severity'] ?? '') === 'error') {
                 $hasErrors = true;
-                break;
+            }
+            if (($issue['severity'] ?? '') === 'warning') {
+                $hasWarnings = true;
             }
         }
+        $disabled = ($readiness['publish_enabled'] ?? false) !== true
+            && (($readiness['pds']['enabled'] ?? false) !== true)
+            && (($readiness['jetstream']['configured'] ?? false) !== true);
+        $degraded = $hasWarnings
+            || ($deadTotal !== null && $deadTotal > 0)
+            || ($checkpoint !== null && ($checkpoint->stale || $checkpoint->reconcileRequired))
+            || (is_string($checkpoint?->lastError) && $checkpoint->lastError !== '');
+        $state = $this->failedProbes !== []
+            ? 'unknown'
+            : ($disabled
+                ? 'disabled'
+                : ($hasErrors
+                    ? 'unhealthy'
+                    : ($degraded ? 'degraded' : 'healthy')));
 
         return [
             'generated_at' => $nowFormatted,
-            'healthy' => !$hasErrors && $deadTotal === 0 && ($checkpoint === null || !$checkpoint->stale),
+            // One health vocabulary: healthy / degraded / unhealthy /
+            // disabled / unknown. `healthy` stays the strict boolean alias
+            // (true only in state `healthy`) for existing consumers.
+            'state' => $state,
+            'healthy' => $state === 'healthy',
+            'diagnostics' => [
+                'complete' => $this->failedProbes === [],
+                'failed_probes' => $this->failedProbes,
+            ],
             'readiness' => $readiness,
             'identities' => [
                 'native' => $nativeIdentities,
@@ -210,8 +259,29 @@ final class AtprotoStatusReport
         try {
             return (new PdoAtprotoInboundRepository($this->db))->checkpoint(JetstreamEventSource::NAME);
         } catch (Throwable) {
+            $this->recordProbeFailure('atproto_sync_checkpoint');
+
             return null;
         }
+    }
+
+    /**
+     * Names a failed probe by the table it read, without copying the SQL or
+     * the underlying driver message (either can carry connection details)
+     * into the report.
+     */
+    private function recordProbeFailure(string $probe): void
+    {
+        if (!in_array($probe, $this->failedProbes, true)) {
+            $this->failedProbes[] = $probe;
+        }
+    }
+
+    private function probeFor(string $sql): string
+    {
+        return preg_match('/\bFROM\s+([a-z_]+)/i', $sql, $match) === 1
+            ? strtolower($match[1])
+            : 'database_query';
     }
 
     /**
@@ -234,11 +304,21 @@ final class AtprotoStatusReport
     /**
      * @param array<string, mixed> $parameters
      */
-    private function count(string $sql, array $parameters = []): int
+    /**
+     * Null means "probe failed" — the failure is recorded and the health
+     * state becomes `unknown`; a real zero count stays zero.
+     */
+    private function count(string $sql, array $parameters = []): ?int
     {
-        $value = $this->value($sql, $parameters);
+        try {
+            $value = $this->db->fetchValue($sql, $parameters);
+        } catch (Throwable) {
+            $this->recordProbeFailure($this->probeFor($sql));
 
-        return $value === null ? 0 : (int) $value;
+            return null;
+        }
+
+        return $value === null ? null : (int) $value;
     }
 
     /**
@@ -249,6 +329,8 @@ final class AtprotoStatusReport
         try {
             return $this->db->fetchValue($sql, $parameters);
         } catch (Throwable) {
+            $this->recordProbeFailure($this->probeFor($sql));
+
             return null;
         }
     }
@@ -263,6 +345,8 @@ final class AtprotoStatusReport
         try {
             return $this->db->fetchAll($sql, $parameters);
         } catch (Throwable) {
+            $this->recordProbeFailure($this->probeFor($sql));
+
             return [];
         }
     }
