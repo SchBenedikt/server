@@ -1287,10 +1287,6 @@ body.app-shell {
 	height: 40px;
 }
 
-.a-stories--empty .a-story small {
-	display: none;
-}
-
 .a-story {
 	gap: 5px;
 	min-width: 64px;

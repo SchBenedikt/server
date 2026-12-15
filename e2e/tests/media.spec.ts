@@ -104,9 +104,11 @@ test.describe('media and transient states (#199)', () => {
 
 		await page.goto('/app#/media/photos');
 		const feed = page.locator('.a-feed__list');
-		// Federated is the default source and only carries remote posts. Wait
-		// for its first page to settle so the app is hydrated before the tab
-		// switch below.
+		// Federated only carries remote posts; select it explicitly (the
+		// default scope is Local now). Wait for the Local page to settle
+		// so the app is hydrated before the tab switch below.
+		await expect(page.getByRole('tab', { name: 'Local' })).toHaveAttribute('aria-selected', 'true');
+		await page.getByRole('tab', { name: 'Federated' }).click();
 		await expect(page.getByRole('heading', { name: 'No photos yet' })).toBeVisible({ timeout: 15_000 });
 		await expect(feed.getByText(marker)).toHaveCount(0);
 

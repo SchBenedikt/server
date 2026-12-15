@@ -47,6 +47,8 @@ test.describe('shorts (#181)', () => {
 		expect(created.ok(), 'post with video is created').toBeTruthy();
 
 		await page.goto('/app#/media/videos');
+		await expect(page.getByRole('tab', { name: 'Local' })).toHaveAttribute('aria-selected', 'true');
+		await page.getByRole('tab', { name: 'Federated' }).click();
 		await expect(page.getByRole('heading', { name: 'No videos yet' })).toBeVisible({ timeout: 15_000 });
 		await page.getByRole('tab', { name: 'Local' }).click();
 		await page.getByRole('tab', { name: 'Shorts' }).click();

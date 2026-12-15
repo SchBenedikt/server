@@ -40,13 +40,13 @@ test.describe('account isolation on a shared browser (#172)', () => {
 			form: { _csrf: csrf },
 		});
 		expect(logout.ok(), 'logout succeeds').toBeTruthy();
-		const anonymous = await page.request.get('/api/v1/host/for-you');
+		const anonymous = await page.request.get('/api/v1/timelines/home');
 		expect(anonymous.status(), 'feed API refuses the signed-out cookie').toBe(401);
 
 		// Bob signs in on the same browser profile.
 		await signIn(page, 'bob');
 		const feedLoaded = page.waitForResponse(
-			(response) => response.url().includes('/api/v1/host/for-you') && response.ok(),
+			(response) => response.url().includes('/api/v1/timelines/home') && response.ok(),
 			{ timeout: 15_000 },
 		);
 		await page.goto('/app');

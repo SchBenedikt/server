@@ -20,7 +20,7 @@ test.describe('stories (#181)', () => {
 		await page.goto('/app');
 
 		const marker = `story-${Date.now().toString(36)}`;
-		await page.getByRole('button', { name: 'Share a story' }).click();
+		await page.locator('.a-story--add').click();
 		await page.locator('.a-story-compose textarea').fill(marker);
 		await page.getByRole('button', { name: 'Share story' }).click();
 
@@ -44,7 +44,7 @@ test.describe('stories (#181)', () => {
 		await page.goto('/app');
 
 		const marker = `media-${Date.now().toString(36)}`;
-		await page.getByRole('button', { name: 'Share a story' }).click();
+		await page.locator('.a-story--add').click();
 		await page.locator('.a-story-compose__file input[type="file"]').setInputFiles({
 			name: 'pixel.png',
 			mimeType: 'image/png',
