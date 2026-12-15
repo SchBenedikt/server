@@ -17,6 +17,8 @@ export declare const coreRoutes: {
     readonly postFavourite: (id: string) => string;
     readonly postBookmarkPattern: "/api/v1/posts/{id}/bookmark";
     readonly postBookmark: (id: string) => string;
+    readonly postBoostPattern: "/api/v1/posts/{id}/boost";
+    readonly postBoost: (id: string) => string;
     readonly accountPattern: "/api/v1/accounts/{id}";
     readonly account: (id: string) => string;
     readonly accountFollowPattern: "/api/v1/accounts/{id}/follow";

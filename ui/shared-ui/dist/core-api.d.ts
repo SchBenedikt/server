@@ -1,5 +1,5 @@
 import type { HostBridge } from './host-bridge.js';
-import type { Account, AtprotoFeedGenerator, AtprotoFeedPage, AtprotoFeedSubscription, CreatePostInput, NotificationPage, Poll, Post, Relationship, TimelinePage, UiCapabilitiesReport } from './types.js';
+import type { Account, AtprotoFeedGenerator, AtprotoFeedPage, AtprotoFeedSubscription, Boost, CreatePostInput, NotificationPage, Poll, Post, Relationship, TimelinePage, UiCapabilitiesReport } from './types.js';
 export declare const DEFAULT_TIMELINE_LIMIT = 20;
 export declare const MAX_TIMELINE_LIMIT = 40;
 export declare const DEFAULT_NOTIFICATION_LIMIT = 20;
@@ -68,6 +68,10 @@ export declare class CoreApi {
     bookmarkPost(postId: string): Promise<Post>;
     /** Remove the viewer's bookmark from a post (no-op when absent). */
     unbookmarkPost(postId: string): Promise<Post>;
+    /** Boost (share) a post; answers the created or stored boost. */
+    boostPost(postId: string): Promise<Boost>;
+    /** Remove the viewer's boost from a post (no-op when absent). */
+    unboostPost(postId: string): Promise<void>;
     private engagementPost;
     /**
      * Saved feed subscriptions for the linked AT identity. Passing
