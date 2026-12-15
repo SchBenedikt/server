@@ -129,27 +129,27 @@ final class RemoteActorProfiles
         $cutoff = Time::format($current->modify('-' . self::TTL_SECONDS . ' seconds'));
         $retry = Time::format($current->modify('-' . self::FAILURE_BACKOFF_SECONDS . ' seconds'));
 
-        try {
-            $rows = $this->db->fetchAll(
-                'SELECT authors.author_id AS actor_id FROM ('
-                . ' SELECT actor_id AS author_id, published_at AS newest FROM social_remote_post'
-                . ' WHERE deleted_at IS NULL'
-                . ' UNION ALL'
-                . ' SELECT object_author_id AS author_id, published_at AS newest FROM social_remote_post'
-                . ' WHERE deleted_at IS NULL AND object_author_id IS NOT NULL'
-                . ') authors'
-                . ' LEFT JOIN social_remote_actor_profile profile ON profile.actor_id = authors.author_id'
-                . " WHERE authors.author_id LIKE 'http%'"
-                . ' AND (profile.fetched_at IS NULL OR profile.fetched_at < :cutoff)'
-                . ' AND (profile.failed_at IS NULL OR profile.failed_at < :retry)'
-                . ' GROUP BY authors.author_id'
-                . ' ORDER BY MAX(authors.newest) DESC'
-                . ' LIMIT ' . $limit,
-                ['cutoff' => $cutoff, 'retry' => $retry],
-            );
-        } catch (Throwable) {
-            return 0;
-        }
+        // A database failure propagates: the worker records the tick as
+        // failed instead of reporting a successful refresh that never
+        // read the queue (the read-path profilesFor() keeps its graceful
+        // empty fallback for older deployments' timelines).
+        $rows = $this->db->fetchAll(
+            'SELECT authors.author_id AS actor_id FROM ('
+            . ' SELECT actor_id AS author_id, published_at AS newest FROM social_remote_post'
+            . ' WHERE deleted_at IS NULL'
+            . ' UNION ALL'
+            . ' SELECT object_author_id AS author_id, published_at AS newest FROM social_remote_post'
+            . ' WHERE deleted_at IS NULL AND object_author_id IS NOT NULL'
+            . ') authors'
+            . ' LEFT JOIN social_remote_actor_profile profile ON profile.actor_id = authors.author_id'
+            . " WHERE authors.author_id LIKE 'http%'"
+            . ' AND (profile.fetched_at IS NULL OR profile.fetched_at < :cutoff)'
+            . ' AND (profile.failed_at IS NULL OR profile.failed_at < :retry)'
+            . ' GROUP BY authors.author_id'
+            . ' ORDER BY MAX(authors.newest) DESC'
+            . ' LIMIT ' . $limit,
+            ['cutoff' => $cutoff, 'retry' => $retry],
+        );
 
         $refreshed = 0;
         foreach ($rows as $row) {

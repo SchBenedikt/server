@@ -116,6 +116,19 @@ final class RemoteActorProfileCacheTest extends TestCase
         self::assertSame('https://cdn.peer.example/bob.png', $post['author_avatar']);
     }
 
+    public function testRefreshStalePropagatesDatabaseFailure(): void
+    {
+        $this->seed('https://peer.example/activities/1', 'https://peer.example/notes/1', 'Hello');
+        $this->server->runtime->database->execute('DROP TABLE social_remote_actor_profile');
+
+        // The worker records taskFailure from exactly this exception;
+        // swallowing it would report a successful refresh that never ran.
+        // The read path (profilesFor) keeps its graceful empty fallback.
+        $this->expectException(\Throwable::class);
+        $this->expectExceptionMessageMatches('/social_remote_actor_profile/');
+        $this->server->runtime->federation->remoteActorProfiles->refreshStale(5);
+    }
+
     private function seed(
         string $activityId,
         string $objectId,
