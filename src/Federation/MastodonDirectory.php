@@ -243,9 +243,25 @@ final class MastodonDirectory
     {
         $base = 'https://' . $host . '/api/v1/';
         $status = $this->transport->fetchJson($base . 'statuses/' . rawurlencode($statusId), RemoteHttpTransport::JSON_ACCEPT);
+
+        // The answer must be the status that was asked for, not whatever
+        // document the host chose to serve at this endpoint. A reblog
+        // wrapper legitimately carries the boost's own id, so the check
+        // runs before unwrapping.
+        $returnedId = $this->values->string($status['id'] ?? null);
+        $isReblog = isset($status['reblog']) && is_array($status['reblog']);
+        if (!$isReblog && $returnedId !== null && $returnedId !== $statusId) {
+            throw new RemoteDirectoryException(
+                'remote_post_mismatch',
+                'The document does not identify the requested post.',
+                502,
+            );
+        }
+
         if (isset($status['reblog']) && is_array($status['reblog'])) {
             $status = $status['reblog'];
         }
+        $innerStatusId = $this->values->string($status['id'] ?? null);
 
         $post = $this->post($status, $host);
         if ($post === null) {
@@ -270,14 +286,32 @@ final class MastodonDirectory
         $descendants = is_array($context['descendants'] ?? null) ? $context['descendants'] : [];
 
         $parent = null;
+        $parentStatusId = null;
+        $knownStatusIds = [];
+        if ($innerStatusId !== null) {
+            $knownStatusIds[$innerStatusId] = true;
+        }
         foreach ($ancestors as $ancestor) {
             if (!is_array($ancestor)) {
                 continue;
             }
 
+            // Ancestors arrive root-first as a reply chain: an entry whose
+            // declared parent is not the previous link is not part of this
+            // thread, and neither is anything beyond it.
+            $replyToId = $this->values->string($ancestor['in_reply_to_id'] ?? null);
+            if ($parent !== null && $replyToId !== null && $parentStatusId !== null && $replyToId !== $parentStatusId) {
+                break;
+            }
+
             $candidate = $this->post($ancestor, $host);
             if ($candidate !== null) {
                 $parent = $candidate;
+                $candidateId = $this->values->string($ancestor['id'] ?? null);
+                if ($candidateId !== null) {
+                    $parentStatusId = $candidateId;
+                    $knownStatusIds[$candidateId] = true;
+                }
             }
         }
 
@@ -291,9 +325,22 @@ final class MastodonDirectory
                 continue;
             }
 
+            // Only chain members belong to this thread: the declared
+            // parent must be the post itself, an ancestor, or an already
+            // accepted descendant. Foreign entries the host mixed into
+            // the context are not replies to this status.
+            $replyToId = $this->values->string($descendant['in_reply_to_id'] ?? null);
+            if ($replyToId !== null && !isset($knownStatusIds[$replyToId])) {
+                continue;
+            }
+
             $reply = $this->post($descendant, $host);
             if ($reply !== null) {
                 $replies[] = $reply;
+                $replyId = $this->values->string($descendant['id'] ?? null);
+                if ($replyId !== null) {
+                    $knownStatusIds[$replyId] = true;
+                }
             }
 
             if (count($replies) >= 40) {
