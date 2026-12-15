@@ -229,7 +229,10 @@
             + omitted
             + (violations ? '<ul>' + violations + '</ul>' : '')
             + table(['Section', 'Rows'], counts)
-            + '<p><a class="admin-button" href="/api/v1/host/admin/cutover/export" download>Download export (JSON)</a></p>'
+            + '<p><a class="admin-button" href="/api/v1/host/admin/cutover/export" download>Download export (JSON)</a> '
+            + '<button class="admin-button" type="button" data-action="cutover-verify">Run round-trip check</button></p>'
+            + '<p><small>The round-trip check re-imports this instance\'s own export: '
+            + 'healthy rows skip, missing rows heal. Foreign imports stay CLI-only.</small></p>'
             + '<p><small>Import stays a CLI operation (<code>bin/cutover.php import</code>) so a '
             + 'migration is a deliberate, logged host action — never a button.</small></p></section>';
     }
@@ -276,6 +279,12 @@
                 await api('POST', '/jobs/retry-dead');
             } else if (action === 'queue-purge') {
                 await api('POST', '/jobs/purge');
+            } else if (action === 'cutover-verify') {
+                const result = await api('POST', '/cutover/verify', {});
+                if (!result.passed) {
+                    throw new Error('Round trip failed (validation: ' + result.validation
+                        + ', import: ' + result.import_status + ').');
+                }
             } else if (action === 'moderation-reverse') {
                 await api('POST', '/moderation/' + encodeURIComponent(button.dataset.id) + '/reverse', {});
             }
