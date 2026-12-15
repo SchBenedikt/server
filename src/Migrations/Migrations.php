@@ -121,6 +121,7 @@ final class Migrations
             new Version202612140002MfaRecoveryCodeHashWidth(),
             new Version202612150001JobSubjectRef(),
             new Version202612150002AtprotoOAuthFlowUniqueness(),
+            new Version202612150003PublicationUriIndex(),
         ];
     }
 }
