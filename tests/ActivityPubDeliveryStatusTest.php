@@ -9,6 +9,9 @@ declare(strict_types=1);
 
 namespace AlohaSocial\Server\Tests;
 
+use AlohaSocial\Core\Jobs\JobSubject;
+use AlohaSocial\Core\Jobs\JobType;
+use AlohaSocial\Core\Protocol\ActivityPub\ActivityFactory;
 use AlohaSocial\Core\Service\CreatePost;
 use AlohaSocial\Core\Domain\Post\Visibility;
 use AlohaSocial\Server\Tests\Support\TestServer;
@@ -63,5 +66,63 @@ final class ActivityPubDeliveryStatusTest extends TestCase
 		self::assertSame('pending', $retriedData['state']);
 		self::assertSame(1, $retriedData['pending']);
 		self::assertSame(0, $retriedData['failed']);
+	}
+
+	public function testDeliveryStatusMatchesQuoteRequestsAndEmbeddedUndoWrappers(): void
+	{
+		$server = new TestServer();
+		$server->createAccount('alice', 'alice@example.test');
+		$alice = $server->signIn('alice');
+		$server->runtime->database->execute(
+			'INSERT INTO social_follower (id, local_user_id, actor_id, inbox_url, followed_at, is_local, state)'
+			. " VALUES ('f-remote', 'alice', 'https://remote.example/users/reader', 'https://remote.example/inbox', '2026-11-24T00:00:00Z', 0, 'accepted')",
+		);
+		$post = $server->runtime->app->posts->create(new CreatePost('alice', 'Quoted post', Visibility::Public));
+		$factory = new ActivityFactory($server->runtime->config->coreConfig());
+		$noteId = $factory->noteIdFor($post->id);
+		$base = [
+			'inbox' => 'https://remote.example/inbox',
+			'key_id' => 'https://app.test/@alice#main-key',
+		];
+		$queue = $server->runtime->app->queue;
+		$queue->push(JobType::FEDERATION_DELIVER, $base + ['activity' => [
+			'id' => 'https://app.test/quote-requests/1',
+			'type' => 'QuoteRequest',
+			'actor' => 'https://app.test/@alice',
+			'object' => 'https://remote.example/posts/1',
+			'instrument' => $noteId,
+		]], subject: JobSubject::account('alice'));
+		$queue->push(JobType::FEDERATION_DELIVER, $base + ['activity' => [
+			'id' => 'https://app.test/boosts/1/undo',
+			'type' => 'Undo',
+			'actor' => 'https://app.test/@alice',
+			'object' => [
+				'id' => 'https://app.test/boosts/1/activity',
+				'type' => 'Announce',
+				'object' => $noteId,
+			],
+		]], subject: JobSubject::account('alice'));
+		$queue->push(JobType::FEDERATION_DELIVER, $base + ['activity' => [
+			'id' => 'https://app.test/likes/1',
+			'type' => 'Like',
+			'actor' => 'https://app.test/@alice',
+			'object' => 'https://remote.example/posts/2',
+		]], subject: JobSubject::account('alice'));
+		$server->runtime->database->execute(
+			"UPDATE social_job SET attempts = 3, dead_at = '2026-11-24T00:01:00Z' WHERE subject_id = 'alice' AND type = 'federation.deliver'",
+		);
+
+		$path = '/api/v1/host/posts/' . rawurlencode($post->id) . '/activitypub-delivery';
+		$status = $server->send('GET', $path, ['cookies' => $alice['cookies']]);
+		self::assertSame(200, $status->status, $status->body);
+		$data = json_decode($status->body, true, 32, JSON_THROW_ON_ERROR);
+		self::assertSame('failed', $data['state']);
+		self::assertSame(3, $data['failed'], 'Create, QuoteRequest and Undo(Announce) all belong to the post.');
+
+		$retried = $server->json('POST', $path . '/retry', [], $alice['cookies'], $alice['csrf']);
+		self::assertSame(200, $retried->status, $retried->body);
+		$retriedData = json_decode($retried->body, true, 32, JSON_THROW_ON_ERROR);
+		self::assertSame(3, $retriedData['retried']);
+		self::assertSame('pending', $retriedData['state']);
 	}
 }

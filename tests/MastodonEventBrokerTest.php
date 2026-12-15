@@ -273,6 +273,56 @@ final class MastodonEventBrokerTest extends TestCase
         self::assertStringNotContainsString('https://remote.example/posts/1', $body);
     }
 
+    public function testRemotePublicStatusStreamsOnPublicAndHashtagChannels(): void
+    {
+        $server = new TestServer(['mastodon_api' => true]);
+        $server->createAccount('alice');
+        $objectId = 'https://remote.example/posts/1';
+        $broker = $server->runtime->app->eventBroker;
+        self::assertNotNull($broker);
+        (new PdoRemotePostRepository($server->runtime->database))->insert(new RemotePost(
+            activityId: 'https://remote.example/activities/1',
+            objectId: $objectId,
+            actorId: 'https://remote.example/users/remy',
+            kind: RemotePostKind::Post,
+            content: 'remote #cats status',
+            contentWarning: null,
+            publishedAt: new \DateTimeImmutable('2026-11-25T00:00:00Z'),
+            objectAuthorId: 'https://remote.example/users/remy',
+            audience: Visibility::Public,
+            hashtags: ['cats'],
+        ));
+        $broker->publish(new StreamEventDraft(
+            name: 'status.created',
+            audience: StreamAudience::Followers,
+            actorId: 'https://remote.example/users/remy',
+            recipientIds: ['alice'],
+            payload: ['status_id' => $objectId],
+            occurredAt: '2026-11-25T00:00:00Z',
+        ));
+
+        self::assertCount(1, $broker->read(new StreamSubscription('alice', ['public']), null, 10));
+        self::assertCount(1, $broker->read(new StreamSubscription('alice', ['hashtag'], hashtags: ['cats']), null, 10));
+        self::assertCount(0, $broker->read(new StreamSubscription('alice', ['hashtag'], hashtags: ['dogs']), null, 10));
+        self::assertCount(0, $broker->read(new StreamSubscription('alice', ['public:local']), null, 10));
+
+        $token = $this->issueToken($server, 'alice');
+        $response = (new MastodonStreamingController($server->runtime, 1, 10_000))->handle(new Request(
+            'GET',
+            '/api/mastodon/v1/streaming',
+            query: ['stream' => 'public'],
+            headers: ['Authorization' => 'Bearer ' . $token],
+            attributes: ['mastodon_oauth' => true],
+            userId: 'alice',
+            scopes: ['read:statuses'],
+        ));
+        self::assertNotNull($response);
+        self::assertSame(200, $response->status, $response->body);
+        $body = implode('', iterator_to_array($response->chunks(), false));
+        self::assertStringContainsString('event: update', $body);
+        self::assertStringContainsString($objectId, $body);
+    }
+
     public function testConversationStreamDeliversDirectStatusesAndMentionNotificationsOnly(): void
     {
         $server = new TestServer(['mastodon_api' => true]);

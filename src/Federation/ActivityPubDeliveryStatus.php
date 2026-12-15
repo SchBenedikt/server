@@ -104,13 +104,11 @@ final readonly class ActivityPubDeliveryStatus
 			$sql .= ' ORDER BY available_at DESC, id DESC LIMIT 250';
 			$rows = $database->fetchAll($sql, $params);
 			foreach ($rows as $row) {
-				$payload = json_decode((string) ($row['payload'] ?? ''), true);
-				$activity = is_array($payload) && is_array($payload['activity'] ?? null) ? $payload['activity'] : null;
-				$object = $activity['object'] ?? null;
-				$objectId = is_array($object) ? ($object['id'] ?? null) : $object;
-				if (is_string($objectId) && hash_equals($noteId, $objectId)) {
-					$matching[] = $row;
-				}
+									$payload = json_decode((string) ($row['payload'] ?? ''), true);
+					$activity = is_array($payload) && is_array($payload['activity'] ?? null) ? $payload['activity'] : null;
+					if (is_array($activity) && $this->activityReferencesNote($activity, $noteId)) {
+						$matching[] = $row;
+					}
 			}
 			$last = $rows === [] ? null : $rows[array_key_last($rows)];
 			$cursorTime = is_array($last) ? (string) $last['available_at'] : null;
@@ -120,8 +118,53 @@ final readonly class ActivityPubDeliveryStatus
 		return $matching;
 	}
 
-	/** @param array<string, mixed> $job */
-	private function isRetryableDelivery(array $job): bool
+			/**
+		 * Whether an activity names this local post directly or through a
+		 * wrapper. Undo embeds the activity it cancels (its `id` is the
+		 * cancelled activity, not the post), so matching only the outer
+		 * `object.id` lost Undo(Announce) and Undo(Like) retries. A
+		 * QuoteRequest names the local quoting post as `instrument` while its
+		 * `object` is the remote quoted post.
+		 *
+		 * @param array<string, mixed> $activity
+		 */
+		private function activityReferencesNote(array $activity, string $noteId): bool
+		{
+			if ($this->valueReferencesNote($activity['object'] ?? null, $noteId, 0)) {
+				return true;
+			}
+
+			$instrument = $activity['instrument'] ?? null;
+
+			return is_string($instrument) && hash_equals($noteId, $instrument);
+		}
+
+		private function valueReferencesNote(mixed $value, string $noteId, int $depth): bool
+		{
+			if ($depth > 4) {
+				return false;
+			}
+			if (is_string($value)) {
+				return hash_equals($noteId, $value);
+			}
+			if (!is_array($value)) {
+				return false;
+			}
+
+			$id = $value['id'] ?? null;
+			if (is_string($id) && hash_equals($noteId, $id)) {
+				return true;
+			}
+			if ($this->valueReferencesNote($value['object'] ?? null, $noteId, $depth + 1)) {
+				return true;
+			}
+			$instrument = $value['instrument'] ?? null;
+
+			return is_string($instrument) && hash_equals($noteId, $instrument);
+		}
+
+		/** @param array<string, mixed> $job */
+		private function isRetryableDelivery(array $job): bool
 	{
 		$payload = json_decode((string) ($job['payload'] ?? ''), true);
 		if (!is_array($payload) || !is_array($payload['activity'] ?? null)) {

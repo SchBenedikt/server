@@ -77,6 +77,7 @@ final class FrontController
             $runtime,
             $this->clientApiCors,
             new MastodonInstanceController($runtime),
+            new MastodonCompatibilityController($runtime),
             $this->metricsController,
             new MastodonOAuthController($runtime),
             new MastodonStreamingController($runtime),

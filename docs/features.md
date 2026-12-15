@@ -213,7 +213,12 @@ sub-resources Mastodon clients read alongside it:
 (each paragraph becomes one rule; empty until configured),
 `{prefix}/instance/custom_emojis` (empty — the product has no custom emoji),
 and `{prefix}/instance/announcements` (+ `/{id}`) projecting the admin
-announcement board into the Mastodon announcement shape.
+announcement board into the Mastodon announcement shape. The standard
+`{prefix}/announcements` path answers the same list; `/api/v1/announcements`
+is rewritten to it. `{prefix}/favourites` lists the caller's favourited
+statuses (`read` or `read:favourites`) with cursor pagination; `/api/v1/favourites`
+is the standard alias. `/api/v2/search` is rewritten to `{prefix}/search` so
+clients using the v2 search path reach the same search handler.
 
 | Screen | Route | What it uses |
 | --- | --- | --- |

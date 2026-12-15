@@ -76,13 +76,13 @@ final class MastodonInstanceController
 
             return Response::json($this->runtime->administration->service->domainBlocks());
         }
-        if ($path === $prefix . '/instance/announcements') {
+        if ($path === $prefix . '/instance/announcements' || $path === $prefix . '/announcements') {
             return Response::json(array_map(
                 $this->announcement(...),
                 $this->runtime->community->announcements->active(20),
             ));
         }
-        if (preg_match('#^' . preg_quote($prefix, '#') . '/instance/announcements/([^/]+)$#', $path, $matches) === 1) {
+        if (preg_match('#^' . preg_quote($prefix, '#') . '/(?:instance/)?announcements/([^/]+)$#', $path, $matches) === 1) {
             $announcement = $this->runtime->community->announcements->find(rawurldecode($matches[1]));
             if ($announcement === null || !$announcement['active'] || $announcement['expired']) {
                 return Response::json(['error' => 'not_found'], 404);
