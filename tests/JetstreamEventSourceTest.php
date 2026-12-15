@@ -199,6 +199,74 @@ final class JetstreamEventSourceTest extends TestCase
         }
     }
 
+    public function testLikeOnPublicationOlderThanTheOldWatchCapIsDelivered(): void
+    {
+        $server = new TestServer();
+        $database = $server->runtime->database;
+        $alice = $server->createAccount('alice');
+        $now = Time::format($server->runtime->clock->now());
+
+        // The fixture's like references this URI; bury it under 5,001 newer
+        // publications so it fell outside the old LIMIT 5000 watch map.
+        $database->transaction(function () use ($database, $alice, $now): void {
+            $database->execute(
+                'INSERT INTO social_atproto_publication (local_user_id, account_did, post_id, rkey, uri, published_at)'
+                . ' VALUES (:local, :did, :post, :rkey, :uri, :now)',
+                [
+                    'local' => $alice->id,
+                    'did' => 'did:plc:local',
+                    'post' => 'post-old',
+                    'rkey' => '3klocal',
+                    'uri' => 'at://did:plc:local/app.bsky.feed.post/3klocal',
+                    'now' => '2020-01-01T00:00:00Z',
+                ],
+            );
+            for ($i = 0; $i < 5001; $i++) {
+                $database->execute(
+                    'INSERT INTO social_atproto_publication (local_user_id, account_did, post_id, rkey, uri, published_at)'
+                    . ' VALUES (:local, :did, :post, :rkey, :uri, :now)',
+                    [
+                        'local' => $alice->id,
+                        'did' => 'did:plc:local',
+                        'post' => 'filler-' . $i,
+                        'rkey' => sprintf('3k%011d', $i),
+                        'uri' => 'at://did:plc:local/app.bsky.feed.post/' . sprintf('3k%011d', $i),
+                        'now' => $now,
+                    ],
+                );
+            }
+        });
+
+        $port = $this->freePort();
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/fixtures/jetstream-server.php', (string) $port, '3', 'v2', '903'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+
+        try {
+            $this->waitForFixture($pipes);
+            $source = new JetstreamEventSource(
+                'ws://127.0.0.1:' . $port . '/subscribe',
+                $database,
+                $server->runtime->clock,
+            );
+            $page = $source->pull(null, 10);
+
+            $like = null;
+            foreach ($page->events as $event) {
+                if ($event->collection === 'app.bsky.feed.like') {
+                    $like = $event;
+                }
+            }
+            self::assertNotNull($like, 'A like on an old local publication must not be filtered out by a watch cap.');
+        } finally {
+            proc_terminate($process);
+            @proc_close($process);
+        }
+    }
+
     public function testPullFallsBackToLegacyTimestampWhenSequenceCursorIsMissing(): void
     {
         $server = new TestServer();

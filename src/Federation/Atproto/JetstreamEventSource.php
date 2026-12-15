@@ -119,10 +119,10 @@ final class JetstreamEventSource implements AtprotoEventSource
     public function pull(?string $cursor, int $limit): AtprotoEventPage
     {
         $limit = max(1, min(100, $limit));
-        [$followed, $published] = $this->watchList();
+        $followed = $this->watchList();
 
         // Nothing to watch: do not open the firehose just to throw it away.
-        if ($followed === [] && $published === []) {
+        if ($followed === [] && !$this->hasPublications()) {
             return new AtprotoEventPage([], $cursor);
         }
 
@@ -244,7 +244,7 @@ final class JetstreamEventSource implements AtprotoEventSource
                 }
 
                 $event = $this->toEvent($data);
-                if ($event === null || !$this->wanted($event, $followed, $published)) {
+                if ($event === null || !$this->wanted($event, $followed)) {
                     continue;
                 }
 
@@ -264,62 +264,66 @@ final class JetstreamEventSource implements AtprotoEventSource
     }
 
     /**
-     * The accounts and posts this instance cares about.
+     * The accounts this instance follows. A database failure throws: the
+     * pull aborts before any page is returned, so the sync checkpoint is
+     * not advanced and the events replay next tick — silently watching
+     * nothing would advance past them forever.
      *
-     * @return array{0: array<string, true>, 1: array<string, true>}
+     * @return array<string, true>
      */
     private function watchList(): array
     {
         $followed = [];
-        $published = [];
-
-        try {
-            $rows = $this->db->fetchAll(
-                "SELECT actor_id FROM social_following WHERE state = 'accepted'",
-            );
-            foreach ($rows as $row) {
-                $actor = is_string($row['actor_id'] ?? null) ? trim($row['actor_id']) : '';
-                if (str_starts_with($actor, 'did:')) {
-                    $followed[$actor] = true;
-                }
+        $rows = $this->db->fetchAll(
+            "SELECT actor_id FROM social_following WHERE state = 'accepted'",
+        );
+        foreach ($rows as $row) {
+            $actor = is_string($row['actor_id'] ?? null) ? trim($row['actor_id']) : '';
+            if (str_starts_with($actor, 'did:')) {
+                $followed[$actor] = true;
             }
-
-            // AT-native follows are stored separately from the ActivityPub
-            // graph; include them or users following only through Bluesky
-            // never receive those authors' Jetstream records.
-            $rows = $this->db->fetchAll(
-                "SELECT subject_did FROM social_atproto_follow WHERE state = 'active'",
-            );
-            foreach ($rows as $row) {
-                $did = is_string($row['subject_did'] ?? null) ? trim($row['subject_did']) : '';
-                if (str_starts_with($did, 'did:')) {
-                    $followed[$did] = true;
-                }
-            }
-
-            $rows = $this->db->fetchAll(
-                'SELECT uri FROM social_atproto_publication ORDER BY published_at DESC LIMIT 5000',
-            );
-            foreach ($rows as $row) {
-                $uri = is_string($row['uri'] ?? null) ? trim($row['uri']) : '';
-                if ($uri !== '') {
-                    $published[$uri] = true;
-                }
-            }
-        } catch (Throwable) {
-            // An installation without the ATProtocol tables simply has
-            // nothing to watch yet.
-            return [[], []];
         }
 
-        return [$followed, $published];
+        // AT-native follows are stored separately from the ActivityPub
+        // graph; include them or users following only through Bluesky
+        // never receive those authors' Jetstream records.
+        $rows = $this->db->fetchAll(
+            "SELECT subject_did FROM social_atproto_follow WHERE state = 'active'",
+        );
+        foreach ($rows as $row) {
+            $did = is_string($row['subject_did'] ?? null) ? trim($row['subject_did']) : '';
+            if (str_starts_with($did, 'did:')) {
+                $followed[$did] = true;
+            }
+        }
+
+        return $followed;
+    }
+
+    private function hasPublications(): bool
+    {
+        return $this->db->fetchValue('SELECT 1 FROM social_atproto_publication LIMIT 1') !== null;
+    }
+
+    /**
+     * Whether $uri is one of this instance's publications, resolved
+     * through the publication URI index. References to publications
+     * older than any in-memory cap must still match, or their replies,
+     * likes and reposts are filtered out and lost when the checkpoint
+     * advances past them.
+     */
+    private function isPublishedUri(string $uri): bool
+    {
+        return $this->db->fetchValue(
+            'SELECT 1 FROM social_atproto_publication WHERE uri = :uri LIMIT 1',
+            ['uri' => trim($uri)],
+        ) !== null;
     }
 
     /**
      * @param array<string, true> $followed
-     * @param array<string, true> $published
      */
-    private function wanted(AtprotoEvent $event, array $followed, array $published): bool
+    private function wanted(AtprotoEvent $event, array $followed): bool
     {
         if ($event->kind === AtprotoEventKind::Account) {
             return isset($followed[$event->did]);
@@ -348,7 +352,7 @@ final class JetstreamEventSource implements AtprotoEventSource
         }
 
         foreach ($references as $uri) {
-            if (isset($published[trim($uri)])) {
+            if ($this->isPublishedUri($uri)) {
                 return true;
             }
         }
