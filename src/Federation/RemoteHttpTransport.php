@@ -15,6 +15,7 @@ use AlohaSocial\Core\Platform\Http\HttpResponse;
 use AlohaSocial\Core\Platform\Http\ResponseLimitExceededException;
 use AlohaSocial\Core\Service\Federation\FederationTargetGuard;
 use AlohaSocial\Core\Service\Federation\RemoteFetchException;
+use AlohaSocial\Server\Support\LogRedactor;
 use JsonException;
 use Throwable;
 use function array_filter;
@@ -30,7 +31,6 @@ use function is_int;
 use function is_string;
 use function ltrim;
 use function mb_strlen;
-use function mb_substr;
 use function parse_url;
 use function preg_match;
 use function rawurldecode;
@@ -113,9 +113,13 @@ final class RemoteHttpTransport
                     /** @var array<string, string> $signed */
                     $signed = ($this->signer)('GET', $current, '');
                 } catch (Throwable $exception) {
+                    // The signer's message can name key material; it stays
+                    // in the server log (redacted), never in the API error
+                    // the reader sees.
+                    error_log('Outgoing federation request could not be signed: ' . LogRedactor::text($exception->getMessage(), 300));
                     throw new RemoteDirectoryException(
                         'remote_signature_failed',
-                        'The outgoing federation request could not be signed: ' . $exception->getMessage(),
+                        'The outgoing federation request could not be signed.',
                         502,
                     );
                 }
@@ -190,7 +194,7 @@ final class RemoteHttpTransport
             }
 
             if ($parts !== []) {
-                return mb_substr(implode(': ', array_unique($parts)), 0, 200);
+                return LogRedactor::text(implode(': ', array_unique($parts)), 200);
             }
         }
 
@@ -198,7 +202,7 @@ final class RemoteHttpTransport
             return '';
         }
 
-        return mb_substr($body, 0, 200);
+        return LogRedactor::text($body, 200);
     }
     private function resolveUrl(string $base, string $reference): string
     {
