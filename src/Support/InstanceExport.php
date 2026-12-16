@@ -211,7 +211,7 @@ final class InstanceExport
                         if ($chunk === null || strlen($chunk) !== $want) {
                             throw new RuntimeException('Truncated export payload for ' . $path);
                         }
-                        fwrite($out, $chunk);
+                        self::writeChecked($out, $chunk);
                         $remaining -= $want;
                     }
                 } finally {
