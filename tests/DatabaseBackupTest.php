@@ -52,6 +52,12 @@ final class DatabaseBackupTest extends TestCase
             DatabaseBackup::postgresConnInfo('postgres://aloha:s3cr3t@db.internal/aloha', 'other', 'ignored'),
         );
 
+        // A URI user without a password gains the configured password.
+        self::assertSame(
+            'postgres://aloha:s3cr3t@db.internal/aloha',
+            DatabaseBackup::postgresConnInfo('postgres://aloha@db.internal/aloha', 'other', 's3cr3t'),
+        );
+
         // Credentials needing quoting are escaped as libpq conninfo values.
         self::assertSame(
             "host=db.internal dbname=aloha user='alo ha' password='s3cr\\'et'",
