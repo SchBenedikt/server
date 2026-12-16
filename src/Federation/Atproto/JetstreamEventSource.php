@@ -600,6 +600,15 @@ final class JetstreamEventSource implements AtprotoEventSource
             return null;
         }
 
+        // The relay's clock is untrusted input: absurd timestamps (before
+        // the relay existed, or far in the future) would poison the sync
+        // checkpoint's last-event time and break its storage format. One
+        // day of skew past now covers honest relay clock drift.
+        $nowUs = $this->clock->now()->getTimestamp() * 1_000_000;
+        if ($receivedAtUs < 1_577_836_800_000_000 || $receivedAtUs > $nowUs + 86_400_000_000) {
+            return null;
+        }
+
         $receivedAt = new DateTimeImmutable('@' . intdiv($receivedAtUs, 1_000_000), new DateTimeZone('UTC'));
 
         try {
