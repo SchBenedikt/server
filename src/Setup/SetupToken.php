@@ -143,8 +143,15 @@ final class SetupToken
 
     public function clear(): void
     {
-        if (is_file($this->path)) {
-            @unlink($this->path);
+        if (!is_file($this->path)) {
+            return;
+        }
+
+        // Fail loud: callers clear the token after the setup commit, so a
+        // silently surviving token file stays a valid setup credential
+        // until it expires instead of being spent.
+        if (@unlink($this->path) === false) {
+            throw new RuntimeException('Cannot remove the setup token: ' . $this->path);
         }
     }
 
