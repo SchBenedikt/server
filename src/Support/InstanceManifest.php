@@ -125,7 +125,8 @@ final class InstanceManifest
         }
 
         $path = $this->manifestPathFor($backupMetadataPath);
-        if (file_put_contents($path, $encoded . "\n") === false) {
+        $payload = $encoded . "\n";
+        if (@file_put_contents($path, $payload) !== strlen($payload)) {
             throw new RuntimeException('Cannot write the instance manifest: ' . $path);
         }
         @chmod($path, 0o600);

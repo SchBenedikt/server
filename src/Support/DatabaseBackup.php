@@ -142,7 +142,8 @@ final class DatabaseBackup
 
         $metadataPath = $base . '.json';
         $encoded = json_encode($metadata, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-        if ($encoded === false || file_put_contents($metadataPath, $encoded . "\n") === false) {
+        $payload = $encoded === false ? false : $encoded . "\n";
+        if ($payload === false || @file_put_contents($metadataPath, $payload) !== strlen($payload)) {
             throw new RuntimeException('Cannot write the backup metadata: ' . $metadataPath);
         }
         @chmod($metadataPath, 0o600);
