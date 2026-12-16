@@ -116,6 +116,27 @@ final class InstanceExportTest extends TestCase
         self::assertFileDoesNotExist($target . '/../evil.txt');
     }
 
+    public function testFailedExportLeavesNoPartialOutputOrStagingDebris(): void
+    {
+        $source = $this->directory . '/src';
+        mkdir($source, 0o770, true);
+        file_put_contents($source . '/a.txt', 'present');
+
+        $export = $this->directory . '/instance.export';
+        try {
+            InstanceExport::create($export, 'pw', [
+                ['path' => 'a.txt', 'source' => $source . '/a.txt'],
+                ['path' => 'missing.txt', 'source' => $source . '/missing.txt'],
+            ]);
+            self::fail('A missing export source must fail the export.');
+        } catch (RuntimeException $exception) {
+            self::assertStringContainsString('Cannot stat export source', $exception->getMessage());
+        }
+
+        self::assertFileDoesNotExist($export);
+        self::assertSame([], glob($this->directory . '/.export-*') ?: []);
+    }
+
     public function testNonExportFileIsRejected(): void
     {
         $file = $this->directory . '/random.bin';
