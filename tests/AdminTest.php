@@ -490,6 +490,28 @@ final class AdminTest extends TestCase
         self::assertLessThanOrEqual(5, (int) $byName['mail']['last_ok_seconds_ago']);
         self::assertFalse($byName['push']['stale']);
         self::assertSame('endpoint gone', $byName['push']['error']);
+
+        // Credential-shaped material in a failure reason is scrubbed both
+        // at write time and when legacy rows are read back.
+        $server->runtime->administration->service->taskFailure(
+            'queue',
+            'connect https://user:hunter2@db.internal:5432/aloha?token=abc123 Authorization: Bearer sekret-token',
+        );
+        $server->runtime->database->execute(
+            "UPDATE runtime_state SET value = :value WHERE name = 'worker_task.mail'",
+            ['value' => json_encode(['ok' => time(), 'fail' => time(), 'error' => 'legacy https://user:hunter2@db.internal/x?token=abc123'])],
+        );
+
+        $tasks = $server->runtime->administration->service->workerTasks();
+        $byName = [];
+        foreach ($tasks as $task) {
+            $byName[$task['task']] = $task;
+        }
+        self::assertStringNotContainsString('hunter2', (string) $byName['queue']['error']);
+        self::assertStringNotContainsString('abc123', (string) $byName['queue']['error']);
+        self::assertStringNotContainsString('sekret-token', (string) $byName['queue']['error']);
+        self::assertStringNotContainsString('hunter2', (string) $byName['mail']['error']);
+        self::assertStringNotContainsString('abc123', (string) $byName['mail']['error']);
         self::assertNotNull($byName['push']['last_failure_seconds_ago']);
 
         // A task that has not succeeded recently is reported as stale.

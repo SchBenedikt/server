@@ -13,6 +13,7 @@ use AlohaSocial\Core\Platform\Clock\Clock;
 use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Support\Time;
 use AlohaSocial\Server\Migrations\CoreSchemaFingerprint;
+use AlohaSocial\Server\Support\LogRedactor;
 use Throwable;
 
 /**
@@ -113,7 +114,10 @@ final class AdminWorkerHealthService
             $data['ok'] = $now;
         } else {
             $data['fail'] = $now;
-            $data['error'] = mb_substr($reason ?? 'unknown', 0, 200);
+            // Reasons are exception messages from the worker ticks; scrub
+            // credential-shaped material before it is stored (and shown
+            // in the admin overview) — truncation alone is not sanitization.
+            $data['error'] = LogRedactor::text($reason ?? 'unknown', 200);
         }
 
         $value = json_encode($data, JSON_THROW_ON_ERROR);
@@ -156,7 +160,9 @@ final class AdminWorkerHealthService
                 'last_ok_seconds_ago' => $age,
                 'stale' => $age === null || $age > self::TASK_STALE_SECONDS,
                 'last_failure_seconds_ago' => isset($data['fail']) ? $now - (int) $data['fail'] : null,
-                'error' => isset($data['error']) ? (string) $data['error'] : null,
+                // Rows written before write-side redaction are scrubbed
+                // again on read so legacy secrets cannot surface either.
+                'error' => isset($data['error']) ? LogRedactor::text((string) $data['error'], 200) : null,
             ];
         }
         usort($tasks, static fn (array $a, array $b): int => $a['task'] <=> $b['task']);
