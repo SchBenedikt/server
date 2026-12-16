@@ -352,6 +352,23 @@ final class InstanceRestoreTest extends TestCase
     /**
      * Copies the export layout (backup/…, blobs/…) into the staging dir.
      */
+    public function testEngageFailsLoudlyWhenTheHoldCannotBeWritten(): void
+    {
+        $server = new TestServer();
+        $varDirectory = $server->config->varDirectory;
+        chmod($varDirectory, 0o555);
+
+        try {
+            RestoreHold::engage($server->config, 'alohasocial-test.manifest.json');
+            self::fail('An unwritable hold file must fail loudly, not silently proceed unpaused.');
+        } catch (\RuntimeException $exception) {
+            self::assertStringContainsString('Cannot engage the restore hold', $exception->getMessage());
+        } finally {
+            chmod($varDirectory, 0o775);
+        }
+        self::assertFalse(RestoreHold::active($server->config));
+    }
+
     private function stage(TestServer $server, array $snapshot, string $manifestPath): void
     {
         $backupDir = $this->directory . '/staging/backup';

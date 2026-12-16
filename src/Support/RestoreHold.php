@@ -57,8 +57,11 @@ final class RestoreHold
     {
         $path = self::path($config);
         $payload = json_encode(['created_at' => date('c'), 'detail' => $detail]);
-        if ($payload !== false) {
-            @file_put_contents($path, $payload . "\n", LOCK_EX);
+        // Fail loud: apply() engages the hold before its first mutation,
+        // so a silently unwritten hold would let the worker run on the
+        // restored state unconfirmed.
+        if ($payload === false || @file_put_contents($path, $payload . "\n", LOCK_EX) === false) {
+            throw new \RuntimeException('Cannot engage the restore hold: ' . $path);
         }
     }
 
