@@ -92,26 +92,26 @@ final class InstanceExport
             [$state, $header] = sodium_crypto_secretstream_xchacha20poly1305_init_push($key);
             unset($key);
 
-            fwrite($out, self::MAGIC);
-            fwrite($out, chr(self::VERSION));
-            fwrite($out, pack('N', SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE));
-            fwrite($out, pack('N', SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE));
-            fwrite($out, $salt);
-            fwrite($out, $header);
+            self::writeChecked($out, self::MAGIC);
+            self::writeChecked($out, chr(self::VERSION));
+            self::writeChecked($out, pack('N', SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE));
+            self::writeChecked($out, pack('N', SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE));
+            self::writeChecked($out, $salt);
+            self::writeChecked($out, $header);
 
             foreach ($entries as $entry) {
                 $pathLength = strlen($entry['path']);
                 self::push($state, $out, pack('n', $pathLength));
                 self::push($state, $out, $entry['path']);
-                $size = filesize($entry['source']);
+                $size = @filesize($entry['source']);
                 if ($size === false) {
                     throw new RuntimeException('Cannot stat export source: ' . $entry['source']);
                 }
                 self::push($state, $out, pack('J', $size));
-                self::streamFile($state, $out, $entry['source']);
+                self::streamFile($state, $out, $entry['source'], $size);
             }
 
-            fwrite($out, sodium_crypto_secretstream_xchacha20poly1305_push(
+            self::writeChecked($out, sodium_crypto_secretstream_xchacha20poly1305_push(
                 $state,
                 '',
                 '',
@@ -233,7 +233,7 @@ final class InstanceExport
      */
     private static function push(&$state, $out, string $data): void
     {
-        fwrite($out, sodium_crypto_secretstream_xchacha20poly1305_push(
+        self::writeChecked($out, sodium_crypto_secretstream_xchacha20poly1305_push(
             $state,
             $data,
             '',
@@ -242,22 +242,47 @@ final class InstanceExport
     }
 
     /**
+     * Writes all bytes or fails the export: an unchecked short write
+     * (full disk) would otherwise rename a truncated bundle into place
+     * as if it were good.
+     *
+     * @param resource $out
+     */
+    private static function writeChecked($out, string $data): void
+    {
+        $length = strlen($data);
+        $written = 0;
+        while ($written < $length) {
+            $chunk = @fwrite($out, substr($data, $written));
+            if ($chunk === false || $chunk === 0) {
+                throw new RuntimeException('Cannot write the export staging file.');
+            }
+            $written += $chunk;
+        }
+    }
+
+    /**
      * @param resource $state
      * @param resource $out
      */
-    private static function streamFile(&$state, $out, string $source): void
+    private static function streamFile(&$state, $out, string $source, int $expectedSize): void
     {
         $in = fopen($source, 'rb');
         if ($in === false) {
             throw new RuntimeException('Cannot read export source: ' . $source);
         }
         try {
+            $read = 0;
             while (!feof($in)) {
                 $chunk = fread($in, self::CHUNK);
                 if ($chunk === false || $chunk === '') {
                     break;
                 }
+                $read += strlen($chunk);
                 self::push($state, $out, $chunk);
+            }
+            if ($read !== $expectedSize) {
+                throw new RuntimeException('Export source changed size while reading: ' . $source);
             }
         } finally {
             fclose($in);
