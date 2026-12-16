@@ -141,6 +141,50 @@ final class InstanceRestoreTest extends TestCase
         self::assertFalse($origin['ok']);
     }
 
+    public function testPreflightPredictsTheLegacyExportSecretKeyRefusal(): void
+    {
+        $source = new TestServer();
+        $source->createAccount('alice');
+        $storage = StorageFactory::create($source->config);
+        $backup = new DatabaseBackup($source->runtime->database, $source->config);
+        $snapshot = $backup->create($source->config->varDirectory . '/backups');
+        $manifest = new InstanceManifest($backup, $source->config, $storage->blobStore)
+            ->create($snapshot['path'], $snapshot['metadata_path']);
+        $this->stage($source, $snapshot, $manifest['path']);
+
+        // Legacy export: no fingerprint recorded, and no staged key.
+        $staged = glob($this->directory . '/staging/backup/*.manifest.json');
+        $data = json_decode((string) file_get_contents($staged[0]), true);
+        unset($data['secret_key_fingerprint']);
+        file_put_contents($staged[0], json_encode($data));
+
+        $target = new TestServer([
+            'secret_key_file' => $this->directory . '/absent/secret.key',
+            'secret_key' => null,
+        ]);
+        // Boot materializes a key file; remove it to model the keyless
+        // fresh-install target the preflight branch is about.
+        @unlink($target->config->secretKeyFile);
+
+        $report = (new InstanceRestore($target->runtime->database, $target->config))
+            ->preflight($this->directory . '/staging');
+        self::assertFalse($report['ok']);
+        $key = array_values(array_filter($report['checks'], static fn ($c) => $c['name'] === 'secret_key'))[0];
+        self::assertFalse($key['ok']);
+
+        // Staging the exported key flips the same check back to the
+        // legacy "cannot be proven" pass.
+        file_put_contents(
+            $this->directory . '/staging/secret.key',
+            base64_encode(random_bytes(32)) . "\n",
+        );
+        $report = (new InstanceRestore($target->runtime->database, $target->config))
+            ->preflight($this->directory . '/staging');
+        $key = array_values(array_filter($report['checks'], static fn ($c) => $c['name'] === 'secret_key'))[0];
+        self::assertTrue($key['ok']);
+        self::assertStringContainsString('cannot be proven', $key['detail']);
+    }
+
     public function testPreflightFailsWithoutAManifest(): void
     {
         $server = new TestServer();
