@@ -16,6 +16,7 @@ use function file_put_contents;
 use function is_file;
 use function json_encode;
 use function rtrim;
+use function strlen;
 use function unlink;
 
 /**
@@ -56,15 +57,23 @@ final class RestoreHold
     public static function engage(HostConfig $config, string $detail): void
     {
         $path = self::path($config);
-        $payload = json_encode(['created_at' => date('c'), 'detail' => $detail]);
+        $encoded = json_encode(['created_at' => date('c'), 'detail' => $detail]);
         // Fail loud: apply() engages the hold before its first mutation,
         // so a silently unwritten hold would let the worker run on the
-        // restored state unconfirmed.
-        if ($payload === false || @file_put_contents($path, $payload . "\n", LOCK_EX) === false) {
+        // restored state unconfirmed. The byte count is compared, not just
+        // false: a short write (full disk) would otherwise leave a
+        // truncated hold whose detail no resumed apply can recognize.
+        $payload = $encoded === false ? false : $encoded . "\n";
+        if ($payload === false || @file_put_contents($path, $payload, LOCK_EX) !== strlen($payload)) {
             throw new \RuntimeException('Cannot engage the restore hold: ' . $path);
         }
     }
 
+    /**
+     * Removes the hold. False only when no hold was engaged; a hold file
+     * that exists but cannot be removed fails loud instead, so the CLI
+     * never reports "no hold active" while the worker stays paused.
+     */
     public static function release(HostConfig $config): bool
     {
         $path = self::path($config);
@@ -72,6 +81,10 @@ final class RestoreHold
             return false;
         }
 
-        return @unlink($path);
+        if (@unlink($path) === false) {
+            throw new \RuntimeException('Cannot release the restore hold: ' . $path);
+        }
+
+        return true;
     }
 }

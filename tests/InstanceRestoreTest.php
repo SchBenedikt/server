@@ -369,6 +369,28 @@ final class InstanceRestoreTest extends TestCase
         self::assertFalse(RestoreHold::active($server->config));
     }
 
+    public function testReleaseFailsLoudlyWhenTheHoldCannotBeRemoved(): void
+    {
+        $server = new TestServer();
+        $varDirectory = $server->config->varDirectory;
+        RestoreHold::engage($server->config, 'alohasocial-test.manifest.json');
+        self::assertTrue(RestoreHold::active($server->config));
+
+        chmod($varDirectory, 0o555);
+        try {
+            RestoreHold::release($server->config);
+            self::fail('A hold that cannot be removed must fail loudly — reporting "no hold active" would leave the worker paused while the operator believes it resumed.');
+        } catch (\RuntimeException $exception) {
+            self::assertStringContainsString('Cannot release the restore hold', $exception->getMessage());
+        } finally {
+            chmod($varDirectory, 0o775);
+        }
+
+        self::assertTrue(RestoreHold::active($server->config), 'the hold is still engaged after the failed release');
+        self::assertTrue(RestoreHold::release($server->config));
+        self::assertFalse(RestoreHold::release($server->config), 'releasing with no hold engaged stays a false, not an exception');
+    }
+
     private function stage(TestServer $server, array $snapshot, string $manifestPath): void
     {
         $backupDir = $this->directory . '/staging/backup';
