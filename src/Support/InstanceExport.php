@@ -175,10 +175,28 @@ final class InstanceExport
                     break;
                 }
                 [$path, $size] = $frame;
+
+                // The frame path comes from the archive: it must stay a
+                // plain relative path inside the target directory, or a
+                // crafted export could write outside the staging area.
+                if ($path === '' || str_contains($path, "\0") || str_starts_with($path, '/') || str_contains($path, '\\')) {
+                    throw new RuntimeException('Invalid path in export: ' . $path);
+                }
+                foreach (explode('/', $path) as $segment) {
+                    if ($segment === '..' || $segment === '') {
+                        throw new RuntimeException('Invalid path in export: ' . $path);
+                    }
+                }
+
                 $target = $targetDirectory . '/' . $path;
                 $dir = dirname($target);
                 if (!is_dir($dir) && !mkdir($dir, 0o770, true) && !is_dir($dir)) {
                     throw new RuntimeException('Cannot create export directory: ' . $dir);
+                }
+                $realBase = realpath($targetDirectory);
+                $realDir = realpath($dir);
+                if ($realBase === false || $realDir === false || !str_starts_with($realDir, $realBase)) {
+                    throw new RuntimeException('Export path escapes the target directory: ' . $path);
                 }
 
                 $out = fopen($target, 'wb');
