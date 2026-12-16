@@ -49,7 +49,11 @@ final class MastodonStreamDaemon
 
     private const OUTPUT_LIMIT = 4 * 1024 * 1024;
 
+    private const OPCODE_CONTINUATION = 0x0;
+
     private const OPCODE_TEXT = 0x1;
+
+    private const OPCODE_BINARY = 0x2;
 
     private const OPCODE_CLOSE = 0x8;
 
@@ -118,7 +122,10 @@ final class MastodonStreamDaemon
             }
         }
         $except = null;
-        $usec = (int) max(0.0, $waitSeconds) * 1_000_000;
+        // The cast must wrap the product: (int) binds tighter than *, so
+        // (int) $waitSeconds * 1e6 is 0 for every sub-second wait and run()
+        // would busy-spin instead of blocking in select.
+        $usec = (int) (max(0.0, $waitSeconds) * 1_000_000);
         $ready = @stream_select($read, $write, $except, $usec > 0 ? intdiv($usec, 1_000_000) : 0, $usec % 1_000_000);
         if ($ready === false) {
             return;
@@ -208,6 +215,8 @@ final class MastodonStreamDaemon
             'lastTokenCheck' => 0.0,
             'lastPing' => 0.0,
             'subscriptions' => [],
+            'fragmentOpcode' => 0,
+            'fragmentBuffer' => '',
         ];
     }
 
@@ -236,21 +245,69 @@ final class MastodonStreamDaemon
 
             return;
         }
-        foreach ($frames as [$opcode, $payload]) {
+        foreach ($frames as [$opcode, $payload, $fin]) {
             if ($opcode === self::OPCODE_CLOSE) {
                 $this->close($id);
 
                 return;
             }
+            // Control frames may interleave inside a fragmented message.
             if ($opcode === self::OPCODE_PING) {
                 $this->queueFrame($id, self::OPCODE_PONG, $payload);
 
                 continue;
             }
-            if ($opcode === self::OPCODE_TEXT) {
-                $this->onTextMessage($id, $payload);
-                if (!isset($this->clients[$id])) {
+            if ($opcode === self::OPCODE_PONG) {
+                continue;
+            }
+            if ($opcode === self::OPCODE_TEXT || $opcode === self::OPCODE_BINARY) {
+                if (($client['fragmentOpcode'] ?? 0) !== 0) {
+                    $this->close($id, 1002, 'protocol error');
+
                     return;
+                }
+                if (!$fin) {
+                    $client['fragmentOpcode'] = $opcode;
+                    $client['fragmentBuffer'] = $payload;
+                    if (strlen($payload) > self::FRAME_LIMIT) {
+                        $this->close($id, 1002, 'protocol error');
+
+                        return;
+                    }
+                    continue;
+                }
+                if ($opcode === self::OPCODE_TEXT) {
+                    $this->onTextMessage($id, $payload);
+                    if (!isset($this->clients[$id])) {
+                        return;
+                    }
+                }
+                continue;
+            }
+            if ($opcode === self::OPCODE_CONTINUATION) {
+                if (($client['fragmentOpcode'] ?? 0) === 0) {
+                    $this->close($id, 1002, 'protocol error');
+
+                    return;
+                }
+                $client['fragmentBuffer'] .= $payload;
+                if (strlen($client['fragmentBuffer']) > self::FRAME_LIMIT) {
+                    $this->close($id, 1002, 'protocol error');
+
+                    return;
+                }
+                if (!$fin) {
+                    continue;
+                }
+                $messageOpcode = (int) $client['fragmentOpcode'];
+                $message = $client['fragmentBuffer'];
+                $client['fragmentOpcode'] = 0;
+                $client['fragmentBuffer'] = '';
+                if ($messageOpcode === self::OPCODE_TEXT) {
+                    $this->onTextMessage($id, $message);
+                    if (!isset($this->clients[$id])) {
+                        return;
+                    }
                 }
             }
         }
@@ -777,13 +834,16 @@ final class MastodonStreamDaemon
             && $this->runtime->app->accountData?->deletionStatus($userId)->blockedStatus() === null;
     }
 
-    /** @return list<array{0: int, 1: string}>|null Null on a protocol violation. */
+    /**
+     * @return list<array{0: int, 1: string, 2: bool}>|null Null on a protocol violation.
+     */
     private function readFrames(string &$buffer): ?array
     {
         $frames = [];
         while (strlen($buffer) >= 2) {
             $first = ord($buffer[0]);
             $second = ord($buffer[1]);
+            $fin = ($first & 0x80) !== 0;
             $opcode = $first & 0x0f;
             $masked = ($second & 0x80) !== 0;
             $length = $second & 0x7f;
@@ -818,7 +878,7 @@ final class MastodonStreamDaemon
             for ($index = 0; $index < $length; ++$index) {
                 $decoded .= $payload[$index] ^ $mask[$index % 4];
             }
-            $frames[] = [$opcode, $decoded];
+            $frames[] = [$opcode, $decoded, $fin];
             $buffer = substr($buffer, $offset + 4 + $length);
         }
         if (strlen($buffer) > self::FRAME_LIMIT * 2) {

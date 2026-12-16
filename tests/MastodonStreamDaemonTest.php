@@ -205,6 +205,22 @@ final class MastodonStreamDaemonTest extends TestCase
         fclose($socket2);
     }
 
+    public function testFragmentedSubscribeMessageIsReassembled(): void
+    {
+        [$server, $daemon] = $this->boot();
+        $server->createAccount('bob');
+        $token = $this->issueToken($server, 'alice', ['read', 'read:notifications']);
+
+        [$socket] = $this->connect($daemon, '/api/v1/streaming', $token);
+        $this->sendFragmentedJson($socket, ['type' => 'subscribe', 'stream' => 'user']);
+        $this->settle($daemon, 5);
+
+        $server->runtime->app->posts->create(new CreatePost('alice', 'fragmented hello'));
+        $frames = $this->collect($daemon, $socket, 1.5);
+        $updates = array_values(array_filter($frames, static fn (string $frame): bool => str_contains($frame, '"event":"update"')));
+        self::assertNotEmpty($updates, 'a fragmented subscribe must take effect like a single-frame one');
+    }
+
     public function testPrivatePostNeverLeaksToAnotherAccountsStream(): void
     {
         [$server, $daemon] = $this->boot();
@@ -384,6 +400,14 @@ final class MastodonStreamDaemonTest extends TestCase
     {
         $socket = stream_socket_client('tcp://127.0.0.1:' . $daemon->port(), $errno, $errorMessage, 5);
         self::assertIsResource($socket, 'cannot connect: ' . $errorMessage);
+        // Back-to-back small frames (fragmented messages) would otherwise
+        // stall ~40 ms on Nagle + delayed ACK and blur the test's timing.
+        if (function_exists('socket_import_stream') && defined('IPPROTO_TCP') && defined('TCP_NODELAY')) {
+            $native = @socket_import_stream($socket);
+            if ($native !== false) {
+                @socket_set_option($native, \IPPROTO_TCP, \TCP_NODELAY, true);
+            }
+        }
         stream_set_blocking($socket, false);
         $this->sockets[] = $socket;
         $this->buffers[(int) $socket] = '';
@@ -546,16 +570,17 @@ final class MastodonStreamDaemonTest extends TestCase
     }
 
     /** @param resource $socket */
-    private function sendFrame($socket, int $opcode, string $payload): void
+    private function sendFrame($socket, int $opcode, string $payload, bool $fin = true): void
     {
         $mask = random_bytes(4);
         $length = strlen($payload);
+        $first = ($fin ? 0x80 : 0) | $opcode;
         if ($length < 126) {
-            $header = chr(0x80 | $opcode) . chr(0x80 | $length);
+            $header = chr($first) . chr(0x80 | $length);
         } elseif ($length <= 65_535) {
-            $header = chr(0x80 | $opcode) . chr(0x80 | 126) . pack('n', $length);
+            $header = chr($first) . chr(0x80 | 126) . pack('n', $length);
         } else {
-            $header = chr(0x80 | $opcode) . chr(0x80 | 127) . pack('J', $length);
+            $header = chr($first) . chr(0x80 | 127) . pack('J', $length);
         }
         $masked = '';
         for ($index = 0; $index < $length; ++$index) {
@@ -568,5 +593,14 @@ final class MastodonStreamDaemonTest extends TestCase
     private function sendJson($socket, array $message): void
     {
         $this->sendFrame($socket, self::OPCODE_TEXT, json_encode($message, JSON_THROW_ON_ERROR));
+    }
+
+    /** Sends one message as a fragmented TEXT + CONTINUATION pair. */
+    private function sendFragmentedJson($socket, array $message): void
+    {
+        $payload = json_encode($message, JSON_THROW_ON_ERROR);
+        $half = intdiv(strlen($payload), 2);
+        $this->sendFrame($socket, self::OPCODE_TEXT, substr($payload, 0, $half), fin: false);
+        $this->sendFrame($socket, 0x0, substr($payload, $half), fin: true);
     }
 }
