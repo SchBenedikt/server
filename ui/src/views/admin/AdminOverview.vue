@@ -182,9 +182,10 @@ onBeforeUnmount(() => {
 					<span class="a-admin-stat__icon"><AppIcon name="image" :size="19" /></span>
 					<div>
 						<p class="a-admin-stat__label">{{ t('aov.media') }}</p>
-						<strong class="a-admin-stat__value">{{ overview.stats.media.blob_bytes === null ? 'S3 / MinIO' : bytesLabel(overview.stats.media.blob_bytes) }}</strong>
+						<strong class="a-admin-stat__value">{{ overview.stats.media.blob_bytes === null ? (overview.stats.media.storage_driver === 'local' ? t('aov.unknown') : 'S3 / MinIO') : bytesLabel(overview.stats.media.blob_bytes) }}</strong>
 						<p class="a-admin-stat__meta">
-							<template v-if="overview.stats.media.blobs === null">{{ t('aov.mediaRemote', { attachments: formatCount(overview.stats.media.attachments) }) }}</template>
+							<template v-if="overview.stats.media.blobs === null && overview.stats.media.storage_driver === 'local'">{{ t('aov.mediaUnknown', { attachments: formatCount(overview.stats.media.attachments) }) }}</template>
+							<template v-else-if="overview.stats.media.blobs === null">{{ t('aov.mediaRemote', { attachments: formatCount(overview.stats.media.attachments) }) }}</template>
 							<template v-else>{{ t('aov.mediaLocal', { blobs: formatCount(overview.stats.media.blobs), attachments: formatCount(overview.stats.media.attachments) }) }}</template>
 						</p>
 					</div>
