@@ -111,6 +111,48 @@ final class AtprotoReconcilerIntegrityTest extends TestCase
 		self::assertSame($post->id, $reaction['local_post_id']);
 	}
 
+	public function testInvalidStoredRecordIsSkippedAndCursorAdvances(): void
+	{
+		$alice = $this->server->createAccount('alice');
+		$now = Time::format($this->server->runtime->clock->now());
+		$this->db->execute(
+			'INSERT INTO social_following'
+			. ' (id, local_user_id, actor_id, inbox_url, followed_at, state, follow_activity_id)'
+			. " VALUES ('follow-poison', :local, 'did:plc:followed', 'https://remote.example/inbox', :now, 'accepted', NULL)",
+			['local' => $alice->id, 'now' => $now],
+		);
+		// A stored row whose identifiers the domain rejects: hydrating it
+		// into AtprotoRemoteRecord throws InvalidArgumentException.
+		$this->record(
+			'at://not-a-did/app.bsky.feed.post/3kpoison',
+			'not-a-did',
+			'app.bsky.feed.post',
+			'3kpoison',
+			['text' => 'poison', 'createdAt' => '2026-11-18T10:00:00.000Z'],
+			3,
+		);
+		$this->record(
+			'at://did:plc:followed/app.bsky.feed.post/3kgood',
+			'did:plc:followed',
+			'app.bsky.feed.post',
+			'3kgood',
+			['text' => 'good after poison', 'createdAt' => '2026-11-18T10:01:00.000Z'],
+			7,
+		);
+
+		$result = $this->server->runtime->federation->atprotoReconciler?->run();
+
+		self::assertNotNull($result);
+		self::assertGreaterThanOrEqual(1, $result['projected'], 'records after the poison row must still project');
+		self::assertGreaterThanOrEqual(1, $result['skipped'], 'the poison row must be counted skipped');
+		self::assertSame('7', (string) $this->db->fetchValue(
+			"SELECT value FROM runtime_state WHERE name = 'atproto_reconciler_cursor:jetstream'",
+		), 'the cursor must advance past the poison row instead of wedging on it');
+		self::assertNotNull($this->db->fetchOne(
+			"SELECT activity_id FROM social_remote_post WHERE activity_id = 'at://did:plc:followed/app.bsky.feed.post/3kgood'",
+		));
+	}
+
 	/** @param array<string, mixed> $body */
 	private function record(
 		string $uri,

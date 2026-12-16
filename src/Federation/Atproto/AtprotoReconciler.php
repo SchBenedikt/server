@@ -16,9 +16,12 @@ use AlohaSocial\Core\Domain\Federation\RemoteObjectType;
 use AlohaSocial\Core\Platform\Clock\Clock;
 use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Support\Time;
+use AlohaSocial\Server\Support\LogRedactor;
 use DateTimeImmutable;
+use InvalidArgumentException;
 use Throwable;
 
+use function error_log;
 use function hash;
 use function is_array;
 use function is_string;
@@ -116,34 +119,47 @@ final class AtprotoReconciler
         $skipped = 0;
 
         foreach ($rows as $row) {
-            $collection = (string) ($row['collection'] ?? '');
-            $uri = (string) ($row['uri'] ?? '');
-            if ($uri === '') {
+            try {
+                $collection = (string) ($row['collection'] ?? '');
+                $uri = (string) ($row['uri'] ?? '');
+                if ($uri === '') {
+                    ++$skipped;
+                    continue;
+                }
+
+                if ((int) ($row['deleted'] ?? 0) === 1) {
+                    $removed += $this->remove($uri);
+                    continue;
+                }
+
+                if ($collection === self::POST) {
+                    $projected += $this->projectPost($row, $followed);
+                    continue;
+                }
+
+                if ($collection === self::LIKE) {
+                    $projected += $this->projectLike($row, $localDids);
+                    continue;
+                }
+
+                if ($collection === self::REPOST) {
+                    $projected += $this->projectRepost($row, $localDids, $followed);
+                    continue;
+                }
+
                 ++$skipped;
-                continue;
+            } catch (InvalidArgumentException $exception) {
+                // A stored row the domain rejects (invalid DID/URI/CID
+                // identifiers) is poison for this row only: log it and
+                // let the cursor advance past the batch. Letting it throw
+                // would replay the same batch — and starve every later
+                // record, deletes included — forever. Infrastructure
+                // failures (PDO) are deliberately not caught here: they
+                // abort the run before the cursor is stored, so the
+                // batch replays next tick.
+                error_log('AT Protocol reconciliation skipped an invalid stored record: ' . LogRedactor::text($exception->getMessage(), 300));
+                ++$skipped;
             }
-
-            if ((int) ($row['deleted'] ?? 0) === 1) {
-                $removed += $this->remove($uri);
-                continue;
-            }
-
-            if ($collection === self::POST) {
-                $projected += $this->projectPost($row, $followed);
-                continue;
-            }
-
-            if ($collection === self::LIKE) {
-                $projected += $this->projectLike($row, $localDids);
-                continue;
-            }
-
-            if ($collection === self::REPOST) {
-                $projected += $this->projectRepost($row, $localDids, $followed);
-                continue;
-            }
-
-            ++$skipped;
         }
 
         if ($maxSequence !== null && $maxSequence !== $cursor) {
