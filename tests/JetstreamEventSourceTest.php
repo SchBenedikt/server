@@ -267,6 +267,49 @@ final class JetstreamEventSourceTest extends TestCase
         }
     }
 
+    public function testTrickledHandshakeTimesOutInsteadOfHangingThePull(): void
+    {
+        $server = new TestServer();
+        $database = $server->runtime->database;
+        $alice = $server->createAccount('alice');
+        $now = Time::format($server->runtime->clock->now());
+        $database->execute(
+            'INSERT INTO social_following'
+            . ' (id, local_user_id, actor_id, inbox_url, followed_at, state, follow_activity_id)'
+            . " VALUES ('follow-1', :local, 'did:plc:followed', 'https://remote.example/inbox', :now, 'accepted', NULL)",
+            ['local' => $alice->id, 'now' => $now],
+        );
+
+        $port = $this->freePort();
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/fixtures/jetstream-server.php', (string) $port, '1', 'trickle'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+
+        try {
+            $this->waitForFixture($pipes);
+            $source = new JetstreamEventSource(
+                'ws://127.0.0.1:' . $port . '/subscribe',
+                $database,
+                $server->runtime->clock,
+            );
+
+            $started = microtime(true);
+            try {
+                $source->pull(null, 10);
+                self::fail('A trickled handshake must time out, not hang the pull.');
+            } catch (\RuntimeException $exception) {
+                self::assertStringContainsString('handshake timed out', $exception->getMessage());
+            }
+            self::assertLessThan(20.0, microtime(true) - $started);
+        } finally {
+            proc_terminate($process);
+            @proc_close($process);
+        }
+    }
+
     public function testPullFallsBackToLegacyTimestampWhenSequenceCursorIsMissing(): void
     {
         $server = new TestServer();
