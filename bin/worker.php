@@ -278,7 +278,14 @@ if ($once) {
         fwrite(STDOUT, "Restore hold active — worker tick skipped. Confirm with bin/restore.php --confirm.\n");
         exit(0);
     }
-    $runtime->administration->service->heartbeat();
+    try {
+        $runtime->administration->service->heartbeat();
+    } catch (Throwable $exception) {
+        // A heartbeat write failure (typically the database being briefly
+        // unavailable) must not kill the loop: stay alive and retry next
+        // tick; the stale heartbeat is itself the dashboard signal.
+        fwrite(STDERR, 'Worker heartbeat failed: ' . $exception->getMessage() . "\n");
+    }
     finalizeAccountErasures($runtime);
     dispatchMailOutbox($runtime);
     dispatchPush($runtime);
@@ -343,7 +350,14 @@ while (!$stop) {
     // worker is not a busy loop. The queue drains before the AT Protocol
     // sync and the remote refreshes (sequential origin fetches) so signed
     // federation deliveries are never stuck behind cache warming.
-    $runtime->administration->service->heartbeat();
+    try {
+        $runtime->administration->service->heartbeat();
+    } catch (Throwable $exception) {
+        // A heartbeat write failure (typically the database being briefly
+        // unavailable) must not kill the loop: stay alive and retry next
+        // tick; the stale heartbeat is itself the dashboard signal.
+        fwrite(STDERR, 'Worker heartbeat failed: ' . $exception->getMessage() . "\n");
+    }
     finalizeAccountErasures($runtime);
     dispatchMailOutbox($runtime);
     dispatchPush($runtime);
