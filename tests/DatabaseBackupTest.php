@@ -119,6 +119,40 @@ final class DatabaseBackupTest extends TestCase
         self::assertCount(2, glob($directory . '/alohasocial-*.json') ?: []);
     }
 
+    public function testPruneFailuresAreLoggedInsteadOfSwallowed(): void
+    {
+        $server = new TestServer();
+        $server->createAccount('alice');
+        $service = new DatabaseBackup($server->runtime->database, $server->config);
+        $directory = $server->config->varDirectory . '/backups';
+        mkdir($directory, 0o770, true);
+
+        // A directory where an aged backup file belongs: unlink() must fail
+        // on it, and the failure has to reach the log instead of vanishing.
+        $stuck = $directory . '/alohasocial-20260101-000000-abcdef.sqlite';
+        mkdir($stuck);
+        touch($stuck, time() - 3600);
+
+        $log = tempnam(sys_get_temp_dir(), 'backup-prune-');
+        self::assertIsString($log);
+        $previous = ini_set('error_log', $log);
+        try {
+            $backup = $service->create($directory, 1);
+        } finally {
+            ini_set('error_log', $previous === false ? '' : $previous);
+        }
+
+        try {
+            self::assertFileExists($backup['path'], 'the new backup itself must succeed');
+            self::assertDirectoryExists($stuck);
+            $contents = (string) file_get_contents($log);
+            self::assertStringContainsString('Backup retention could not remove alohasocial-20260101-000000-abcdef.sqlite', $contents);
+        } finally {
+            @rmdir($stuck);
+            @unlink($log);
+        }
+    }
+
     public function testVerifyAcceptsAnIntactBackupAndRejectsCorruption(): void
     {
         $server = new TestServer();

@@ -17,6 +17,8 @@ use Throwable;
 
 use function array_slice;
 use function basename;
+use function error_log;
+use function file_exists;
 use function date;
 use function explode;
 use function fclose;
@@ -512,6 +514,8 @@ final class DatabaseBackup
 
         $files = glob($directory . '/alohasocial-*');
         if ($files === false) {
+            error_log('Backup retention could not list ' . basename($directory) . '; old backups were not pruned.');
+
             return;
         }
 
@@ -533,9 +537,18 @@ final class DatabaseBackup
                 continue;
             }
             $base = substr($file, 0, (int) strrpos($file, '.'));
-            @unlink($file);
-            @unlink($base . '.json');
-            @unlink($base . '.manifest.json');
+            // Missing companions are normal (not every backup carries a
+            // manifest); an existing file that cannot be removed is not:
+            // log it instead of letting retention fail silently until the
+            // disk fills. The backup just written stays valid either way.
+            foreach ([$file, $base . '.json', $base . '.manifest.json'] as $victim) {
+                if (!file_exists($victim)) {
+                    continue;
+                }
+                if (@unlink($victim) === false) {
+                    error_log('Backup retention could not remove ' . basename($victim) . '; check the backup directory permissions.');
+                }
+            }
         }
     }
 }
