@@ -32,6 +32,7 @@ $commands = [
     'setup-token' => ['setup-token.php', 'First-run setup URL (refuses installed instances)'],
     'cleanup' => ['cleanup.php', 'Queue or run the bounded retention job'],
     'export' => ['export.php', 'Export instance/account data'],
+    'cutover' => ['cutover.php', 'Cutover export/validate/import/verify (format v25)'],
     'seed-fixture' => ['seed-fixture.php', 'Seed the deterministic synthetic fixture graph'],
     'routes' => ['routes.php', 'Print the served route manifest'],
     'core-version' => ['core-version.php', 'Show/apply the pinned core version'],
