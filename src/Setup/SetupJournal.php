@@ -127,8 +127,14 @@ final class SetupJournal
 
     public function clear(): void
     {
-        if (is_file($this->path)) {
-            @unlink($this->path);
+        if (!is_file($this->path)) {
+            return;
+        }
+
+        // Fail loud: a surviving journal re-enters recovery on the next
+        // setup request and can roll back the committed environment.
+        if (@unlink($this->path) === false) {
+            throw new RuntimeException('Cannot remove the setup journal: ' . $this->path);
         }
     }
 }

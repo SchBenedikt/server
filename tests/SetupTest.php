@@ -183,6 +183,29 @@ final class SetupTest extends TestCase
         self::assertTrue($token->verify($legacy));
     }
 
+    public function testClearFailsLoudlyWhenTheTokenFileCannotBeRemoved(): void
+    {
+        $server = new TestServer();
+        $directory = $server->config->varDirectory;
+        $token = new SetupToken($directory . '/setup.token');
+        $token->generate();
+        self::assertTrue($token->exists());
+
+        chmod($directory, 0o555);
+        try {
+            $token->clear();
+            self::fail('A token file that cannot be removed must fail loudly instead of staying a valid setup credential.');
+        } catch (RuntimeException $exception) {
+            self::assertStringContainsString('Cannot remove the setup token', $exception->getMessage());
+        } finally {
+            chmod($directory, 0o775);
+        }
+
+        self::assertTrue($token->exists(), 'the token is still live after the failed clear');
+        $token->clear();
+        self::assertFalse($token->exists());
+    }
+
     public function testSetupRollsBackEnvironmentAndAccountWhenTheAuditWriteFails(): void
     {
         $server = new TestServer();
