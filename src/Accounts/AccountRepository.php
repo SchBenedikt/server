@@ -14,6 +14,10 @@ use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Support\Time;
 use RuntimeException;
 
+use function array_unique;
+use function array_values;
+use function implode;
+
 /**
  * The account table.
  *
@@ -34,6 +38,38 @@ final class AccountRepository
         $row = $this->db->fetchOne('SELECT * FROM account WHERE id = :id', ['id' => $id]);
 
         return $row === null ? null : self::fromRow($row);
+    }
+
+    /**
+     * @param list<string> $ids
+     * @return array<string, Account> keyed by account id; unknown ids are omitted
+     */
+    public function findMany(array $ids): array
+    {
+        $ids = array_values(array_unique($ids));
+        if ($ids === []) {
+            return [];
+        }
+
+        $placeholders = [];
+        $parameters = [];
+        foreach ($ids as $index => $id) {
+            $name = 'id_' . $index;
+            $placeholders[] = ':' . $name;
+            $parameters[$name] = $id;
+        }
+        $rows = $this->db->fetchAll(
+            'SELECT * FROM account WHERE id IN (' . implode(', ', $placeholders) . ')',
+            $parameters,
+        );
+
+        $accounts = [];
+        foreach ($rows as $row) {
+            $account = self::fromRow($row);
+            $accounts[$account->id] = $account;
+        }
+
+        return $accounts;
     }
 
     public function findByHandle(string $handle): ?Account
