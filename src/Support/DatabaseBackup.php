@@ -385,11 +385,29 @@ final class DatabaseBackup
                 throw new RuntimeException('The PostgreSQL DSN has no dbname.');
             }
 
-            if (($parts['user'] ?? '') === '' && $user !== null && $user !== '') {
-                $auth = rawurlencode($user)
-                    . ($password !== null && $password !== '' ? ':' . rawurlencode($password) : '');
+            // Fill each missing credential independently, like the
+            // semicolon form below: a URI carrying a user but no password
+            // still gains the configured password, or pg_dump would auth
+            // differently than PDO did. A URI-sourced user stays as
+            // written (already percent-encoded); config values encode.
+            $uriUser = (string) ($parts['user'] ?? '');
+            $uriPass = $parts['pass'] ?? null;
+            $effectiveUser = $uriUser !== '' ? $uriUser : rawurlencode((string) ($user ?? ''));
+            $effectivePass = ($uriPass !== null && $uriPass !== '')
+                ? $uriPass
+                : rawurlencode((string) ($password ?? ''));
+            if ($effectiveUser !== '' && ($uriUser === '' || $uriPass === null || $uriPass === '')) {
+                $auth = $effectiveUser . ($effectivePass !== '' ? ':' . $effectivePass : '');
                 $schemeEnd = strpos($conn, '://');
-                $conn = substr($conn, 0, $schemeEnd + 3) . $auth . '@' . substr($conn, $schemeEnd + 3);
+                $rest = substr($conn, $schemeEnd + 3);
+                $authorityEnd = strpos($rest, '/');
+                $hostPart = $authorityEnd === false ? $rest : substr($rest, 0, $authorityEnd);
+                $at = strrpos($hostPart, '@');
+                if ($at !== false) {
+                    $hostPart = substr($hostPart, $at + 1);
+                }
+                $tail = $authorityEnd === false ? '' : substr($rest, $authorityEnd);
+                $conn = substr($conn, 0, $schemeEnd + 3) . $auth . '@' . $hostPart . $tail;
             }
 
             return $conn;
