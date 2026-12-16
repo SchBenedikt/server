@@ -1010,7 +1010,7 @@ final class AdminTest extends TestCase
             'INSERT INTO social_job (id, type, payload, available_at, attempts, reserved_at, dead_at,'
             . ' subject_type, subject_id, last_error)'
             . " VALUES ('job-dead-2', 'deliver', '{}', :now, 5, NULL, :now, NULL, NULL,"
-            . " 'RuntimeException: remote inbox rejected the activity')",
+            . " 'RuntimeException: POST https://user:hunter2@remote.example/inbox?token=abc123')",
             ['now' => $now],
         );
 
@@ -1020,6 +1020,9 @@ final class AdminTest extends TestCase
         $byId = array_column($jobs, null, 'id');
         self::assertArrayHasKey('job-dead', $byId);
         self::assertSame('RuntimeException: remote inbox rejected the activity', $byId['job-dead']['last_error']);
+        // Legacy rows written before queue-side redaction are scrubbed on read.
+        self::assertStringNotContainsString('hunter2', (string) $byId['job-dead-2']['last_error']);
+        self::assertStringNotContainsString('abc123', (string) $byId['job-dead-2']['last_error']);
         self::assertTrue($byId['job-dead']['retryable']);
 
         // Dead jobs cluster into failure classes so one cause is visible
@@ -1043,6 +1046,20 @@ final class AdminTest extends TestCase
         self::assertSame('pending', $this->decoded($retry)['job']['state']);
         self::assertSame(0, (int) $db->fetchValue(
             'SELECT attempts FROM social_job WHERE id = :id',
+            ['id' => 'job-dead'],
+        ));
+        // The retry mirrors the core queue's stamps: stale error cleared,
+        // retried_at/by recorded.
+        self::assertNull($db->fetchValue(
+            'SELECT last_error FROM social_job WHERE id = :id',
+            ['id' => 'job-dead'],
+        ));
+        self::assertNotNull($db->fetchValue(
+            'SELECT retried_at FROM social_job WHERE id = :id',
+            ['id' => 'job-dead'],
+        ));
+        self::assertNotSame('', (string) $db->fetchValue(
+            'SELECT retried_by FROM social_job WHERE id = :id',
             ['id' => 'job-dead'],
         ));
         self::assertSame(1, (int) $db->fetchValue(
