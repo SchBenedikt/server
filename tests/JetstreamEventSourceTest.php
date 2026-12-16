@@ -310,6 +310,46 @@ final class JetstreamEventSourceTest extends TestCase
         }
     }
 
+    public function testFutureDatedRelayEventsAreDropped(): void
+    {
+        $server = new TestServer();
+        $database = $server->runtime->database;
+        $alice = $server->createAccount('alice');
+        $now = Time::format($server->runtime->clock->now());
+        $database->execute(
+            'INSERT INTO social_following'
+            . ' (id, local_user_id, actor_id, inbox_url, followed_at, state, follow_activity_id)'
+            . " VALUES ('follow-1', :local, 'did:plc:followed', 'https://remote.example/inbox', :now, 'accepted', NULL)",
+            ['local' => $alice->id, 'now' => $now],
+        );
+
+        $port = $this->freePort();
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/fixtures/jetstream-server.php', (string) $port, '1', 'future'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+
+        try {
+            $this->waitForFixture($pipes);
+            $source = new JetstreamEventSource(
+                'ws://127.0.0.1:' . $port . '/subscribe',
+                $database,
+                $server->runtime->clock,
+            );
+            $page = $source->pull(null, 10);
+
+            // Every fixture message carries a year-9999 timestamp: all are
+            // dropped at the source instead of poisoning the checkpoint.
+            self::assertSame([], $page->events);
+            self::assertSame('903', $page->cursor);
+        } finally {
+            proc_terminate($process);
+            @proc_close($process);
+        }
+    }
+
     public function testPullFallsBackToLegacyTimestampWhenSequenceCursorIsMissing(): void
     {
         $server = new TestServer();

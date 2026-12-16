@@ -19,6 +19,7 @@ $connections = max(1, (int) ($argv[2] ?? 1));
 $legacy = ($argv[3] ?? '') === 'legacy';
 $infoOnly = ($argv[3] ?? '') === 'info';
 $trickle = ($argv[3] ?? '') === 'trickle';
+$futureDated = ($argv[3] ?? '') === 'future';
 $expectedResumeCursor = is_string($argv[4] ?? null) ? $argv[4] : null;
 
 $server = @stream_socket_server('tcp://127.0.0.1:' . $port, $errorNumber, $errorMessage);
@@ -110,6 +111,10 @@ if (!$legacy) {
         $event['time_us'] = 1_700_000_000_000_001;
         $event['cursor'] = 900 + $index;
         $event['witnessed_at_us'] = 1_790_000_000_000_001 + $index;
+        if ($futureDated) {
+            $event['time_us'] = 253_402_300_799_000_000;
+            $event['witnessed_at_us'] = 253_402_300_799_000_000;
+        }
         $messages[$index] = json_encode($event, JSON_THROW_ON_ERROR);
     }
 }
