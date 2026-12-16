@@ -38,6 +38,21 @@ final class RestoreHold
         return is_file(self::path($config));
     }
 
+    /**
+     * The manifest this hold was engaged for, or null when no readable
+     * hold exists. Lets a resumed apply recognize its own earlier attempt.
+     */
+    public static function detail(HostConfig $config): ?string
+    {
+        $path = self::path($config);
+        if (!is_file($path)) {
+            return null;
+        }
+        $payload = json_decode((string) @file_get_contents($path), true);
+
+        return is_array($payload) && is_string($payload['detail'] ?? null) ? $payload['detail'] : null;
+    }
+
     public static function engage(HostConfig $config, string $detail): void
     {
         $path = self::path($config);

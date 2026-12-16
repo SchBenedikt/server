@@ -246,6 +246,54 @@ final class InstanceRestoreTest extends TestCase
         self::assertFalse(RestoreHold::active($target->config));
     }
 
+    public function testAPartiallyFailedApplyKeepsTheHoldAndCanResume(): void
+    {
+        $source = new TestServer();
+        $source->createAccount('alice');
+
+        $storage = StorageFactory::create($source->config);
+        $storage->blobStore->put('media/one.jpg', 'first-bytes');
+
+        $backup = new DatabaseBackup($source->runtime->database, $source->config);
+        $snapshot = $backup->create($source->config->varDirectory . '/backups');
+        $manifest = new InstanceManifest($backup, $source->config, $storage->blobStore)
+            ->create($snapshot['path'], $snapshot['metadata_path']);
+
+        $this->stage($source, $snapshot, $manifest['path']);
+        copy($source->config->secretKeyFile, $this->directory . '/staging/secret.key');
+
+        $target = new TestServer();
+        if (is_file($target->config->secretKeyFile)) {
+            unlink($target->config->secretKeyFile);
+        }
+        $blobRoot = rtrim($target->config->blobDirectory, '/');
+        chmod($blobRoot, 0o555);
+
+        try {
+            $report = (new InstanceRestore($target->runtime->database, $target->config))
+                ->apply($this->directory . '/staging');
+
+            // The blob step failed, but the database was already replaced:
+            // the worker hold engaged before the first mutation must keep
+            // the instance paused instead of serving unconfirmed state.
+            self::assertFalse($report['ok']);
+            self::assertTrue(RestoreHold::active($target->config));
+            $restored = PdoFactory::connect($target->config);
+            self::assertSame('alice', $restored->fetchValue('SELECT handle FROM account'));
+        } finally {
+            chmod($blobRoot, 0o775);
+        }
+
+        // Retry now resumes the same held restore instead of refusing the
+        // (already restored) target as populated.
+        $report = (new InstanceRestore($target->runtime->database, $target->config))
+            ->apply($this->directory . '/staging');
+
+        self::assertTrue($report['ok'], json_encode($report['steps'] ?? $report['checks']));
+        self::assertFileExists($blobRoot . '/media/one.jpg');
+        self::assertTrue(RestoreHold::active($target->config));
+    }
+
     public function testApplyRefusesAPopulatedTarget(): void
     {
         $source = new TestServer();

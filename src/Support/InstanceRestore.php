@@ -321,19 +321,38 @@ final class InstanceRestore
             return $this->applyResult(false, $preflight['checks'], $steps);
         }
 
+        // A hold engaged by an earlier, partially-failed apply of this
+        // same backup marks the target as mid-restore: its database may
+        // already hold the restored accounts, which must not read as a
+        // populated-target refusal on the retry.
+        $manifestName = basename((string) $candidates[0]);
+        $resuming = RestoreHold::detail($this->config) === $manifestName;
+
         $accounts = $this->targetAccountCount();
-        $emptyOk = $accounts === 0;
+        $emptyOk = $accounts === 0 || $resuming;
         $this->step(
             $steps,
             'empty_target',
             $emptyOk,
             $emptyOk
-                ? 'The target holds no accounts.'
+                ? ($resuming && $accounts > 0
+                    ? 'Resuming the restore held for this backup; the target database was already replaced.'
+                    : 'The target holds no accounts.')
                 : 'The target already holds ' . $accounts . ' account(s) — restore only onto an empty instance.',
         );
         if ($steps[array_key_last($steps)]['ok'] !== true) {
             return $this->applyResult(false, $preflight['checks'], $steps);
         }
+
+        // Pause the worker before the first mutation, not after the last
+        // one: if a later step fails, the restored state must not serve
+        // traffic unconfirmed while the operator retries.
+        RestoreHold::engage($this->config, $manifestName);
+        $steps[] = [
+            'name' => 'worker_hold',
+            'ok' => true,
+            'detail' => 'Worker paused at ' . RestoreHold::path($this->config) . ' — run bin/restore.php --confirm after verifying the restored instance.',
+        ];
 
         $this->installSecretKey($stagingDirectory, $steps);
         if ($steps[array_key_last($steps)]['ok'] !== true) {
@@ -349,13 +368,6 @@ final class InstanceRestore
         if ($steps[array_key_last($steps)]['ok'] !== true) {
             return $this->applyResult(false, $preflight['checks'], $steps);
         }
-
-        RestoreHold::engage($this->config, basename((string) $candidates[0]));
-        $steps[] = [
-            'name' => 'worker_hold',
-            'ok' => true,
-            'detail' => 'Worker paused at ' . RestoreHold::path($this->config) . ' — run bin/restore.php --confirm after verifying the restored instance.',
-        ];
 
         return $this->applyResult(true, $preflight['checks'], $steps);
     }
@@ -561,26 +573,37 @@ final class InstanceRestore
         $objects = is_array($blobs['objects'] ?? null) ? $blobs['objects'] : [];
         $root = rtrim($this->config->blobDirectory, '/');
         $copied = 0;
+        $failed = 0;
 
         foreach ($objects as $object) {
             $path = is_array($object) ? ($object['path'] ?? null) : null;
             if (!is_string($path) || str_contains($path, '..')) {
+                $failed++;
                 continue;
             }
             $source = $stagingDirectory . '/blobs/' . $path;
             $target = $root . '/' . $path;
             $directory = dirname($target);
-            if (!is_dir($directory) && !mkdir($directory, 0o770, true) && !is_dir($directory)) {
+            if (!is_dir($directory) && !@mkdir($directory, 0o770, true) && !is_dir($directory)) {
                 $this->step($steps, 'blobs', false, 'Cannot create blob directory: ' . $directory);
 
                 return;
             }
             if (is_file($source) && @copy($source, $target)) {
                 $copied++;
+            } else {
+                $failed++;
             }
         }
 
-        $this->step($steps, 'blobs', true, $copied . ' blob(s) installed into ' . $root . '.');
+        $this->step(
+            $steps,
+            'blobs',
+            $failed === 0,
+            $failed === 0
+                ? $copied . ' blob(s) installed into ' . $root . '.'
+                : $copied . ' blob(s) installed, ' . $failed . ' failed into ' . $root . ' — retry the apply after fixing the cause.',
+        );
     }
 
     /**
