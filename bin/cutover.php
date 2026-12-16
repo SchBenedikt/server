@@ -23,7 +23,7 @@ $command = $args[0] ?? '';
 
 if ($command === '--help' || $command === '-h' || $command === 'help') {
     fwrite(STDOUT, "Usage:\n"
-        . "  php bin/cutover.php export --output=FILE   write a validated cutover export (v22)\n"
+        . "  php bin/cutover.php export --output=FILE   write a validated cutover export (v25)\n"
         . "  php bin/cutover.php validate FILE          validate an export without importing\n"
         . "  php bin/cutover.php import FILE            validate-first import into this instance\n"
         . "  php bin/cutover.php verify                 export + validate + re-import (round trip)\n"
@@ -79,7 +79,7 @@ try {
             fwrite(STDERR, "Cannot write {$output}\n");
             exit(1);
         }
-        fwrite(STDOUT, "Wrote {$output} (format v22)\n");
+        fwrite(STDOUT, "Wrote {$output} (format v25)\n");
         foreach ($report->counts() as $section => $count) {
             fwrite(STDOUT, "  {$section}: {$count}\n");
         }
