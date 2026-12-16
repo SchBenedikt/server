@@ -204,7 +204,15 @@ final class InstanceRestore
     {
         $expected = $manifest['secret_key_fingerprint'] ?? null;
         if (!is_string($expected) || $expected === '') {
-            $checks[] = ['name' => 'secret_key', 'ok' => true, 'detail' => 'The export predates key fingerprints; identity match cannot be proven.'];
+            // Legacy export: identity cannot be proven either way. But if
+            // the target has no key of its own and none is staged, apply
+            // will refuse at the secret-key step — predict that here
+            // instead of failing only at apply time.
+            $staged = SecretKeyFile::fingerprintFile($stagingDirectory . '/secret.key');
+            $targetMissing = $this->config->secretKey === null && !is_file($this->config->secretKeyFile);
+            $checks[] = $staged === null && $targetMissing
+                ? ['name' => 'secret_key', 'ok' => false, 'detail' => 'The export predates key fingerprints, and neither this instance nor the staging directory holds a secret.key; apply will refuse until the exported key is staged.']
+                : ['name' => 'secret_key', 'ok' => true, 'detail' => 'The export predates key fingerprints; identity match cannot be proven.'];
 
             return;
         }
