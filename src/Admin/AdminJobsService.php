@@ -13,6 +13,7 @@ use AlohaSocial\Core\Application;
 use AlohaSocial\Core\Platform\Clock\Clock;
 use AlohaSocial\Core\Platform\Db\Connection;
 use AlohaSocial\Core\Support\Time;
+use AlohaSocial\Server\Support\LogRedactor;
 use Closure;
 use Throwable;
 
@@ -108,9 +109,13 @@ final class AdminJobsService
         }
 
         $now = Time::format($this->clock->now());
+        // Mirror the core queue's retryDeadLetter stamps so the revived
+        // row reads like a queue-driven retry (previous failure cleared,
+        // retried_at/by recorded) instead of a stale last_error.
         $this->db->execute(
-            'UPDATE social_job SET attempts = 0, dead_at = NULL, reserved_at = NULL, available_at = :now WHERE id = :id',
-            ['now' => $now, 'id' => $id],
+            'UPDATE social_job SET attempts = 0, dead_at = NULL, reserved_at = NULL, available_at = :now,'
+            . ' last_error = NULL, retried_at = :now, retried_by = :admin WHERE id = :id',
+            ['now' => $now, 'admin' => $adminId, 'id' => $id],
         );
         ($this->record)($adminId, 'job.retry', 'job', $id, ['type' => (string) $row['type']]);
 
@@ -132,8 +137,9 @@ final class AdminJobsService
     {
         $now = Time::format($this->clock->now());
         $count = $this->db->execute(
-            'UPDATE social_job SET attempts = 0, dead_at = NULL, reserved_at = NULL, available_at = :now WHERE dead_at IS NOT NULL',
-            ['now' => $now],
+            'UPDATE social_job SET attempts = 0, dead_at = NULL, reserved_at = NULL, available_at = :now,'
+            . ' last_error = NULL, retried_at = :now, retried_by = :admin WHERE dead_at IS NOT NULL',
+            ['now' => $now, 'admin' => $adminId],
         );
         ($this->record)($adminId, 'job.retry_all', 'job', null, ['count' => $count]);
 
@@ -185,7 +191,9 @@ final class AdminJobsService
             'available_at' => (string) $row['available_at'],
             'reserved_at' => $row['reserved_at'] === null ? null : (string) $row['reserved_at'],
             'dead_at' => $row['dead_at'] === null ? null : (string) $row['dead_at'],
-            'last_error' => ($row['last_error'] ?? null) === null ? null : (string) $row['last_error'],
+            // Legacy rows written before queue-side redaction are scrubbed
+            // again on read so their secrets cannot surface here either.
+            'last_error' => ($row['last_error'] ?? null) === null ? null : LogRedactor::text((string) $row['last_error'], 200),
             'retryable' => $row['dead_at'] !== null,
             'payload' => $this->decodeDetails($row['payload']),
         ];
