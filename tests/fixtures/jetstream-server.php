@@ -18,6 +18,7 @@ $port = (int) ($argv[1] ?? 0);
 $connections = max(1, (int) ($argv[2] ?? 1));
 $legacy = ($argv[3] ?? '') === 'legacy';
 $infoOnly = ($argv[3] ?? '') === 'info';
+$trickle = ($argv[3] ?? '') === 'trickle';
 $expectedResumeCursor = is_string($argv[4] ?? null) ? $argv[4] : null;
 
 $server = @stream_socket_server('tcp://127.0.0.1:' . $port, $errorNumber, $errorMessage);
@@ -149,13 +150,27 @@ for ($served = 0; $served < $connections; ++$served) {
     }
 
     $accept = base64_encode(sha1($key . '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', true));
-    fwrite(
-        $connection,
-        "HTTP/1.1 101 Switching Protocols\r\n"
+    $response = "HTTP/1.1 101 Switching Protocols\r\n"
         . "Upgrade: websocket\r\n"
         . "Connection: Upgrade\r\n"
-        . 'Sec-WebSocket-Accept: ' . $accept . "\r\n\r\n",
-    );
+        . 'Sec-WebSocket-Accept: ' . $accept . "\r\n\r\n";
+
+    if ($trickle) {
+        // Dribble the handshake answer a byte at a time: a client without
+        // an overall handshake deadline would wait (nearly) forever.
+        $length = strlen($response);
+        for ($index = 0; $index < $length; ++$index) {
+            if (@fwrite($connection, $response[$index]) === false) {
+                break;
+            }
+            usleep(100_000);
+        }
+        fclose($connection);
+
+        continue;
+    }
+
+    fwrite($connection, $response);
 
     foreach ($messages as $message) {
         fwrite($connection, frame($message));

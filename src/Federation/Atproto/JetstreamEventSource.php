@@ -90,6 +90,8 @@ final class JetstreamEventSource implements AtprotoEventSource
 
     private const MAX_HANDSHAKE_BYTES = 16_384;
 
+    private const HANDSHAKE_TIMEOUT_SECONDS = 10;
+
     private const COLLECTIONS = [
         'app.bsky.feed.post',
         'app.bsky.feed.like',
@@ -428,7 +430,16 @@ final class JetstreamEventSource implements AtprotoEventSource
         }
 
         $headers = '';
+        $handshakeDeadline = microtime(true) + self::HANDSHAKE_TIMEOUT_SECONDS;
         while (!str_contains($headers, "\r\n\r\n")) {
+            // The per-read socket timeout resets on every byte, so a relay
+            // trickling its answer a byte at a time would otherwise hold
+            // the pull open indefinitely.
+            if (microtime(true) >= $handshakeDeadline) {
+                fclose($socket);
+
+                throw new RuntimeException('The Jetstream handshake timed out.');
+            }
             $chunk = fread($socket, 1);
             if ($chunk === false || $chunk === '') {
                 fclose($socket);
