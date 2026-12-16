@@ -16,7 +16,9 @@ use AlohaSocial\Server\Recommendation\RecommendationConsent;
 
 use function array_filter;
 use function array_key_exists;
+use function array_unique;
 use function array_values;
+use function implode;
 use function count;
 use function in_array;
 use function is_array;
@@ -92,6 +94,51 @@ final class Preferences
             ['account_id' => $accountId],
         );
 
+        return $this->fromRow($accountId, $row);
+    }
+
+    /**
+     * @param list<string> $accountIds
+     * @return array<string, array<string, mixed>> per-account preferences keyed by account id, same shape as forAccount()
+     */
+    public function forAccounts(array $accountIds): array
+    {
+        $accountIds = array_values(array_unique($accountIds));
+        if ($accountIds === []) {
+            return [];
+        }
+
+        $placeholders = [];
+        $parameters = [];
+        foreach ($accountIds as $index => $accountId) {
+            $name = 'id_' . $index;
+            $placeholders[] = ':' . $name;
+            $parameters[$name] = $accountId;
+        }
+        $rows = $this->db->fetchAll(
+            'SELECT * FROM account_preference WHERE account_id IN (' . implode(', ', $placeholders) . ')',
+            $parameters,
+        );
+
+        $byId = [];
+        foreach ($rows as $row) {
+            $byId[(string) $row['account_id']] = $row;
+        }
+
+        $result = [];
+        foreach ($accountIds as $accountId) {
+            $result[$accountId] = $this->fromRow($accountId, $byId[$accountId] ?? null);
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param array<string, mixed>|null $row
+     * @return array<string, mixed>
+     */
+    private function fromRow(string $accountId, ?array $row): array
+    {
         if ($row === null) {
             return $this->defaults($accountId);
         }
