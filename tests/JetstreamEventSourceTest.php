@@ -158,6 +158,114 @@ final class JetstreamEventSourceTest extends TestCase
         }
     }
 
+    public function testSilentRelayReturnsAtTheIdleDeadline(): void
+    {
+        $server = new TestServer();
+        $database = $server->runtime->database;
+        $this->seedWatchedInstance($server);
+
+        $port = $this->freePort();
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/fixtures/jetstream-server.php', (string) $port, '1', 'silent'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+
+        try {
+            $this->waitForFixture($pipes);
+            $source = new JetstreamEventSource(
+                'ws://127.0.0.1:' . $port . '/subscribe',
+                $database,
+                $server->runtime->clock,
+            );
+
+            $started = microtime(true);
+            $page = $source->pull('555', 10);
+            $elapsed = microtime(true) - $started;
+
+            // The two-second idle deadline ends the pull; returning only
+            // after the old 15 s socket timeout would stall every worker
+            // tick for the whole pull window on a silent relay.
+            self::assertGreaterThanOrEqual(1.5, $elapsed, 'the pull must wait out the idle deadline');
+            self::assertLessThan(8.0, $elapsed, 'the pull must not wait for the socket timeout');
+            self::assertSame([], $page->events);
+            self::assertSame('555', $page->cursor, 'a silent pull must not advance the cursor');
+            self::assertFalse($page->hasMore);
+        } finally {
+            proc_terminate($process);
+            @proc_close($process);
+        }
+    }
+
+    public function testFrameDribbledAcrossSocketTimeoutsStillDelivers(): void
+    {
+        $server = new TestServer();
+        $database = $server->runtime->database;
+        $this->seedWatchedInstance($server);
+
+        $port = $this->freePort();
+        $process = proc_open(
+            [PHP_BINARY, __DIR__ . '/fixtures/jetstream-server.php', (string) $port, '1', 'dribble'],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+
+        try {
+            $this->waitForFixture($pipes);
+            $source = new JetstreamEventSource(
+                'ws://127.0.0.1:' . $port . '/subscribe',
+                $database,
+                $server->runtime->clock,
+            );
+            $page = $source->pull(null, 10);
+
+            // The first frame pauses 1.5 s mid-payload (past a one-second
+            // socket timeout); the drain must retry within its deadline
+            // instead of aborting the pull at the first idle second.
+            self::assertCount(3, $page->events, 'a dribbled frame must still complete and deliver');
+            self::assertSame('903', $page->cursor);
+        } finally {
+            proc_terminate($process);
+            @proc_close($process);
+        }
+    }
+
+    /**
+     * The follow/publication rows that make the fixture's messages wanted:
+     * an AT-native follow of did:plc:followed plus a local publication the
+     * fixture's like references.
+     */
+    private function seedWatchedInstance(TestServer $server): void
+    {
+        $database = $server->runtime->database;
+        $alice = $server->createAccount('alice');
+        $now = Time::format($server->runtime->clock->now());
+        (new PdoAtprotoFollowRepository($database))->save(new AtprotoFollow(
+            localUserId: $alice->id,
+            accountDid: 'did:plc:localalice',
+            subjectDid: 'did:plc:followed',
+            rkey: '3kfollow',
+            uri: 'at://did:plc:localalice/app.bsky.graph.follow/3kfollow',
+            cid: 'bafyfollow',
+            state: AtprotoFollow::ACTIVE,
+            followedAt: $server->runtime->clock->now(),
+        ));
+        $database->execute(
+            'INSERT INTO social_atproto_publication (local_user_id, account_did, post_id, rkey, uri, published_at)'
+            . ' VALUES (:local, :did, :post, :rkey, :uri, :now)',
+            [
+                'local' => $alice->id,
+                'did' => 'did:plc:local',
+                'post' => 'post-1',
+                'rkey' => '3klocal',
+                'uri' => 'at://did:plc:local/app.bsky.feed.post/3klocal',
+                'now' => $now,
+            ],
+        );
+    }
+
     public function testOutdatedCursorInfoMarksThePageForReconciliation(): void
     {
         $server = new TestServer();
