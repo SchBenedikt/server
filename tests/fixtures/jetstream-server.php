@@ -19,6 +19,8 @@ $connections = max(1, (int) ($argv[2] ?? 1));
 $legacy = ($argv[3] ?? '') === 'legacy';
 $infoOnly = ($argv[3] ?? '') === 'info';
 $trickle = ($argv[3] ?? '') === 'trickle';
+$silent = ($argv[3] ?? '') === 'silent';
+$dribble = ($argv[3] ?? '') === 'dribble';
 $futureDated = ($argv[3] ?? '') === 'future';
 $expectedResumeCursor = is_string($argv[4] ?? null) ? $argv[4] : null;
 
@@ -177,8 +179,28 @@ for ($served = 0; $served < $connections; ++$served) {
 
     fwrite($connection, $response);
 
-    foreach ($messages as $message) {
-        fwrite($connection, frame($message));
+    if ($silent) {
+        // Hold the connection open without sending: the client must give
+        // up at its idle deadline, not at the socket timeout.
+        sleep(20);
+        fclose($connection);
+
+        continue;
+    }
+
+    foreach ($messages as $index => $message) {
+        $bytes = frame($message);
+        if ($dribble && $index === 0) {
+            // Pause mid-frame longer than a one-second socket timeout: a
+            // client that treats a read timeout as end-of-stream would
+            // abort the pull instead of completing this frame.
+            $half = intdiv(strlen($bytes), 2);
+            fwrite($connection, substr($bytes, 0, $half));
+            usleep(1_500_000);
+            fwrite($connection, substr($bytes, $half));
+        } else {
+            fwrite($connection, $bytes);
+        }
         usleep(15_000);
     }
 

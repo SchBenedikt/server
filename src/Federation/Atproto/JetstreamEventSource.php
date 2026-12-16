@@ -412,7 +412,12 @@ final class JetstreamEventSource implements AtprotoEventSource
             throw new RuntimeException('The Jetstream relay is unreachable: ' . ($errstr !== '' ? $errstr : 'connection failed'));
         }
 
-        stream_set_timeout($socket, self::PULL_SECONDS);
+        // One-second socket timeout: fread returns control at least once a
+        // second so the handshake/pull/idle deadlines below are honored
+        // promptly instead of only after a full 15 s blocking read. The
+        // readers treat a timeout without EOF as "retry until deadline",
+        // so a slow-dripping relay still works.
+        stream_set_timeout($socket, 1);
 
         $key = base64_encode(random_bytes(16));
         $request = 'GET ' . $target . " HTTP/1.1\r\n"
@@ -423,10 +428,16 @@ final class JetstreamEventSource implements AtprotoEventSource
             . "Sec-WebSocket-Version: 13\r\n"
             . "User-Agent: AlohaSocial\r\n\r\n";
 
-        if (fwrite($socket, $request) === false) {
-            fclose($socket);
+        $requestLength = strlen($request);
+        $written = 0;
+        while ($written < $requestLength) {
+            $chunk = @fwrite($socket, substr($request, $written));
+            if ($chunk === false || $chunk === 0) {
+                fclose($socket);
 
-            throw new RuntimeException('The Jetstream handshake could not be sent.');
+                throw new RuntimeException('The Jetstream handshake could not be sent.');
+            }
+            $written += $chunk;
         }
 
         $headers = '';
@@ -442,6 +453,15 @@ final class JetstreamEventSource implements AtprotoEventSource
             }
             $chunk = fread($socket, 1);
             if ($chunk === false || $chunk === '') {
+                // A socket timeout surfaces as false (or '' on some PHP
+                // builds) with timed_out set; feof() alone is unreliable
+                // here. Retry those until the deadline check at the top of
+                // the loop; anything else is a genuinely interrupted
+                // handshake.
+                $meta = stream_get_meta_data($socket);
+                if (($meta['timed_out'] ?? false) === true) {
+                    continue;
+                }
                 fclose($socket);
 
                 throw new RuntimeException('The Jetstream handshake was interrupted.');
@@ -534,17 +554,20 @@ final class JetstreamEventSource implements AtprotoEventSource
             }
 
             $chunk = fread($socket, $length - strlen($buffer));
-            if ($chunk === false) {
-                return null;
-            }
-
-            if ($chunk === '') {
+            if ($chunk === false || $chunk === '') {
+                // A socket timeout surfaces as false (or '' on some PHP
+                // builds) with timed_out set. Retry those until the
+                // deadline check at the top of the loop fires: returning
+                // null here would abort the frame — and with the
+                // one-second socket timeout, the whole pull — at the
+                // first idle second on a slow-dripping relay. feof() alone
+                // is not a reliable EOF signal after timeouts.
                 $meta = stream_get_meta_data($socket);
-                if (feof($socket) || ($meta['timed_out'] ?? false)) {
-                    return null;
+                if (($meta['timed_out'] ?? false) === true) {
+                    continue;
                 }
 
-                continue;
+                return null;
             }
 
             $buffer .= $chunk;
