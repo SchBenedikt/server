@@ -94,6 +94,28 @@ final class InstanceExportTest extends TestCase
         InstanceExport::open($export, 'pw', $this->directory . '/out');
     }
 
+    public function testPathtraversalEntryIsRefused(): void
+    {
+        $source = $this->directory . '/src';
+        mkdir($source, 0o770, true);
+        file_put_contents($source . '/evil.txt', 'escaped');
+
+        $export = $this->directory . '/instance.export';
+        InstanceExport::create($export, 'pw', [
+            ['path' => '../evil.txt', 'source' => $source . '/evil.txt'],
+        ]);
+
+        $target = $this->directory . '/out';
+        try {
+            InstanceExport::open($export, 'pw', $target);
+            self::fail('A traversing export path must be refused.');
+        } catch (RuntimeException $exception) {
+            self::assertStringContainsString('Invalid path in export', $exception->getMessage());
+        }
+        self::assertFileDoesNotExist($this->directory . '/evil.txt');
+        self::assertFileDoesNotExist($target . '/../evil.txt');
+    }
+
     public function testNonExportFileIsRejected(): void
     {
         $file = $this->directory . '/random.bin';
