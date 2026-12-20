@@ -171,7 +171,7 @@ watch(route, () => {
 				:href="item.href"
 				class="a-mobile-nav__item"
 				:class="{ 'a-mobile-nav__item--active': isActive(item.name) }"
-				:aria-label="navLabel(item)"
+				:title="navLabel(item)"
 				:aria-current="isActive(item.name) ? 'page' : undefined"
 			>
 				<span class="a-mobile-nav__icon">
@@ -194,7 +194,7 @@ watch(route, () => {
 			:class="{ 'a-mobile-nav__item--active': moreActive }"
 			:aria-expanded="sheetOpen"
 			aria-controls="a-mobile-sheet"
-			:aria-label="t('common.moreSections')"
+			:title="t('common.moreSections')"
 			@click="sheetOpen = !sheetOpen"
 		>
 			<span class="a-mobile-nav__icon"><AppIcon name="list" :size="21" /></span>

@@ -225,7 +225,6 @@ onUnmounted(() => {
 				:href="item.href"
 				class="a-nav__item"
 				:class="{ 'a-nav__item--active': isActive(item.id) }"
-				:aria-label="navLabel(item)"
 				:title="navLabel(item)"
 				:aria-current="isActive(item.id) ? 'page' : undefined"
 			>
@@ -264,7 +263,6 @@ onUnmounted(() => {
 				:class="{ 'a-nav__item--active': moreActive || moreOpen }"
 				:aria-expanded="moreOpen"
 				aria-haspopup="menu"
-				:aria-label="t('common.moreSections')"
 				:title="t('common.moreSections')"
 				@click.stop="moreOpen = !moreOpen"
 			>
@@ -301,7 +299,6 @@ onUnmounted(() => {
 			v-if="!signedIn"
 			class="a-sidebar__guest"
 			href="/login"
-			:aria-label="t('common.signInToTakePart')"
 			:title="t('common.signInToTakePart')"
 		>
 			<AppIcon name="globe" :size="17" />
@@ -346,7 +343,7 @@ onUnmounted(() => {
 			</div>
 		</div>
 
-		<button v-else type="button" class="a-theme-toggle" :aria-label="t('common.toggleTheme')" :title="t('common.toggleTheme')" @click="toggleTheme">
+		<button v-else type="button" class="a-theme-toggle" :title="t('common.toggleTheme')" @click="toggleTheme">
 			<AppIcon :name="appState.theme === 'dark' ? 'sun' : 'moon'" :size="18" />
 			<span>{{ appState.theme === 'dark' ? t('common.lightMode') : t('common.darkMode') }}</span>
 		</button>
