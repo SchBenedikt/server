@@ -82,6 +82,7 @@ entry below. `tests/VersionTest.php` fails when those three drift apart.
 
 ### Fixed
 
+- **PostgreSQL password-reset fixture:** the concurrency tests now apply the MFA migration (`202611280025`) and seed a pending login challenge, asserting that a successful reset removes it while a rolled-back attempt preserves it. The tests no longer fail on the missing `mfa_pending` relation.
 - **Dependency security update:** `guzzlehttp/guzzle` moves to 7.19.1 and `guzzlehttp/psr7` to 2.13.8, closing GHSA-jxpx-53gf-mvvw (HTTP proxy header handling on CLI application servers); `composer audit --no-dev` is clean again.
 - **Accessibility and palette contrast:** the sidebar and mobile More/notification controls, the guest sign-in link and the signed-out theme toggle now take their accessible name from their visible text, so axe's `label-content-name-mismatch` rule is clean in English and German. The coral primary and rose tokens were darkened slightly so text on their soft tints meets WCAG AA, with the new pairings pinned by `css-tokens.test.ts`. The Playwright suite pins `en-US` so local runs match CI, and the visual baselines were regenerated for the Aloha palette.
 - **Atomic config and key temp-file cleanup:** a failed write to the configuration or secret-key file now zeroes the temporary file and retries its removal, and throws when the file still cannot be erased instead of silently leaving secrets on disk. Covered by `TempFileCleanupTest`.

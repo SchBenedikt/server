@@ -20,6 +20,7 @@ use AlohaSocial\Server\Auth\PasswordResetException;
 use AlohaSocial\Server\Auth\PasswordResetService;
 use AlohaSocial\Server\Mail\MailOutbox;
 use AlohaSocial\Server\Migrations\Version202611280014CredentialVersioning;
+use AlohaSocial\Server\Migrations\Version202611280025Mfa;
 use AlohaSocial\Server\Migrations\Version202611280043AccountDisabledReason;
 use AlohaSocial\Server\Tests\Support\BarrierConnection;
 use AlohaSocial\Server\Tests\Support\FailingConnection;
@@ -32,7 +33,8 @@ use Throwable;
 /**
  * The reset invariants on PostgreSQL, which uses row locks instead of SQLite's
  * database write lock. The fixture creates the pre-migration tables and then
- * applies migration 014, so the PostgreSQL DDL is exercised as well.
+ * applies migrations 014, 025 and 043, so the PostgreSQL DDL is exercised as
+ * well as the reset's cleanup of pending MFA challenges.
  */
 final class PostgresPasswordResetTest extends TestCase
 {
@@ -76,6 +78,7 @@ final class PostgresPasswordResetTest extends TestCase
 
         $this->createPreMigrationSchema();
         (new Version202611280014CredentialVersioning())->up($this->database());
+        (new Version202611280025Mfa())->up($this->database());
         (new Version202611280043AccountDisabledReason())->up($this->database());
     }
 
@@ -94,6 +97,7 @@ final class PostgresPasswordResetTest extends TestCase
 
         $this->createAccount();
         $this->seedCredentials();
+        $this->seedPendingMfaChallenge();
         $token = 'postgres-concurrent-token';
         $this->insertToken($token);
 
@@ -168,6 +172,7 @@ final class PostgresPasswordResetTest extends TestCase
         self::assertSame(1, (int) $this->database()->fetchValue(
             "SELECT COUNT(*) FROM admin_audit WHERE action = 'account.password_reset'",
         ));
+        self::assertSame(0, (int) $this->database()->fetchValue('SELECT COUNT(*) FROM mfa_pending'));
         $this->assertCredentialsRevoked();
     }
 
@@ -175,6 +180,7 @@ final class PostgresPasswordResetTest extends TestCase
     {
         $this->createAccount();
         $this->seedCredentials();
+        $this->seedPendingMfaChallenge();
         $token = 'postgres-rollback-token';
         $this->insertToken($token);
 
@@ -194,11 +200,13 @@ final class PostgresPasswordResetTest extends TestCase
         ));
         $oldHash = (string) $this->database()->fetchValue('SELECT password_hash FROM account WHERE id = :id', ['id' => 'alice']);
         self::assertTrue(password_verify('correct-horse-battery-staple', $oldHash));
+        self::assertSame(1, (int) $this->database()->fetchValue('SELECT COUNT(*) FROM mfa_pending'));
 
         $this->service($this->database())->reset($token, 'postgres-retried-password');
         $newHash = (string) $this->database()->fetchValue('SELECT password_hash FROM account WHERE id = :id', ['id' => 'alice']);
         self::assertTrue(password_verify('postgres-retried-password', $newHash));
         self::assertSame(0, (int) $this->database()->fetchValue('SELECT COUNT(*) FROM password_reset'));
+        self::assertSame(0, (int) $this->database()->fetchValue('SELECT COUNT(*) FROM mfa_pending'));
         $this->assertCredentialsRevoked();
     }
 
@@ -288,6 +296,22 @@ final class PostgresPasswordResetTest extends TestCase
         $this->database()->execute("INSERT INTO atproto_session (account_id) VALUES ('alice')");
         $this->database()->execute("INSERT INTO mastodon_oauth_token (account_id, revoked_at) VALUES ('alice', NULL)");
         $this->database()->execute("INSERT INTO mastodon_oauth_code (account_id, consumed_at) VALUES ('alice', NULL)");
+    }
+
+    private function seedPendingMfaChallenge(): void
+    {
+        $now = $this->clock->now();
+        $this->database()->execute(
+            'INSERT INTO mfa_pending (token_hash, account_id, return_to, attempts, created_at, expires_at)'
+            . ' VALUES (:hash, :account, :return_to, 0, :created_at, :expires_at)',
+            [
+                'hash' => hash('sha256', 'postgres-mfa-challenge'),
+                'account' => 'alice',
+                'return_to' => '/app',
+                'created_at' => Time::format($now),
+                'expires_at' => Time::format($now->modify('+10 minutes')),
+            ],
+        );
     }
 
     private function insertToken(string $token): void
