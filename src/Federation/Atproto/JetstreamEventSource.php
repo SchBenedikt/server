@@ -459,7 +459,7 @@ final class JetstreamEventSource implements AtprotoEventSource
                 // the loop; anything else is a genuinely interrupted
                 // handshake.
                 $meta = stream_get_meta_data($socket);
-                if (($meta['timed_out'] ?? false) === true) {
+                if ($meta['timed_out']) {
                     continue;
                 }
                 fclose($socket);
@@ -563,7 +563,7 @@ final class JetstreamEventSource implements AtprotoEventSource
                 // first idle second on a slow-dripping relay. feof() alone
                 // is not a reliable EOF signal after timeouts.
                 $meta = stream_get_meta_data($socket);
-                if (($meta['timed_out'] ?? false) === true) {
+                if ($meta['timed_out']) {
                     continue;
                 }
 

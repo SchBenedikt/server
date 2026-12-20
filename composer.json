@@ -59,7 +59,8 @@
             "php": "8.4.0"
         },
         "sort-packages": true,
-        "github-protocols": ["https"]
+        "github-protocols": ["https"],
+        "process-timeout": 900
     },
     "minimum-stability": "stable",
     "prefer-stable": true

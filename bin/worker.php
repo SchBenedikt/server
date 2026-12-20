@@ -328,8 +328,7 @@ if ($once) {
     // Cron/monitoring reads the exit code: every tick reports whether it
     // completed, so a failed tick is visible to the scheduler instead of
     // hiding behind the dashboard's taskFailure rows alone.
-    $ok = true;
-    $ok = finalizeAccountErasures($runtime) && $ok;
+    $ok = finalizeAccountErasures($runtime);
     $ok = dispatchMailOutbox($runtime) && $ok;
     $ok = dispatchPush($runtime) && $ok;
     $ok = runImportJobs($runtime) && $ok;
