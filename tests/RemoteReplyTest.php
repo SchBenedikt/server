@@ -80,6 +80,70 @@ final class RemoteReplyTest extends TestCase
         self::assertContains('https://peer.example/users/bob', $payload['activity']['object']['cc']);
     }
 
+    public function testStaleStoredInboxDoesNotSkipLiveResolution(): void
+    {
+        $this->seedRemotePost();
+        $this->server->createAccount('alice');
+        $this->server->runtime->database->execute(
+            'INSERT INTO social_following'
+            . ' (id, local_user_id, actor_id, inbox_url, followed_at, state, follow_activity_id)'
+            . " VALUES ('follow-stale', 'alice', 'https://peer.example/users/bob',"
+            . " 'https://peer.example/users/bob/old-inbox', '2026-11-20T10:00:00Z', 'accepted', NULL)",
+        );
+        $this->http->json('https://peer.example/users/bob', [
+            'id' => 'https://peer.example/users/bob',
+            'type' => 'Person',
+            'preferredUsername' => 'bob',
+            'inbox' => 'https://peer.example/users/bob/new-inbox',
+        ]);
+        $alice = $this->server->signIn('alice');
+
+        $response = $this->server->json('POST', '/api/v1/posts', [
+            'content' => 'A reply after the inbox moved',
+            'visibility' => 'public',
+            'in_reply_to_id' => 'https://peer.example/notes/1',
+        ], $alice['cookies'], $alice['csrf']);
+
+        self::assertSame(201, $response->status, $response->body);
+        $jobs = $this->server->runtime->database->fetchAll(
+            'SELECT payload FROM social_job WHERE type = :type AND subject_id = :user',
+            ['type' => 'federation.deliver', 'user' => 'alice'],
+        );
+        self::assertCount(1, $jobs);
+        /** @var array{inbox: string} $payload */
+        $payload = json_decode((string) $jobs[0]['payload'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('https://peer.example/users/bob/new-inbox', $payload['inbox']);
+    }
+
+    public function testUnresolvableInboxRefusesEvenWhenStoredFollowExists(): void
+    {
+        $this->seedRemotePost();
+        $this->server->createAccount('alice');
+        $this->server->runtime->database->execute(
+            'INSERT INTO social_following'
+            . ' (id, local_user_id, actor_id, inbox_url, followed_at, state, follow_activity_id)'
+            . " VALUES ('follow-stale', 'alice', 'https://peer.example/users/bob',"
+            . " 'https://peer.example/users/bob/old-inbox', '2026-11-20T10:00:00Z', 'accepted', NULL)",
+        );
+        // The live actor document is gone or unreachable (empty fake queue
+        // answers 404), so the preflight must fail closed instead of falling
+        // back to the stored edge.
+        $alice = $this->server->signIn('alice');
+
+        $response = $this->server->json('POST', '/api/v1/posts', [
+            'content' => 'A reply to an unreachable parent',
+            'visibility' => 'public',
+            'in_reply_to_id' => 'https://peer.example/notes/1',
+        ], $alice['cookies'], $alice['csrf']);
+
+        self::assertSame(502, $response->status, $response->body);
+        self::assertStringContainsString('remote_reply_unreachable', $response->body);
+        self::assertSame(0, (int) $this->server->runtime->database->fetchValue(
+            'SELECT COUNT(*) FROM social_post WHERE in_reply_to_remote_object_id = :target',
+            ['target' => 'https://peer.example/notes/1'],
+        ));
+    }
+
     public function testLocalReplyStillUsesALocalParent(): void
     {
         $this->server->createAccount('alice');

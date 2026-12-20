@@ -148,6 +148,39 @@ jobs:
           echo "sse: $sse"
           test "$sse" = "401"
 
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      - name: Real WebSocket client receives a live event (#178)
+        # Node's standard WebSocket client uses the query access_token form
+        # (the browser Mastodon client form), upgrades through Apache to the
+        # stream daemon, creates a public status over the Mastodon API and
+        # waits for its live update event.
+        run: |
+          token=$(docker compose exec -T --user www-data app php -r '
+            require "vendor/autoload.php";
+            $root = getcwd();
+            $config = \AlohaSocial\Server\Config\HostConfig::load($root);
+            $runtime = (new \AlohaSocial\Server\Bootstrap\ApplicationFactory($config, $root))->boot();
+            $token = bin2hex(random_bytes(32));
+            $now = $runtime->clock->now();
+            (new \AlohaSocial\Server\Auth\MastodonOAuthRepository($runtime->database))->createToken(
+              hash("sha256", $token),
+              hash("sha256", bin2hex(random_bytes(32))),
+              str_repeat("c", 64),
+              "admin",
+              ["read", "read:statuses", "write", "write:statuses"],
+              \AlohaSocial\Core\Support\Time::format($now),
+              \AlohaSocial\Core\Support\Time::format($now->modify("+1 hour")),
+              \AlohaSocial\Core\Support\Time::format($now->modify("+2 hours"))
+            );
+            echo $token;
+          ')
+          test -n "$token"
+          ALOHA_BASE_URL=http://localhost:3000 ALOHA_STREAM_TOKEN="$token" \
+            node e2e/scripts/stream-smoke.mjs
+
       - name: Sign in through the real UI flow
         run: |
           curl -fsS -c /tmp/cookies.txt http://localhost:3000/login -o /tmp/login.html
@@ -173,12 +206,6 @@ jobs:
           coverage: none
 
       - run: composer install --no-interaction --no-progress --prefer-dist
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: e2e/package-lock.json
 
       - run: npm ci --prefix e2e
 

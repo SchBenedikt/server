@@ -74,6 +74,7 @@ use AlohaSocial\Server\Federation\AtprotoOAuthService;
 use AlohaSocial\Server\Federation\CompositeAtprotoAccounts;
 use AlohaSocial\Server\Federation\CompositeAtprotoPublisher;
 use AlohaSocial\Server\Federation\FederationHttpDiagnostics;
+use AlohaSocial\Server\Federation\HostAtprotoModerationPolicy;
 use AlohaSocial\Server\Federation\NativePdsAccountResolver;
 use AlohaSocial\Server\Federation\NativePdsPublisher;
 use AlohaSocial\Server\Federation\RemoteActorProfiles;
@@ -496,6 +497,7 @@ final class ApplicationFactory
             atprotoFollowRepository: $accountStack->atprotoFollowRepository,
             atprotoInbound: $accountStack->atprotoInboundRepository,
             atprotoRemoteTargetPolicy: $accountStack->atprotoTargetPolicy,
+            atprotoModeration: new HostAtprotoModerationPolicy($httpStack->moderationPolicy),
             localProfiles: new AccountProfileProvider($accountStack->accounts, $accountStack->preferences),
             directMessagePolicy: new AudiencePreferencePolicy($accountStack->preferences, $accountStack->socialGraph, 'dm_policy'),
             quotePolicy: new AudiencePreferencePolicy($accountStack->preferences, $accountStack->socialGraph, 'default_quote_policy'),
