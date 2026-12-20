@@ -110,6 +110,41 @@ jobs:
           php bin/migrate.php
           php bin/create-account.php alice alice@example.test --password=interop-password
 
+      - name: Start the TLS proxy
+        # Caddy starts before either peer so the https health checks below
+        # have a listener; its reverse_proxy answers 502 until the peers are up.
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/caddy
+          cat > /tmp/caddy/Caddyfile <<'CADDY'
+          {
+            admin off
+            auto_https disable_redirects
+          }
+          aloha.test:443 {
+            tls /tls/interop.crt /tls/interop.key
+            reverse_proxy 127.0.0.1:8080
+          }
+          mastodon.test:443 {
+            tls /tls/interop.crt /tls/interop.key
+            reverse_proxy 127.0.0.1:3000
+          }
+          CADDY
+          docker run -d --name proxy --network host \
+            --add-host aloha.test:100.128.0.10 \
+            --add-host mastodon.test:100.128.0.10 \
+            -v /tmp/tls:/tls:ro -v /tmp/caddy:/etc/caddy:ro caddy:2 \
+            caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+          for attempt in $(seq 1 30); do
+            if curl -sk -o /dev/null https://aloha.test/; then
+              echo "TLS proxy is listening"
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs proxy
+          exit 1
+
       - name: Run Aloha Social
         # Several workers: a signed Follow makes the server fetch the peer's
         # actor while the peer waits for the inbox answer. The instance URL is
@@ -177,29 +212,9 @@ jobs:
           docker run -d --name mastodon-web "${common[@]}" "$image" bundle exec puma -C config/puma.rb
           docker run -d --name mastodon-sidekiq "${common[@]}" "$image" bundle exec sidekiq
 
-      - name: Start the TLS proxy
+      - name: Wait for both peers
         run: |
           set -euo pipefail
-          mkdir -p /tmp/caddy
-          cat > /tmp/caddy/Caddyfile <<'CADDY'
-          {
-            admin off
-            auto_https disable_redirects
-          }
-          aloha.test:443 {
-            tls /tls/interop.crt /tls/interop.key
-            reverse_proxy 127.0.0.1:8080
-          }
-          mastodon.test:443 {
-            tls /tls/interop.crt /tls/interop.key
-            reverse_proxy 127.0.0.1:3000
-          }
-          CADDY
-          docker run -d --name proxy --network host \
-            --add-host aloha.test:100.128.0.10 \
-            --add-host mastodon.test:100.128.0.10 \
-            -v /tmp/tls:/tls:ro -v /tmp/caddy:/etc/caddy:ro caddy:2 \
-            caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
           for attempt in $(seq 1 90); do
             if curl -sf https://mastodon.test/api/v1/instance > /dev/null && \
                curl -sf https://aloha.test/healthz > /dev/null; then
