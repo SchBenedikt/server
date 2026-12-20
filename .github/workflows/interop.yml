@@ -96,7 +96,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/aloha-interop
-          cat >> "$GITHUB_ENV" <<'ENV'
+          env_file=/tmp/aloha-interop/env
+          cat > "$env_file" <<'ENV'
           ALOHASOCIAL_INSTANCE_URL=https://aloha.test
           ALOHASOCIAL_INSTANCE_NAME=Aloha Interop
           ALOHASOCIAL_DB_DSN=sqlite:/tmp/aloha-interop/server.sqlite
@@ -107,6 +108,11 @@ jobs:
           ALOHASOCIAL_MAIL_FROM=no-reply@aloha.test
           ALOHASOCIAL_MAIL_LOG_DIR=/tmp/aloha-interop/mail
           ENV
+          cat "$env_file" >> "$GITHUB_ENV"
+          set -a
+          # shellcheck disable=SC1090
+          . "$env_file"
+          set +a
           php bin/migrate.php
           php bin/create-account.php alice alice@example.test --password=interop-password
 
