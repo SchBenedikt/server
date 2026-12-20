@@ -31,4 +31,22 @@ final class ApacheVhostTest extends TestCase
             'docker/apache.conf must set AllowEncodedSlashes NoDecode or remote like/boost URLs 404 in Apache',
         );
     }
+
+    public function testVhostUpgradesWebSocketStreamingRequests(): void
+    {
+        $config = (string) file_get_contents(dirname(__DIR__) . '/docker/apache.conf');
+        self::assertMatchesRegularExpression(
+            '/RewriteCond\s+%\{HTTP:Upgrade\}\s+websocket\s+\[NC\]/',
+            $config,
+            'the Upgrade condition must match the real websocket token; a misspelled pattern sends upgrades to PHP as plain GETs',
+        );
+        self::assertMatchesRegularExpression(
+            '/RewriteCond\s+%\{HTTP:Connection\}\s+upgrade\s+\[NC\]/',
+            $config,
+        );
+        self::assertMatchesRegularExpression(
+            '/RewriteRule\s+"\^\(\/\.\*\?\/streaming\)\$"\s+"ws:\/\/stream:2585\$1"/',
+            $config,
+        );
+    }
 }
