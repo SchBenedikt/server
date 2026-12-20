@@ -15,6 +15,7 @@ use function chmod;
 use function dirname;
 use function file_get_contents;
 use function file_put_contents;
+use function filesize;
 use function implode;
 use function is_dir;
 use function is_file;
@@ -23,6 +24,7 @@ use function preg_match;
 use function rename;
 use function rtrim;
 use function str_contains;
+use function str_repeat;
 use function str_starts_with;
 use function tempnam;
 use function trim;
@@ -109,15 +111,37 @@ final class EnvFile
         }
 
         if (file_put_contents($temporary, $body) === false) {
-            @unlink($temporary);
+            self::removeTemp($temporary);
             throw new RuntimeException('Cannot write the configuration file: ' . $path);
         }
 
         @chmod($temporary, 0o600);
         if (!rename($temporary, $path)) {
-            @unlink($temporary);
+            self::removeTemp($temporary);
             throw new RuntimeException('Cannot replace the configuration file: ' . $path);
         }
+    }
+
+    /**
+     * Removes a temporary file that may hold configuration secrets: zero
+     * it before a retry when the first unlink fails, and fail loud when
+     * it still cannot be removed instead of leaving secrets behind.
+     */
+    private static function removeTemp(string $temporary): void
+    {
+        if (@unlink($temporary)) {
+            return;
+        }
+
+        $size = @filesize($temporary);
+        if ($size !== false && $size > 0) {
+            @file_put_contents($temporary, str_repeat("\0", $size));
+        }
+        if (@unlink($temporary)) {
+            return;
+        }
+
+        throw new RuntimeException('Cannot remove the temporary configuration file: ' . $temporary);
     }
 
     private static function encode(string $value): string

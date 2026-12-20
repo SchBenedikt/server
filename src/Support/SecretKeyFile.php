@@ -18,12 +18,14 @@ use function dirname;
 use function fclose;
 use function file_get_contents;
 use function file_put_contents;
+use function filesize;
 use function flock;
 use function fopen;
 use function is_dir;
 use function is_file;
 use function mkdir;
 use function rename;
+use function str_repeat;
 use function tempnam;
 use function unlink;
 
@@ -131,8 +133,30 @@ final class SecretKeyFile
             }
         } finally {
             if (is_file($temporary)) {
-                @unlink($temporary);
+                self::removeTemp($temporary);
             }
         }
+    }
+
+    /**
+     * Removes a temporary file that may hold secret material: zero it
+     * before a retry when the first unlink fails, and fail loud when it
+     * still cannot be removed instead of leaving key material behind.
+     */
+    private static function removeTemp(string $temporary): void
+    {
+        if (@unlink($temporary)) {
+            return;
+        }
+
+        $size = @filesize($temporary);
+        if ($size !== false && $size > 0) {
+            @file_put_contents($temporary, str_repeat("\0", $size));
+        }
+        if (@unlink($temporary)) {
+            return;
+        }
+
+        throw new RuntimeException('Cannot remove the temporary secret key file: ' . $temporary);
     }
 }
