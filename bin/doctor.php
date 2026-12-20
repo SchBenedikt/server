@@ -211,13 +211,13 @@ try {
     // and exited 0. Warns stay advisory. The schema check is skipped when
     // the pending-migrations problem above already says the same thing.
     foreach ($report['preflight']['checks'] as $check) {
-        if (($check['status'] ?? '') !== 'fail') {
+        if ($check['status'] !== 'fail') {
             continue;
         }
-        if (($check['id'] ?? '') === 'schema' && (!$installed || $pending !== [])) {
+        if ($check['id'] === 'schema' && (!$installed || $pending !== [])) {
             continue;
         }
-        $problems[] = 'Preflight check failed: ' . ($check['id'] ?? 'unknown') . ' — ' . ($check['summary'] ?? '');
+        $problems[] = 'Preflight check failed: ' . $check['id'] . ' — ' . $check['summary'];
     }
 
     $report['problems'] = $problems;
