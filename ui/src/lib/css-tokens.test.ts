@@ -87,6 +87,26 @@ describe('aloha.css palette', () => {
 		expect(contrast(dark.get('--a-primary-ink')!, dark.get('--a-primary')!)).toBeGreaterThanOrEqual(4.5);
 	});
 
+	it.each(['--a-primary', '--a-primary-strong'] as const)('%s meets WCAG AA on light surfaces and the soft tint', (token) => {
+		for (const surface of ['--a-bg', '--a-surface', '--a-bg-soft', '--a-primary-soft']) {
+			expect(contrast(light.get(token)!, light.get(surface)!), `${token} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+		}
+	});
+
+	it('semantic text tokens meet WCAG AA on their matching soft tint', () => {
+		for (const [token, tint] of [
+			['--a-primary', '--a-primary-soft'],
+			['--a-accent', '--a-accent-soft'],
+			['--a-mint', '--a-mint-soft'],
+			['--a-amber', '--a-amber-soft'],
+			['--a-rose', '--a-rose-soft'],
+			['--a-danger', '--a-danger-soft'],
+			['--a-success', '--a-mint-soft'],
+		]) {
+			expect(contrast(light.get(token)!, light.get(tint)!), `${token} on ${tint}`).toBeGreaterThanOrEqual(4.5);
+		}
+	});
+
 	it('coral-on-dark text meets WCAG AA on the deep-sea surface', () => {
 		expect(contrast(light.get('--a-coral-on-dark')!, light.get('--a-deepsea')!)).toBeGreaterThanOrEqual(4.5);
 	});

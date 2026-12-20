@@ -17,6 +17,10 @@ export default defineConfig({
 	reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
 	use: {
 		baseURL,
+		// Pin the browser locale so local runs on a non-English machine match
+		// CI and the visual baselines; the German-locale spec sets the account
+		// preference explicitly and is unaffected.
+		locale: 'en-US',
 		trace: 'retain-on-failure',
 	},
 	// Visual baselines (tests/visual.spec.ts): animation/caret noise is
