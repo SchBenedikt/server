@@ -1,0 +1,247 @@
+# SPDX-FileCopyrightText: 2026 Aloha Social contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Real-peer interoperability: this server against a pinned Mastodon container,
+# read back from Mastodon's own API. It is a separate workflow from the
+# every-PR CI gate because it boots Postgres, Redis, Caddy, Mastodon web and
+# Mastodon Sidekiq and depends on third-party images whose startup this
+# repository does not control. Nightly, on demand and on pushes to main; a
+# failure prints both sides' logs.
+
+name: Interop against Mastodon
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 22 * * *'
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: interop-mastodon-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mastodon:
+    runs-on: ubuntu-latest
+    name: Aloha Social ↔ Mastodon v4.3
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mastodon
+          POSTGRES_PASSWORD: mastodon
+          POSTGRES_DB: mastodon_production
+        options: >-
+          --health-cmd "pg_isready -U mastodon"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+      redis:
+        image: redis:7
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 6379:6379
+
+    env:
+      MASTODON_VERSION: v4.3
+      MASTODON_HOST: mastodon.test
+      MASTODON_BASE_URL: https://mastodon.test
+      ALOHA_HOST: aloha.test
+      ALOHA_BASE_URL: https://aloha.test
+      ALOHA_USER: alice
+      ALOHA_PASSWORD: interop-password
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          extensions: curl, gd, intl, mbstring, openssl, pcntl, pdo_sqlite, sqlite3
+          coverage: none
+
+      - run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Give both peers a name and a certificate
+        # Mastodon fetches the local actor over https and the local server's
+        # federation guard refuses loopback. 100.128.0.10 is in a range the
+        # guard treats as public, bound to the runner's loopback for this job.
+        run: |
+          set -euo pipefail
+          sudo ip addr add 100.128.0.10/32 dev lo
+          echo '100.128.0.10 aloha.test mastodon.test' | sudo tee -a /etc/hosts
+          mkdir -p /tmp/tls && cd /tmp/tls
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=Interop CA' \
+            -keyout ca.key -out ca.crt \
+            -addext 'basicConstraints=critical,CA:true' -addext 'keyUsage=critical,keyCertSign,cRLSign'
+          openssl req -newkey rsa:2048 -nodes -subj '/CN=aloha.test' -keyout interop.key -out interop.csr
+          printf 'subjectAltName=DNS:aloha.test,DNS:mastodon.test\nextendedKeyUsage=serverAuth\n' > interop.ext
+          openssl x509 -req -in interop.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 2 \
+            -extfile interop.ext -out interop.crt
+          chmod 644 interop.key
+          sudo cp ca.crt /usr/local/share/ca-certificates/interop-ca.crt
+          sudo update-ca-certificates
+
+      - name: Prepare the local instance
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/aloha-interop
+          cat >> "$GITHUB_ENV" <<'ENV'
+          ALOHASOCIAL_INSTANCE_URL=https://aloha.test
+          ALOHASOCIAL_INSTANCE_NAME=Aloha Interop
+          ALOHASOCIAL_DB_DSN=sqlite:/tmp/aloha-interop/server.sqlite
+          ALOHASOCIAL_VAR_DIRECTORY=/tmp/aloha-interop
+          ALOHASOCIAL_BLOB_DIRECTORY=/tmp/aloha-interop/blobs
+          ALOHASOCIAL_SECRET_KEY_FILE=/tmp/aloha-interop/secret.key
+          ALOHASOCIAL_MAIL_TRANSPORT=log
+          ALOHASOCIAL_MAIL_FROM=no-reply@aloha.test
+          ALOHASOCIAL_MAIL_LOG_DIR=/tmp/aloha-interop/mail
+          ENV
+          php bin/migrate.php
+          php bin/create-account.php alice alice@example.test --password=interop-password
+
+      - name: Run Aloha Social
+        # Several workers: a signed Follow makes the server fetch the peer's
+        # actor while the peer waits for the inbox answer. The instance URL is
+        # https and ALOHASOCIAL_DEBUG is not set, so the production security
+        # checks (HTTPS origin, secure cookies, SSRF guard) stay active.
+        run: |
+          set -euo pipefail
+          PHP_CLI_SERVER_WORKERS=8 nohup php -S 127.0.0.1:8080 -t public public/index.php \
+            > /tmp/aloha-interop/server.log 2>&1 &
+          for attempt in $(seq 1 40); do
+            if curl -sf https://aloha.test/healthz > /dev/null; then
+              echo "Aloha is up through TLS"
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/aloha-interop/server.log
+          exit 1
+
+      - name: Start Mastodon
+        run: |
+          set -euo pipefail
+          SECRET_KEY_BASE=$(openssl rand -hex 64)
+          OTP_SECRET=$(openssl rand -hex 64)
+          AR_KEYS="ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY=$(openssl rand -hex 16)"
+          AR_KEYS="$AR_KEYS,ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT=$(openssl rand -hex 16)"
+          AR_KEYS="$AR_KEYS,ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY=$(openssl rand -hex 16)"
+
+          cat > /tmp/mastodon.env <<ENV
+          LOCAL_DOMAIN=${MASTODON_HOST}
+          LOCAL_HTTPS=true
+          SECRET_KEY_BASE=${SECRET_KEY_BASE}
+          OTP_SECRET=${OTP_SECRET}
+          $(echo "$AR_KEYS" | tr ',' '\n')
+          DB_HOST=172.17.0.1
+          DB_PORT=5432
+          DB_NAME=mastodon_production
+          DB_USER=mastodon
+          DB_PASS=mastodon
+          REDIS_HOST=172.17.0.1
+          REDIS_PORT=6379
+          RAILS_ENV=production
+          EMAIL_DOMAIN_ALLOWLIST=example.com
+          RAILS_SERVE_STATIC_FILES=true
+          SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+          ALLOWED_PRIVATE_ADDRESSES=127.0.0.1,::1,172.17.0.1,100.128.0.10
+          RUBYOPT=-r/opt/interop/mastodon-hosts-first.rb
+          ENV
+
+          image="ghcr.io/mastodon/mastodon:${MASTODON_VERSION}"
+          common=(
+            --network host
+            --env-file /tmp/mastodon.env
+            --add-host aloha.test:100.128.0.10
+            --add-host mastodon.test:100.128.0.10
+            -v /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
+            -v "$GITHUB_WORKSPACE/.github/scripts/mastodon-hosts-first.rb:/opt/interop/mastodon-hosts-first.rb:ro"
+          )
+
+          docker run -d --name mastodon-setup "${common[@]}" "$image" bundle exec rails db:setup
+          docker wait mastodon-setup > /dev/null
+          docker logs mastodon-setup | tail -20
+          test "$(docker inspect -f '{{.State.ExitCode}}' mastodon-setup)" = "0"
+
+          docker run -d --name mastodon-web "${common[@]}" "$image" bundle exec puma -C config/puma.rb
+          docker run -d --name mastodon-sidekiq "${common[@]}" "$image" bundle exec sidekiq
+
+      - name: Start the TLS proxy
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/caddy
+          cat > /tmp/caddy/Caddyfile <<'CADDY'
+          {
+            admin off
+            auto_https disable_redirects
+          }
+          aloha.test:443 {
+            tls /tls/interop.crt /tls/interop.key
+            reverse_proxy 127.0.0.1:8080
+          }
+          mastodon.test:443 {
+            tls /tls/interop.crt /tls/interop.key
+            reverse_proxy 127.0.0.1:3000
+          }
+          CADDY
+          docker run -d --name proxy --network host \
+            --add-host aloha.test:100.128.0.10 \
+            --add-host mastodon.test:100.128.0.10 \
+            -v /tmp/tls:/tls:ro -v /tmp/caddy:/etc/caddy:ro caddy:2 \
+            caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+          for attempt in $(seq 1 90); do
+            if curl -sf https://mastodon.test/api/v1/instance > /dev/null && \
+               curl -sf https://aloha.test/healthz > /dev/null; then
+              echo "Both peers answer through TLS"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs proxy
+          docker logs mastodon-web | tail -50
+          cat /tmp/aloha-interop/server.log
+          exit 1
+
+      - name: Create the Mastodon peer account and token
+        run: |
+          set -euo pipefail
+          docker exec mastodon-web bin/tootctl accounts create interop \
+            --email interop@example.com --confirmed --approve --role Owner > /tmp/account.txt
+          cat /tmp/account.txt
+          token=$(docker exec mastodon-web bin/rails runner "
+            app = Doorkeeper::Application.find_or_create_by!(name: 'interop') do |a|
+              a.redirect_uri = 'urn:ietf:wg:oauth:2.0:oob'
+              a.scopes = 'read write follow'
+            end
+            account = Account.find_by(username: 'interop', domain: nil)
+            token = Doorkeeper::AccessToken.create!(
+              application: app, resource_owner_id: account.user.id,
+              scopes: app.scopes, expires_in: nil
+            )
+            puts token.token
+          " | tail -1)
+          echo "MASTODON_TOKEN=$token" >> "$GITHUB_ENV"
+
+      - name: Run the real-peer interop suite
+        run: php bin/mastodon-interop.php
+
+      - name: Print both sides' logs on failure
+        if: failure()
+        run: |
+          echo '--- Aloha server log ---'
+          tail -80 /tmp/aloha-interop/server.log || true
+          echo '--- Mastodon web log ---'
+          docker logs mastodon-web 2>&1 | tail -80 || true
+          echo '--- Mastodon sidekiq log ---'
+          docker logs mastodon-sidekiq 2>&1 | grep -v -E "action_mailer|actionmailer|mail-2|SMTP|^/usr/local/bundle" | tail -100 || true

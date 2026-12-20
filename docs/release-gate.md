@@ -17,6 +17,7 @@ runs, and — just as important — what it does **not** yet prove.
 | TLS-terminated proxy | `e2e/scripts/tls-serve.mjs` + `tls` Playwright project | CI `e2e` job, SQLite leg: disposable instance behind a self-signed TLS proxy, `ignoreHTTPSErrors` |
 | Failure canary | `E2E_GATE_CANARY=1 npx playwright test gate-canary` | CI `e2e` job, must exit non-zero |
 | Production image | `docker compose build` + `user-journey-smoke.php` inside the container **and** the full Playwright suite against `http://127.0.0.1:3000` (the shipped Apache/PHP image, seeded with the same alice/bob/admin fixtures; `docker-compose.e2e.yml` only adds the shared log-mail mount) | `compose-smoke` workflow on `main` pushes and `workflow_dispatch`, not on PRs |
+| Real Mastodon interop | `bin/mastodon-interop.php` against pinned Mastodon v4.3 (PostgreSQL + Redis + Caddy TLS, hosts mapped to `100.128.0.10`) | `interop` workflow on `main` pushes, weekly schedule and `workflow_dispatch`, not on PRs |
 
 The disposable instance sets `ALOHASOCIAL_DISABLE_RATE_LIMITS=1`: every spec
 shares the same alice/bob/admin accounts, so the declared per-account budgets
@@ -37,10 +38,12 @@ the PHP suite (`RateLimitTest`, route budget tests); no e2e spec asserts a
 | Discovery / search | `release-gate.spec.ts` (`/api/v1/search`), `user-journey-smoke.php`, `e2e/tests/shorts.spec.ts` media discovery |
 | Like / Reply / Boost (local) | `social-journey.spec.ts`, `release-gate.spec.ts`, `user-journey-smoke.php` |
 | Like / Reply / Boost (remote, second local host) | `bin/federation-smoke.php` — signed delivery both directions, worker ticks, visible state on the peer asserted |
+| Real Mastodon federation flows | `bin/mastodon-interop.php` — Follow/Accept both ways, Create, reply, Like/Undo, Announce/Undo, Update and Delete delivery, plus inbound Mastodon reply/favourite/boost notifications, all asserted through Mastodon's API |
 | Delete (local + remote propagation) | `release-gate.spec.ts`, `user-journey-smoke.php`, federation smoke (remote delete tombstones the peer copy) |
 | Notifications | `social-journey.spec.ts`, `release-gate.spec.ts` (polled until the rows exist), `user-journey-smoke.php` |
 | Settings / preferences | `release-gate.spec.ts`, `domain-hides.spec.ts`, `composer-preferences.spec.ts`, `user-journey-smoke.php` |
-| Worker queue health | `release-gate.spec.ts` polls `/readyz` until `pending === 0` and `dead === 0` |
+| Worker queue health | `release-gate.spec.ts` polls `/readyz` until `pending === 0` and `dead === 0`; `WorkerTest` runs the real worker, proves the process lock skips overlaps, stops it with `SIGTERM` and drains a queued job in a fresh process |
+| Streaming WebSocket client | `compose-smoke` runs `e2e/scripts/stream-smoke.mjs` (Node's standard WebSocket client) against the shipped image and receives a live `update` event through the Apache upgrade |
 | Accessibility / overflow | `a11y.spec.ts`, `smoke.spec.ts` (320 px overflow check), `mobile` Playwright project (`mobile.spec.ts`) |
 
 ## Environment matrix
@@ -53,7 +56,7 @@ the PHP suite (`RateLimitTest`, route budget tests); no e2e spec asserts a
 | Mobile viewport | covered for key journeys — `mobile` project runs `mobile.spec.ts` (login, shell, overflow) and `mobile-journeys.spec.ts` (bottom-nav routing, FAB compose, follow/like fan-out to notifications, settings sheet, sign-out) at 390×844 on both DB legs and the production image. The full suite remains desktop-only; the phone-width axe sweep is still pending the topbar accessible-name fix |
 | Encoded URI paths | partial — ids are `encodeURIComponent`-ed on reads/writes in the journey specs and `rawurlencode`-d remote-post reads in the federation smoke; there is no dedicated percent-encoding edge-case spec |
 | Proxy / TLS termination | covered — `tests/TrustedProxyHttpTest.php` boots real `php -S` instances and proves `X-Forwarded-For` is honored only from `ALOHASOCIAL_TRUSTED_PROXIES` peers; the compose leg runs the whole browser suite through the shipped Apache vhost including `AllowEncodedSlashes NoDecode`; and the `tls` Playwright project runs sign-in/post/like/logout through a real TLS-terminating proxy (`e2e/scripts/tls-serve.mjs`, self-signed cert, `X-Forwarded-Proto: https`) on the SQLite CI leg |
-| Real Mastodon peer | **not covered in CI** — federation smoke uses two local hosts of this codebase; a pinned real-Mastodon-peer leg is planned as a separate, non-PR-blocking workflow (see Gaps) |
+| Real Mastodon peer | covered on `main`/schedule/dispatch by the `interop` workflow against pinned Mastodon v4.3 (public flows: Follow/Accept, Create, reply, Like, Announce, Update, Delete, inbound reply/favourite/boost); private/restricted cases stay in core and two-host tests; the leg is non-PR-blocking |
 
 ## Failure evidence and hygiene
 
@@ -82,11 +85,15 @@ invocation cleans `test-results`.
 
 ## Known gaps (honest list)
 
-- **Real Mastodon peer**: no CI leg federates against pinned
-  `masto.dev`/`mastodon.social` or a pinned Mastodon container yet. The
-  two-local-host smoke proves the signed ActivityPub path but not
-  interoperability with the reference implementation. Until that leg
-  exists, this gate makes **no claim of full Mastodon compatibility**.
+- **Real Mastodon peer**: the `interop` workflow runs `bin/mastodon-interop.php`
+  against a pinned Mastodon v4.3 container on `main` pushes, a weekly
+  schedule and dispatch (not on PRs, so a PR can merge before the next
+  scheduled run). It covers public federation flows with one Mastodon
+  account; private/follower-only/blocked matrix cases live in the core and
+  two-local-host tests, and other implementations (Pixelfed, Misskey) and
+  third-party client binaries (Elk, Phanpy, Pinafore) are not booted. This
+  is evidence for Mastodon interop, not a claim of full compatibility with
+  every fediverse peer or client.
 - **TLS termination** is covered by a local self-signed proxy leg on the
   SQLite CI job (`tls` project). What remains uncovered is a *production*
   TLS path — real certificates, HSTS, a specific reverse proxy (Caddy,
