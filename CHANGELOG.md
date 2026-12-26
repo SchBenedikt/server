@@ -82,6 +82,7 @@ entry below. `tests/VersionTest.php` fails when those three drift apart.
 
 ### Fixed
 
+- **SQLite write concurrency on app load:** the core pin moves to `c01c4b84`, where SQLite transactions take the write lock with `BEGIN IMMEDIATE` and feed markers upsert atomically. The first app load no longer answers 500 from `PUT /api/v1/markers/{feed}` when the rate limiter commits a parallel request while the marker transaction reads and writes.
 - **Remote reply inbox preflight:** replying to a remote post now resolves the parent author's inbox live instead of trusting a stored follow row that can go stale; a failed or unsafe lookup refuses the reply with `remote_reply_unreachable` and stores nothing. Covered by `RemoteReplyTest` (stale stored inbox ignored, unresolvable inbox refused).
 - **AT Protocol host moderation and labelers:** the instance moderation policy now reaches AT Protocol authors and labelers through a host adapter (`HostAtprotoModerationPolicy`), including domain blocks for `did:web` identities. The AT Protocol migration, labeler and search routes are exercised end-to-end in `AtprotoHostRoutesTest`, including viewer label preferences hiding search results.
 - **Worker restart lifecycle:** `WorkerTest` now runs `bin/worker.php` as a real process, proves the single-instance lock skips overlapping invocations, stops the loop with `SIGTERM` and confirms a fresh process drains a job queued across the restart.
