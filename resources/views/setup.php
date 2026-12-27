@@ -21,7 +21,7 @@ declare(strict_types=1);
  */
 
 ?>
-<section class="card">
+<section class="card setup-page">
     <h1>Set up your instance</h1>
     <p class="muted">
         Choose the public address before the first account exists. Actor IDs,

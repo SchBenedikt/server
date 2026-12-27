@@ -137,22 +137,27 @@ The core already owns the protocol implementation that both hosts share:
   credentials; the event transport remains host-owned.
 - **Mastodon compatibility:** 54 core routes under `/api/mastodon/v1`.
 
+The standalone host also implements a Mastodon-compatible OAuth 2.0
+authorization server: `POST /api/v1/apps`, `/oauth/authorize`, `/oauth/token`
+and `/oauth/revoke` support client registration, authorization-code + PKCE,
+scoped access, refresh-token rotation and revocation. This is intentionally a
+host-owned adapter and persistence layer, not a Core route; its consent page
+uses the host session and shared host layout. See [Mastodon OAuth](mastodon-oauth.md).
+
 Two protocol surfaces are deliberately not claimed as complete here:
 
-- The core has no OAuth **authorization server** for third-party Mastodon
-  clients: client registration, consent, authorization-code/device flows,
-  token rotation and revocation are not core routes. The Nextcloud host has
-  its own implementation, but it depends on host-owned consent pages and
-  token storage, so it cannot be copied in without a core port and schema.
+- The Core does not provide a shared OAuth authorization server. The
+  Nextcloud host's AT Protocol AppView/OAuth-server stack is also host-specific;
+  neither implementation can be silently inherited by another host.
 - The Nextcloud app's 656 documented routes include Nextcloud-only integration
   (Files, Talk, Deck, dashboard, Activity, push, admin settings and the full
   ATProto AppView/OAuth-server stack). Those are host adapters, not features
   the standalone host can silently inherit.
 
-This distinction is intentional: the core is host-neutral and the host owns
-accounts and login. A future OAuth server needs a `ClientRepository`,
-`AuthorizationRepository`, consent UI and bearer-token authentication port in
-this host before it can be implemented rather than faked.
+This distinction is intentional: the Core is host-neutral while each host owns
+accounts, login, consent and persistence. A second host that needs
+Mastodon-compatible OAuth must implement and test its own host adapter without
+moving session- or database-specific code into the shared protocol layer.
 
 ## Tests
 

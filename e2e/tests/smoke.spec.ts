@@ -25,6 +25,20 @@ test.describe('release gate journeys', () => {
 		await page.waitForURL(/\/app/, { timeout: 15_000 });
 		// The Vue shell mounts and at least one landmark is present.
 		await expect(page.locator('#app, [data-v-app], main').first()).toBeVisible({ timeout: 15_000 });
+		await expect(page.locator('.a-boot')).toHaveCount(0, { timeout: 15_000 });
+		await expect(page.locator('.a-skeleton, .a-admin-skeleton')).toHaveCount(0, { timeout: 15_000 });
+		await page.waitForFunction(
+			() => document.getAnimations().every((animation) => {
+				const timing = animation.effect?.getComputedTiming();
+				return animation.playState !== 'running' || timing?.iterations === Infinity;
+			}),
+			undefined,
+			{ timeout: 15_000 },
+		);
+		// Axe reads opacity transitions as faded text; scan the settled theme colors.
+		await page.addStyleTag({
+			content: '*, *::before, *::after { transition: none !important; animation: none !important; }',
+		});
 
 		const results = await new AxeBuilder({ page })
 			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])

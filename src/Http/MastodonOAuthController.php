@@ -33,10 +33,12 @@ final class MastodonOAuthController
     private const REFRESH_TTL = 7_776_000;
 
     private readonly MastodonOAuthRepository $oauth;
+    private readonly HostResponses $responses;
 
     public function __construct(private readonly Runtime $runtime)
     {
         $this->oauth = new MastodonOAuthRepository($runtime->database);
+        $this->responses = new HostResponses($runtime);
     }
 
     public function handle(Request $request, ?AuthenticatedSession $session): ?Response
@@ -162,33 +164,16 @@ final class MastodonOAuthController
             return $this->oauthError(400, 'invalid_client', 'The client, redirect URI or requested scopes are not registered.');
         }
 
-        $scopes = htmlspecialchars(implode(' ', $validated['scopes']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $name = htmlspecialchars($app['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $challenge = htmlspecialchars($validated['code_challenge'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $state = htmlspecialchars($validated['state'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $clientId = htmlspecialchars($validated['client_id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $redirectUri = htmlspecialchars($validated['redirect_uri'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $csrf = htmlspecialchars($session->session->csrfToken, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $html = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
-            . '<title>Authorize ' . $name . '</title><main><h1>Authorize ' . $name . '?</h1>'
-            . '<p>This app requests access to your Aloha Social account.</p><p>Requested scopes: <code>' . $scopes . '</code></p>'
-            . '<form method="post" action="/oauth/authorize"><input type="hidden" name="_csrf" value="' . $csrf . '">'
-            . '<input type="hidden" name="client_id" value="' . $clientId . '">'
-            . '<input type="hidden" name="redirect_uri" value="' . $redirectUri . '">'
-            . '<input type="hidden" name="scope" value="' . $scopes . '">'
-            . '<input type="hidden" name="code_challenge" value="' . $challenge . '">'
-            . '<input type="hidden" name="code_challenge_method" value="S256">'
-            . '<input type="hidden" name="response_type" value="code">'
-            . '<input type="hidden" name="state" value="' . $state . '">'
-            . '<button name="decision" value="deny" type="submit">Deny</button> '
-            . '<button name="decision" value="approve" type="submit">Authorize</button></form></main></html>';
-
-        return new Response(200, [
-            'Content-Type' => 'text/html; charset=utf-8',
-            'Cache-Control' => 'no-store',
-            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
-            'X-Content-Type-Options' => 'nosniff',
-        ], $html);
+        return $this->responses->page('oauth-authorize', [
+            'csrf' => $session->session->csrfToken,
+            'client_name' => $app['name'],
+            'client_id' => $validated['client_id'],
+            'redirect_uri' => $validated['redirect_uri'],
+            'scope' => implode(' ', $validated['scopes']),
+            'scopes' => $validated['scopes'],
+            'code_challenge' => $validated['code_challenge'],
+            'state' => $validated['state'],
+        ], 'Authorize ' . $app['name']);
     }
 
     private function authorize(Request $request, ?AuthenticatedSession $session): Response

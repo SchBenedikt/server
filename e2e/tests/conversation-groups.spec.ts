@@ -42,6 +42,8 @@ test.describe('grouped conversations (#173)', () => {
 			// Grouped conversations are their own opt-in now; replies must
 			// also be visible for the member rows inside the card.
 			await api(bob, bobCsrf, 'PATCH', '/api/v1/host/preferences', { show_replies: true, grouped_conversations: true });
+			const preferences = await api(bob, bobCsrf, 'GET', '/api/v1/host/preferences');
+			expect(preferences.preferences.grouped_conversations).toBe(true);
 
 			const stamp = Date.now().toString(36);
 			const root = await api(page, aliceCsrf, 'POST', '/api/v1/posts', {
@@ -83,8 +85,19 @@ test.describe('grouped conversations (#173)', () => {
 			// UI: the Following tab renders the collapsible group card. The
 			// anchor post carries the group, so locate the card by either reply
 			// text of this run.
+			const homeTimelineRequests: string[] = [];
+			bob.on('request', (request) => {
+				const url = new URL(request.url());
+				if (url.pathname === '/api/v1/timelines/home') {
+					homeTimelineRequests.push(url.href);
+				}
+			});
 			await bob.goto('/app');
 			await bob.getByRole('tab', { name: 'Following' }).click();
+			expect(
+				homeTimelineRequests.some((url) => new URL(url).searchParams.get('grouped') === 'true'),
+				'the first home-feed request carries the saved conversation grouping preference',
+			).toBe(true);
 			const stampRe = new RegExp(`conv-(bob|alice)-${stamp}`);
 			const card = bob.locator('.a-feed__list .a-post', { hasText: stampRe }).first();
 			await expect(card).toBeVisible({ timeout: 15_000 });

@@ -951,7 +951,6 @@ button.a-nav__item {
 	gap: 7px;
 	padding: 10px 17px;
 	border: 1px solid var(--a-border-strong);
-	border-radius: 999px;
 	background: var(--a-surface-raised);
 	color: var(--a-text);
 	font-size: 13.5px;
@@ -1726,7 +1725,7 @@ button.a-nav__item {
 .a-feed__unread-label {
 	font-size: 12px;
 	font-weight: 600;
-	color: var(--a-primary, #1f6b59);
+	color: var(--a-primary-strong, var(--a-primary, #1f6b59));
 	white-space: nowrap;
 }
 
@@ -1736,7 +1735,7 @@ button.a-nav__item {
 	padding: 2px 6px;
 	font-size: 12px;
 	font-weight: 600;
-	color: var(--a-primary, #1f6b59);
+	color: var(--a-primary-strong, var(--a-primary, #1f6b59));
 	cursor: pointer;
 	white-space: nowrap;
 }

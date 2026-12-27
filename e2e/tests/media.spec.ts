@@ -79,18 +79,18 @@ test.describe('media and transient states (#199)', () => {
 	test('the Media view lists local photo posts under the Local source', async ({ page }) => {
 		const csrf = await signIn(page);
 		expect(csrf).not.toBe('');
+		const marker = `local-media-${Date.now().toString(36)}`;
 
 		const upload = await page.request.post('/api/v1/media', {
 			headers: { 'X-CSRF-Token': csrf },
 			multipart: {
 				file: { name: 'pixel.png', mimeType: 'image/png', buffer: PIXEL_PNG },
-				alt_text: 'A single red pixel',
+				alt_text: `${marker} image`,
 			},
 		});
 		expect(upload.ok(), 'media upload succeeds').toBeTruthy();
 		const { attachment } = await upload.json() as { attachment?: { id: string } };
 
-		const marker = `local-media-${Date.now().toString(36)}`;
 		const created = await page.request.post('/api/v1/posts', {
 			headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
 			data: {
@@ -125,7 +125,11 @@ test.describe('media and transient states (#199)', () => {
 		await page.getByRole('tab', { name: 'Grid view' }).click();
 		const cell = page.locator('.a-mediagrid__cell').first();
 		await expect(cell).toBeVisible({ timeout: 15_000 });
-		const cwCell = page.getByRole('button', { name: /Content warning/ });
+		const cwCell = page.locator('.a-mediagrid__cell').filter({
+			has: page.getByAltText(`${marker} image`),
+		});
+		await expect(cwCell).toHaveCount(1);
+		await expect(cwCell).toHaveAttribute('aria-label', /Content warning/);
 		await expect(cwCell).toBeVisible({ timeout: 15_000 });
 		await expect(cwCell.locator('.a-mediagrid__cw')).toBeVisible();
 		const gridResults = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();

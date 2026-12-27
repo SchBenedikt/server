@@ -19,14 +19,15 @@ declare(strict_types=1);
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <title>Administration · <?= $escape($instance) ?></title>
+    <link rel="stylesheet" href="/host.css">
     <link rel="stylesheet" href="/admin/admin.css">
     <script src="/admin/admin.js" defer></script>
 </head>
-<body>
+<body class="admin-page">
 <div class="admin-shell">
     <aside class="admin-sidebar">
         <div class="admin-brand">
-            <span class="admin-brand__mark" aria-hidden="true">A</span>
+            <img class="admin-brand__mark" src="/ui/brand/aloha-mark.svg" alt="">
             <div>
                 <strong><?= $escape($instance) ?></strong>
                 <small>Administration</small>

@@ -17,6 +17,13 @@ test.describe('account isolation on a shared browser (#172)', () => {
 	test('a second account never sees the first account\'s feed or session', async ({ page }) => {
 		const marker = `private-${Date.now().toString(36)}`;
 
+		const bobCsrf = await signIn(page, 'bob');
+		const unfollow = await page.request.delete('/api/v1/accounts/alice/follow', {
+			headers: { 'X-CSRF-Token': bobCsrf },
+		});
+		expect(unfollow.status(), 'the privacy check starts with a non-follower').toBe(200);
+		await page.context().clearCookies();
+
 		const csrf = await signIn(page, 'alice');
 		expect(csrf).not.toBe('');
 
@@ -45,6 +52,9 @@ test.describe('account isolation on a shared browser (#172)', () => {
 
 		// Bob signs in on the same browser profile.
 		await signIn(page, 'bob');
+		const aliceRelationship = await page.request.get('/api/v1/accounts/alice');
+		const relationshipBody = await aliceRelationship.json() as { account?: { relationship?: { following?: boolean } } };
+		expect(relationshipBody.account?.relationship?.following).toBe(false);
 		const feedLoaded = page.waitForResponse(
 			(response) => response.url().includes('/api/v1/timelines/home') && response.ok(),
 			{ timeout: 15_000 },

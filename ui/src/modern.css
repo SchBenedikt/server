@@ -802,7 +802,6 @@ body.app-shell {
 	min-height: 36px;
 	padding: 8px 16px;
 	border: 1px solid var(--a-border-strong);
-	border-radius: 14px;
 	background: transparent;
 	color: var(--a-text);
 	font-size: 14px;
@@ -3231,26 +3230,6 @@ dialog.a-modal,
 	min-width: 0;
 }
 
-.a-dm-thread__item .a-post {
-	padding: 14px;
-	border: 1px solid var(--a-border);
-	border-bottom: 1px solid var(--a-border);
-	border-radius: 20px;
-	background: var(--a-surface);
-	box-shadow: var(--a-shadow-soft);
-}
-
-.a-dm-thread__item .a-post:hover {
-	border-color: var(--a-border-strong);
-	background: var(--a-surface);
-}
-
-.a-dm-thread__item--mine .a-post,
-.a-dm-thread__item--mine .a-post:hover {
-	border-color: color-mix(in srgb, var(--a-primary) 30%, var(--a-border));
-	background: color-mix(in srgb, var(--a-primary-soft) 40%, var(--a-surface));
-}
-
 @media (max-width: 900px) {
 	.aloha-root .a-notifications {
 		margin: 0;
@@ -3262,10 +3241,6 @@ dialog.a-modal,
 		border-radius: 18px;
 	}
 
-	.a-dm-thread__item .a-post {
-		padding: 12px;
-		border-radius: 18px;
-	}
 }
 
 @media (max-width: 560px) {
@@ -3301,10 +3276,6 @@ dialog.a-modal,
 
 	.a-dm-thread {
 		gap: 10px;
-	}
-
-	.a-dm-thread__item .a-post {
-		border-radius: 16px;
 	}
 
 	.a-dm-thread__item .a-post__actions {
