@@ -31,7 +31,7 @@ COPY . .
 RUN composer dump-autoload --no-dev --classmap-authoritative --no-interaction
 
 
-FROM php:8.4-apache@sha256:95c1a1dfaaffef4bcfee563838c50620457a3c00196c4bf5ddb66934d707fea2 AS runtime
+FROM php:8.5-apache@sha256:482f5e761acf3dae9115046094165205ec33f6492de9d0f1fc714a634f2b2d5e AS runtime
 
 # pdo_sqlite ships with the official image; PostgreSQL and GD need the
 # matching headers. Both database drivers are installed so the same image can
