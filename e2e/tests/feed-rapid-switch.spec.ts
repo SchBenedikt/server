@@ -30,6 +30,7 @@ test.describe('feed rapid tab switching (#169)', () => {
 			data: { content: `${marker}-local`, visibility: 'public' },
 		});
 		expect(local.ok(), 'local post created').toBeTruthy();
+		await page.reload();
 		const feed = page.locator('.a-feed__list');
 		await page.getByRole('tab', { name: 'Local' }).click();
 		await expect(feed.getByText(`${marker}-local`)).toBeVisible({ timeout: 15_000 });
