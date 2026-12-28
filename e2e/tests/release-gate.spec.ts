@@ -228,9 +228,7 @@ test.describe('release gate: essential journeys (#198)', () => {
 			const afterLogout = await alice.request.get('/api/v1/timelines/home');
 			expect([401, 403]).toContain(afterLogout.status());
 		} finally {
-			await adminCtx.close();
-			await aliceCtx.close();
-			await bobCtx.close();
+			await Promise.all([adminCtx.close(), aliceCtx.close(), bobCtx.close()]);
 		}
 	});
 

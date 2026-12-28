@@ -93,6 +93,93 @@ final class MastodonEventBrokerTest extends TestCase
 		self::assertCount(2, $publicEvents);
 	}
 
+	public function testOriginSpecificPublicAndHashtagStreamsFilterByVerifiedOrigin(): void
+	{
+		$server = new TestServer(['mastodon_api' => true]);
+		$server->createAccount('alice');
+		$localPost = $server->runtime->app->posts->create(new CreatePost('alice', 'local #cats status'));
+		$remoteObjectId = 'https://remote.example/posts/1';
+		(new PdoRemotePostRepository($server->runtime->database))->insert(new RemotePost(
+			activityId: 'https://remote.example/activities/1',
+			objectId: $remoteObjectId,
+			actorId: 'https://remote.example/users/remy',
+			kind: RemotePostKind::Post,
+			content: 'remote #cats status',
+			contentWarning: null,
+			publishedAt: new \DateTimeImmutable('2026-11-25T00:00:00Z'),
+			objectAuthorId: 'https://remote.example/users/remy',
+			audience: Visibility::Public,
+			hashtags: ['cats'],
+		));
+		$broker = $server->runtime->app->eventBroker;
+		self::assertNotNull($broker);
+		$broker->publish(new StreamEventDraft(
+			name: 'status.created',
+			audience: StreamAudience::Followers,
+			actorId: 'https://remote.example/users/remy',
+			recipientIds: ['alice'],
+			payload: ['status_id' => $remoteObjectId],
+			occurredAt: '2026-11-25T00:00:00Z',
+		));
+		$privateRemoteObjectId = 'https://remote.example/posts/2';
+		(new PdoRemotePostRepository($server->runtime->database))->insert(new RemotePost(
+			activityId: 'https://remote.example/activities/2',
+			objectId: $privateRemoteObjectId,
+			actorId: 'https://remote.example/users/remy',
+			kind: RemotePostKind::Post,
+			content: 'private #cats status',
+			contentWarning: null,
+			publishedAt: new \DateTimeImmutable('2026-11-25T00:01:00Z'),
+			objectAuthorId: 'https://remote.example/users/remy',
+			audience: Visibility::Followers,
+			hashtags: ['cats'],
+		));
+		$broker->publish(new StreamEventDraft(
+			name: 'status.created',
+			audience: StreamAudience::Followers,
+			actorId: 'https://remote.example/users/remy',
+			recipientIds: ['alice'],
+			payload: ['status_id' => $privateRemoteObjectId],
+			occurredAt: '2026-11-25T00:01:00Z',
+		));
+
+		$localPublic = $broker->read(new StreamSubscription('alice', ['public:local']), null, 10);
+		$remotePublic = $broker->read(new StreamSubscription('alice', ['public:remote']), null, 10);
+		$localHashtag = $broker->read(new StreamSubscription('alice', ['hashtag:local'], hashtags: ['cats']), null, 10);
+		$allHashtag = $broker->read(new StreamSubscription('alice', ['hashtag'], hashtags: ['cats']), null, 10);
+
+		self::assertCount(1, $localPublic);
+		self::assertCount(1, $remotePublic);
+		self::assertCount(1, $localHashtag);
+		self::assertCount(2, $allHashtag);
+		self::assertSame(['status_id' => $localPost->id], $localPublic[0]->payload);
+		self::assertSame(['status_id' => $remoteObjectId], $remotePublic[0]->payload);
+		self::assertSame(['status_id' => $localPost->id], $localHashtag[0]->payload);
+
+		$token = $this->issueToken($server, 'alice');
+		foreach ([
+			['public:remote', [], $remoteObjectId, [(string) $localPost->id, $privateRemoteObjectId]],
+			['hashtag:local', ['tag' => '#Cats'], (string) $localPost->id, [$remoteObjectId, $privateRemoteObjectId]],
+		] as [$stream, $parameters, $includedStatusId, $excludedStatusIds]) {
+			$response = (new MastodonStreamingController($server->runtime, 1, 10_000))->handle(new Request(
+				'GET',
+				'/api/mastodon/v1/streaming',
+				query: ['stream' => $stream] + $parameters,
+				headers: ['Authorization' => 'Bearer ' . $token],
+				attributes: ['mastodon_oauth' => true],
+				userId: 'alice',
+				scopes: ['read:statuses'],
+			));
+			self::assertNotNull($response);
+			self::assertSame(200, $response->status, $response->body);
+			$body = implode('', iterator_to_array($response->chunks(), false));
+			self::assertStringContainsString($includedStatusId, $body);
+			foreach ($excludedStatusIds as $excludedStatusId) {
+				self::assertStringNotContainsString($excludedStatusId, $body);
+			}
+		}
+	}
+
 	public function testPublishRollsBackTheEventWhenRecipientFanoutFails(): void
 	{
 		$server = new TestServer();

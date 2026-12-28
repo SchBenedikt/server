@@ -33,7 +33,10 @@ use Throwable;
  */
 final class MastodonStreamPump
 {
-    public const STREAMS = ['home', 'public', 'public:local', 'user', 'user:notification', 'direct', 'list', 'hashtag', 'conversation'];
+    public const STREAMS = [
+        'home', 'public', 'public:local', 'public:remote', 'user', 'user:notification',
+        'direct', 'list', 'hashtag', 'hashtag:local', 'conversation',
+    ];
 
     private const BATCH_SIZE = 100;
 
@@ -323,8 +326,10 @@ final class MastodonStreamPump
         if ($stream === 'direct' || $stream === 'conversation') {
             return $event->audience->value === 'direct' && in_array($userId, $event->recipientIds, true);
         }
-        if ($stream === 'hashtag') {
-            return $event->audience->value === 'public' || $this->isRemotePublicStatus($statusId);
+        if (str_starts_with($stream, 'hashtag')) {
+            return $stream === 'hashtag:local'
+                ? $this->isLocalPublicStatus($event)
+                : $event->audience->value === 'public' || $this->isRemotePublicStatus($statusId);
         }
         if ($stream === 'list') {
             $listId = $this->subscription->listId;
@@ -346,10 +351,23 @@ final class MastodonStreamPump
         if ($stream === 'public') {
             return $event->audience->value === 'public' || $this->isRemotePublicStatus($statusId);
         }
+        if ($stream === 'public:local') {
+            return $this->isLocalPublicStatus($event);
+        }
+        if ($stream === 'public:remote') {
+            return $this->isRemotePublicStatus($statusId);
+        }
 
-        return $stream === 'public:local'
-            ? $event->audience->value === 'public'
-            : $event->actorId === $userId || in_array($userId, $event->recipientIds, true);
+        return $event->actorId === $userId || in_array($userId, $event->recipientIds, true);
+    }
+
+    private function isLocalPublicStatus(StreamEvent $event): bool
+    {
+        return $event->audience->value === 'public'
+            && $this->runtime->database->fetchValue(
+                'SELECT 1 FROM account WHERE id = :actor_id LIMIT 1',
+                ['actor_id' => $event->actorId],
+            ) !== null;
     }
 
     /**

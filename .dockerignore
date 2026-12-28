@@ -1,6 +1,8 @@
 .git
 .github
 .gitignore
+.claude
+.junie
 .env
 .phpunit.cache
 .phpstan-cache

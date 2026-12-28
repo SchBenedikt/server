@@ -116,6 +116,43 @@ final class MastodonStreamDaemonTest extends TestCase
         self::assertSame($post->id, $payload['id']);
     }
 
+    public function testLocalHashtagSubscriptionCanBeUnsubscribed(): void
+    {
+        [$server, $daemon] = $this->boot();
+        $token = $this->issueToken($server, 'alice');
+
+        [$socket, $status] = $this->connect($daemon, '/api/v1/streaming', $token);
+        self::assertSame(101, $status);
+        $this->sendJson($socket, ['type' => 'subscribe', 'stream' => 'hashtag:local', 'tag' => '#Cats']);
+        $this->settle($daemon, 5);
+
+        $first = $server->runtime->app->posts->create(new CreatePost('alice', 'streamed #cats'));
+        $frames = $this->collect($daemon, $socket, 1.0);
+        $updates = array_values(array_filter($frames, static fn (string $frame): bool => str_contains($frame, '"event":"update"')));
+        self::assertNotEmpty($updates, 'expected a local hashtag update, got: ' . implode(' | ', $frames));
+        $envelope = json_decode($updates[0], true);
+        self::assertSame(['hashtag:local'], $envelope['stream']);
+        $payload = json_decode((string) $envelope['payload'], true);
+        self::assertSame($first->id, $payload['id']);
+
+        $server->runtime->app->posts->delete('alice', $first->id);
+        $deleted = $this->collect($daemon, $socket, 1.0);
+        self::assertNotEmpty(array_filter(
+            $deleted,
+            static fn (string $frame): bool => str_contains($frame, '"event":"delete"')
+                && str_contains($frame, $first->id),
+        ));
+
+        $this->sendJson($socket, ['type' => 'unsubscribe', 'stream' => 'hashtag:local', 'tag' => 'cats']);
+        $this->settle($daemon, 5);
+        $server->runtime->app->posts->create(new CreatePost('alice', 'another #cats status'));
+        $afterUnsubscribe = $this->collect($daemon, $socket, 0.1);
+        self::assertSame([], array_values(array_filter(
+            $afterUnsubscribe,
+            static fn (string $frame): bool => str_contains($frame, '"event":"update"'),
+        )));
+    }
+
     public function testCursorReplaysOnlyEventsAfterTheCursor(): void
     {
         $server = new TestServer(['mastodon_api' => true]);
