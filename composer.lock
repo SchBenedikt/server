@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "0cab15af962064bf96895ff2e867239f",
+    "content-hash": "7a5163a2fa08e6b5eb50e811f3469fd2",
     "packages": [
         {
             "name": "alohasocial/core",
-            "version": "dev-main",
+            "version": "dev-feat/mastodon-origin-streams",
             "source": {
                 "type": "git",
                 "url": "https://github.com/SchBenedikt/core",
-                "reference": "c01c4b844062d8a95e03f7204c1135aa7d79253d"
+                "reference": "e0eb69050d0bc7add915ea987c88aca424c1f2c7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/SchBenedikt/core/zipball/c01c4b844062d8a95e03f7204c1135aa7d79253d",
-                "reference": "c01c4b844062d8a95e03f7204c1135aa7d79253d",
+                "url": "https://api.github.com/repos/SchBenedikt/core/zipball/e0eb69050d0bc7add915ea987c88aca424c1f2c7",
+                "reference": "e0eb69050d0bc7add915ea987c88aca424c1f2c7",
                 "shasum": ""
             },
             "require": {
@@ -34,7 +34,6 @@
                 "phpstan/phpstan": "^2.4",
                 "phpunit/phpunit": "^11.5"
             },
-            "default-branch": true,
             "type": "library",
             "autoload": {
                 "psr-4": {
@@ -136,7 +135,7 @@
                 "at-protocol",
                 "fediverse"
             ],
-            "time": "2026-12-26T12:49:44+00:00"
+            "time": "2026-12-28T00:30:59+00:00"
         },
         {
             "name": "aws/aws-crt-php",
@@ -3159,7 +3158,14 @@
             "time": "2025-11-17T20:03:58+00:00"
         }
     ],
-    "aliases": [],
+    "aliases": [
+        {
+            "package": "alohasocial/core",
+            "version": "dev-feat/mastodon-origin-streams",
+            "alias": "dev-main",
+            "alias_normalized": "dev-main"
+        }
+    ],
     "minimum-stability": "stable",
     "stability-flags": {
         "alohasocial/core": 20

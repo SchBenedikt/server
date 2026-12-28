@@ -46,12 +46,14 @@ PHP front controller for SSE.
 | `home` | `read` or `read:statuses` | Visible public/followers posts addressed to the account by accepted local or remote follows; blocks and active mutes are applied. |
 | `public` | `read` or `read:statuses` | Public status create, update and delete events, including cached remote posts whose verified audience is public. |
 | `public:local` | `read` or `read:statuses` | Public status events from local accounts only. |
+| `public:remote` | `read` or `read:statuses` | Public status events from remote accounts whose public audience is verified in the federation cache. |
 | `user` | `read` or `read:statuses` | The account's own status events; notification events are included only when the token also has `read` or `read:notifications`. |
 | `user:notification` | `read` or `read:notifications` | Notifications visible to the account. |
 | `direct` | `read` or `read:statuses` | Local direct-status events addressed to the account. Remote direct messages are not supported. |
 | `list` | `read` or `read:lists` | Visible public and followers-only status events from members of the caller's private list. |
 | `hashtag` | `read` or `read:statuses` | Public status events for posts carrying the `tag` query parameter's normalized hashtag, including cached remote public posts indexed under that tag. |
 | `conversation` | `read` or `read:statuses` | Direct-status events addressed to the account, plus mention notifications when the token also has `read` or `read:notifications`. Other notification types stay on `user`. |
+| `hashtag:local` | `read` or `read:statuses` | Public local status events carrying the normalized tag supplied in `tag`. |
 
 ## WebSocket protocol
 

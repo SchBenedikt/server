@@ -533,7 +533,7 @@ final class MastodonStreamDaemon
             }
         }
         $hashtags = [];
-        if ($stream === 'hashtag') {
+        if (str_starts_with($stream, 'hashtag')) {
             $hashtags = MastodonStreamPump::hashtagsFor((string) ($queryOrMessage['tag'] ?? ''));
             if ($hashtags === []) {
                 return 'The hashtag stream requires a valid tag parameter.';
@@ -588,8 +588,8 @@ final class MastodonStreamDaemon
         }
         // Parameterized streams (lists, hashtags) are capped per connection,
         // mirroring the reference daemon's subscription limits.
-        if (in_array($spec['stream'], ['list', 'hashtag'], true)) {
-            $prefix = $spec['stream'] . ':';
+        if ($spec['stream'] === 'list' || str_starts_with($spec['stream'], 'hashtag')) {
+            $prefix = $spec['stream'] === 'list' ? 'list:' : 'hashtag:';
             $held = 0;
             foreach ($client['subscriptions'] as $existing) {
                 if (str_starts_with((string) $existing['key'], $prefix)) {
@@ -635,7 +635,7 @@ final class MastodonStreamDaemon
     {
         return match ($spec['stream']) {
             'list' => 'list:' . (string) $spec['listId'],
-            'hashtag' => 'hashtag:' . implode(',', $spec['hashtags']),
+            'hashtag', 'hashtag:local' => $spec['stream'] . ':' . implode(',', $spec['hashtags']),
             default => $spec['stream'],
         };
     }
@@ -702,10 +702,10 @@ final class MastodonStreamDaemon
                 if ($listId !== '') {
                     $this->removeSubscription($id, 'list:' . $listId);
                 }
-            } elseif ($stream === 'hashtag') {
+            } elseif (str_starts_with($stream, 'hashtag')) {
                 $hashtags = MastodonStreamPump::hashtagsFor((string) ($message['tag'] ?? ''));
                 if ($hashtags !== []) {
-                    $this->removeSubscription($id, 'hashtag:' . implode(',', $hashtags));
+                    $this->removeSubscription($id, $stream . ':' . implode(',', $hashtags));
                 }
             } else {
                 $this->removeSubscription($id, $stream);

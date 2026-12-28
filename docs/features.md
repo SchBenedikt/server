@@ -192,7 +192,9 @@ Mastodon clients expect instead of duplicating federation logic in the host:
 Mastodon OAuth clients can also subscribe to the streaming endpoint at
 `/api/mastodon/v1/streaming`. WebSocket clients get the subscribe/unsubscribe
 protocol served by the dedicated `stream` process; plain GETs stay SSE in the
-PHP host. Supported channels, scopes, reconnect cursor and lifecycle are
+PHP host. The `public:local`, `public:remote` and `hashtag:local` channels split
+public events by origin without weakening the remote-audience check. Supported
+channels, scopes, reconnect cursor and lifecycle are
 documented in [Mastodon streaming](mastodon-streaming.md). Third-party
 Mastodon clients that need remote direct messages remain outside the
 compatibility claim.
