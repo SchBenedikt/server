@@ -601,7 +601,7 @@ final class MastodonEventBrokerTest extends TestCase
         self::assertFalse($chunks->valid());
     }
 
-    public function testLastEventIdResumesAfterTheCursorWithoutReplayingIt(): void
+    public function testCursorQueryAliasesResumeAfterTheCursorWithoutReplayingIt(): void
     {
         $server = new TestServer(['mastodon_api' => true]);
         $server->createAccount('alice');
@@ -611,26 +611,38 @@ final class MastodonEventBrokerTest extends TestCase
         $firstEvent = $broker->read(new StreamSubscription('alice', ['public']), null, 10)[0];
         $secondPost = $server->runtime->app->posts->create(new CreatePost('alice', 'second'));
         $token = $this->issueToken($server, 'alice');
-        $request = new Request(
+        $assertResumes = function (Request $request) use ($server, $firstPost, $secondPost): void {
+            $response = (new MastodonStreamingController($server->runtime, 1, 10_000))->handle($request);
+            self::assertNotNull($response);
+            $frames = iterator_to_array($response->chunks(), false);
+            $updates = array_values(array_filter($frames, static fn (string $frame): bool => str_contains($frame, 'event: update')));
+            self::assertCount(1, $updates);
+            self::assertStringContainsString('"id":"' . $secondPost->id . '"', $updates[0]);
+            self::assertStringNotContainsString('"id":"' . $firstPost->id . '"', $updates[0]);
+        };
+
+        foreach (['cursor', 'last_event_id', 'since_id'] as $cursorParameter) {
+            $request = new Request(
+                'GET',
+                '/api/mastodon/v1/streaming',
+                query: ['stream' => 'public', $cursorParameter => $firstEvent->id],
+                headers: ['Authorization' => 'Bearer ' . $token],
+                attributes: ['mastodon_oauth' => true],
+                userId: 'alice',
+                scopes: ['read:statuses'],
+            );
+            $assertResumes($request);
+        }
+
+        $assertResumes(new Request(
             'GET',
             '/api/mastodon/v1/streaming',
             query: ['stream' => 'public'],
-            headers: [
-                'Authorization' => 'Bearer ' . $token,
-                'Last-Event-ID' => $firstEvent->id,
-            ],
+            headers: ['Authorization' => 'Bearer ' . $token, 'Last-Event-ID' => $firstEvent->id],
             attributes: ['mastodon_oauth' => true],
             userId: 'alice',
             scopes: ['read:statuses'],
-        );
-
-        $response = (new MastodonStreamingController($server->runtime, 1, 10_000))->handle($request);
-        self::assertNotNull($response);
-        $frames = iterator_to_array($response->chunks(), false);
-        $updates = array_values(array_filter($frames, static fn (string $frame): bool => str_contains($frame, 'event: update')));
-        self::assertCount(1, $updates);
-        self::assertStringContainsString('"id":"' . $secondPost->id . '"', $updates[0]);
-        self::assertStringNotContainsString('"id":"' . $firstPost->id . '"', $updates[0]);
+        ));
     }
 
     public function testHomeStreamRendersRemoteStatusesOnlyWhileTheFollowIsAccepted(): void
