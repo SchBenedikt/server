@@ -5,7 +5,16 @@ const PASSWORD = 'e2e-smoke-password';
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
 async function signIn(page: Page, handle = 'alice'): Promise<string> {
+	await expect.poll(async () => {
+		const response = await page.request.get('/readyz');
+		if (!response.ok()) {
+			return false;
+		}
+		const readiness = await response.json() as { ready?: boolean };
+		return readiness.ready === true;
+	}, { timeout: 30_000, message: 'E2E server must be ready before sign-in' }).toBe(true);
 	await page.goto('/login');
+	await expect(page.locator('input[name="handle"]')).toBeVisible({ timeout: 15_000 });
 	await page.locator('input[name="handle"]').fill(handle);
 	await page.locator('input[name="password"]').fill(PASSWORD);
 	await page.locator('button[type="submit"], button:has-text("Sign in")').first().click();

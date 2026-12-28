@@ -31,6 +31,8 @@ Updated: 2026-12-28
 - Established shared light/dark corner-radius steps of 4, 8, 12, 16 and 20
   pixels plus a pill token across the active app, guest, host and admin visual
   layers.
+- Mastodon OAuth consent uses the shared host layout, escapes client/redirect/
+  scope data and applies the same-origin CSP without `unsafe-inline`.
 - Added visual baselines and made the persistent E2E fixtures less dependent on
   mutations to shared Alice/Bob accounts.
 
@@ -47,12 +49,15 @@ Updated: 2026-12-28
 - The published #512 GitHub run had one PostgreSQL E2E failure in rapid tab
   switching: the test clicked away before confirming that its delayed response
   was held. The local test now waits for the held request before switching;
-  the post-push PostgreSQL rerun is still pending. Local PHP lacks `pdo_pgsql`,
-  so this specific driver path was not reproduced locally.
+  the post-push test, SQLite and PostgreSQL jobs are still pending. Local PHP
+  lacks `pdo_pgsql`, so this specific driver path was not reproduced locally.
 - Core PR #391 `composer check`: lint, boundaries, attribution, links, parity,
   PHPStan and 4,181 PHPUnit tests (65,084 assertions) passed.
-- No production-image run or real external Mastodon peer/client verification
-  was performed; do not infer those results from local transport tests.
+- The production image passed `/readyz`, rejected an unauthenticated WebSocket
+  upgrade, delivered an authenticated live event through Apache, and passed the
+  user-journey smoke.
+- No real third-party Mastodon client/peer or TLS-proxy journey was run locally;
+  the Node WebSocket smoke is not evidence of full client interoperability.
 
 ## Open priorities and next work
 
@@ -65,9 +70,6 @@ Updated: 2026-12-28
   filters, backed by Core PR #391. The missing proof is real third-party
   client/peer behavior; avoid duplicating the existing SSE/WebSocket transport,
   durable broker, scope checks, backpressure or reconnect implementation.
-- The standalone Mastodon OAuth consent endpoint still emits inline HTML and
-  permits inline styles. A follow-up should render it through the shared host
-  layout with escaped client/redirect/scope details and same-origin CSP.
 - Server #198 remains open for production-image end-to-end coverage, including
   actual remote-peer state. It is not satisfied by route coverage or local
   two-instance smoke tests alone.

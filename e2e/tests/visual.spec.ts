@@ -214,9 +214,12 @@ test.describe('visual baselines', () => {
 		await hostStylesheet;
 		await expect(page.locator('.admin-loading')).toHaveCount(0);
 		await expect(page.locator('.admin-nav')).toBeVisible();
-		await expect(page).toHaveScreenshot('standalone-admin.png', {
-			mask: [page.locator('.admin-stat strong'), page.locator('.admin-split > div:nth-child(2)')],
-		});
+		await page.route('**/e2e-visual-mask.css', (route) => route.fulfill({
+			contentType: 'text/css',
+			body: '.admin-stat strong, .admin-split > div:nth-child(2) { visibility: hidden !important; }',
+		}));
+		await page.addStyleTag({ url: '/e2e-visual-mask.css' });
+		await expect(page).toHaveScreenshot('standalone-admin.png');
 
 		await page.setViewportSize({ width: 390, height: 844 });
 		const widths = await page.evaluate(() => ({
