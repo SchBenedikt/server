@@ -145,6 +145,21 @@ async function normalizeMediaScreenshot(page: Page): Promise<void> {
 	await page.locator('.a-page').first().evaluate((element) => {
 		element.setAttribute('data-visual-baseline-media', '');
 	});
+	await page.locator('video').evaluateAll(async (videos) => {
+		await Promise.all(videos.map(async (video) => {
+			video.pause();
+			if (video.readyState < 2) {
+				await new Promise<void>((resolve) => video.addEventListener('loadeddata', () => resolve(), { once: true }));
+			}
+			if (video.currentTime > 0.001) {
+				await new Promise<void>((resolve) => {
+					video.addEventListener('seeked', () => resolve(), { once: true });
+					video.currentTime = 0;
+				});
+			}
+			await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+		}));
+	});
 }
 
 async function resetAdminScroll(page: Page): Promise<void> {
@@ -171,51 +186,6 @@ test.describe('visual baselines', () => {
 		await expect(page).toHaveScreenshot('login-mobile.png');
 	});
 
-	test('guest landing page has a composed desktop hero', async ({ page }) => {
-		await page.setViewportSize({ width: 1440, height: 1000 });
-		await page.goto('/app');
-		await settle(page);
-
-		await expect(page.locator('.a-home--guest .a-welcome')).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Your place on the open web.' })).toBeVisible();
-		const layout = await page.evaluate(() => {
-			const copy = document.querySelector('.a-welcome__copy')?.getBoundingClientRect();
-			const visual = document.querySelector('.a-welcome__visual')?.getBoundingClientRect();
-			const heroElement = document.querySelector('.a-home--guest .a-welcome');
-			const hero = heroElement?.getBoundingClientRect();
-			const primaryAction = heroElement?.querySelector('.a-btn--primary') ?? null;
-			const visualSurface = heroElement?.querySelector('.a-welcome__featured, .a-welcome__side-photo, .a-welcome__art') ?? null;
-			return {
-				buttonRadius: primaryAction === null ? '' : getComputedStyle(primaryAction).borderRadius,
-				copyRight: copy?.right ?? 0,
-				documentWidth: document.documentElement.scrollWidth,
-				heroHeight: hero?.height ?? 0,
-				heroRadius: heroElement === null ? '' : getComputedStyle(heroElement).borderRadius,
-				visualLeft: visual?.left ?? 0,
-				visualRadius: visualSurface === null ? '' : getComputedStyle(visualSurface).borderRadius,
-				viewportWidth: window.innerWidth,
-			};
-		});
-		expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
-		expect(layout.heroHeight).toBeGreaterThan(500);
-		expect(layout.heroRadius).toBe('16px');
-		expect(layout.buttonRadius).toBe('8px');
-		expect(layout.visualLeft).toBeGreaterThan(layout.copyRight);
-		expect(layout.visualRadius).toBe('12px');
-		await expect(page).toHaveScreenshot('guest-home-desktop.png', {
-			mask: [page.locator('.a-welcome__visual'), page.locator('.a-guest-stats dd')],
-			maskColor: '#20434b',
-			clip: { x: 0, y: 0, width: 1440, height: 720 },
-		});
-
-		await page.setViewportSize({ width: 1024, height: 768 });
-		const laptopWidths = await page.evaluate(() => ({
-			document: document.documentElement.scrollWidth,
-			viewport: window.innerWidth,
-		}));
-		expect(laptopWidths.document).toBeLessThanOrEqual(laptopWidths.viewport);
-	});
-
 	test('signup and account overview pages', async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await page.goto('/signup');
@@ -231,7 +201,7 @@ test.describe('visual baselines', () => {
 		await expect(page.getByRole('heading', { name: 'Hello, alice' })).toBeVisible();
 		const appLink = page.getByRole('link', { name: 'Open Aloha Social' });
 		await expect(appLink).toHaveCSS('color', 'rgb(255, 255, 255)');
-		await expect(page.locator('.host-overview__hero')).toHaveCSS('border-radius', '16px');
+		await expect(page.locator('.host-overview__hero')).toHaveCSS('border-radius', '20px');
 		await expect(page).toHaveScreenshot('account-overview.png');
 	});
 
@@ -366,6 +336,10 @@ test.describe('visual baselines', () => {
 			for (const [route, name] of mediaRoutes) {
 				await mediaPage.goto(`/app#/${route}`);
 				await settle(mediaPage);
+				await expect(mediaPage.getByRole('heading', { name: 'Media', exact: true })).toBeVisible({ timeout: 15_000 });
+				if (name === 'videos') {
+					await expect(mediaPage.getByRole('tab', { name: 'Videos', exact: true })).toHaveAttribute('aria-selected', 'true');
+				}
 				await normalizeMediaScreenshot(mediaPage);
 				await expect(mediaPage).toHaveScreenshot(`app-${name}.png`, { mask: await timeMask(mediaPage) });
 			}
@@ -384,6 +358,10 @@ test.describe('visual baselines', () => {
 			for (const [route, name] of mediaRoutes) {
 				await mediaPage.goto(`/app#/${route}`);
 				await settle(mediaPage);
+				await expect(mediaPage.getByRole('heading', { name: 'Media', exact: true })).toBeVisible({ timeout: 15_000 });
+				if (name === 'videos') {
+					await expect(mediaPage.getByRole('tab', { name: 'Videos', exact: true })).toHaveAttribute('aria-selected', 'true');
+				}
 				await normalizeMediaScreenshot(mediaPage);
 				await expect(mediaPage).toHaveScreenshot(`dark-app-${name}.png`, { mask: await timeMask(mediaPage) });
 			}

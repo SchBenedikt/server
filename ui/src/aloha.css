@@ -70,6 +70,8 @@
 	--a-radius-md: 8px;
 	--a-radius-lg: 12px;
 	--a-radius-xl: 16px;
+	--a-radius-2xl: 20px;
+	--a-radius-pill: 999px;
 }
 
 :root[data-theme='dark'] {

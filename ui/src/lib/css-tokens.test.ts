@@ -116,10 +116,10 @@ describe('aloha.css corner radii', () => {
 	const light = rootBlock(read('aloha.css'), /:root,\s*:root\[data-theme='light'\]/);
 
 	it('uses a shared, increasing scale from controls to large surfaces', () => {
-		const radii = ['--a-radius-sm', '--a-radius-md', '--a-radius-lg', '--a-radius-xl']
+		const radii = ['--a-radius-sm', '--a-radius-md', '--a-radius-lg', '--a-radius-xl', '--a-radius-2xl', '--a-radius-pill']
 			.map((token) => Number.parseFloat(light.get(token) ?? ''));
 
-		expect(radii).toEqual([4, 8, 12, 16]);
+		expect(radii).toEqual([4, 8, 12, 16, 20, 999]);
 		expect(radii.every((radius, index) => index === 0 || radius > radii[index - 1])).toBe(true);
 	});
 });
