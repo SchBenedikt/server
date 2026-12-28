@@ -73,7 +73,12 @@ final class MastodonStreamingController
             }
         }
 
-        $cursor = trim((string) ($request->header('last-event-id') ?? $request->queryParam('last_event_id', '')));
+        $cursor = trim((string) (
+            $request->header('last-event-id')
+            ?? $request->queryParam('cursor')
+            ?? $request->queryParam('last_event_id')
+            ?? $request->queryParam('since_id', '')
+        ));
         if ($cursor !== '' && preg_match('/^[a-f0-9]{24}$/D', $cursor) !== 1) {
             return $this->error(400, 'invalid_cursor', 'The Last-Event-ID cursor is invalid.');
         }
