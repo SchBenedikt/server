@@ -66,7 +66,7 @@ final class MastodonStreamingController
         }
 
         $hashtags = [];
-        if ($stream === 'hashtag') {
+        if (str_starts_with($stream, 'hashtag')) {
             $hashtags = MastodonStreamPump::hashtagsFor((string) $request->queryParam('tag', ''));
             if ($hashtags === []) {
                 return $this->error(422, 'invalid_hashtag', 'The hashtag stream requires a valid tag parameter.');

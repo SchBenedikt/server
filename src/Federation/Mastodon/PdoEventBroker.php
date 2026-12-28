@@ -110,6 +110,24 @@ final class PdoEventBroker implements EventBroker
             $afterSequence = (int) $sequence;
         }
 
+        $hashtagPlaceholders = implode(', ', array_map(
+            static fn (int $index): string => ':stream_hashtag_' . $index,
+            array_keys($subscription->hashtags),
+        ));
+        $localHashtagFilter = "e.event_name IN ('status.created', 'status.updated', 'status.deleted')"
+            . " AND e.audience = 'public' AND e.status_id IS NOT NULL"
+            . ' AND EXISTS (SELECT 1 FROM account local_actor WHERE local_actor.id = e.actor_id)'
+            . ' AND EXISTS (SELECT 1 FROM social_post_hashtag stream_hashtag'
+            . ' WHERE stream_hashtag.post_id = e.status_id'
+            . ' AND stream_hashtag.hashtag IN (' . $hashtagPlaceholders . '))';
+        $remoteHashtagFilter = "e.event_name IN ('status.created', 'status.updated', 'status.deleted')"
+            . " AND e.audience = 'followers' AND e.status_id IS NOT NULL"
+            . ' AND EXISTS (SELECT 1 FROM social_remote_post stream_remote'
+            . ' JOIN social_remote_post_tag stream_remote_tag ON stream_remote_tag.activity_id = stream_remote.activity_id'
+            . " WHERE stream_remote.object_id = e.status_id AND stream_remote.kind = 'post'"
+            . " AND stream_remote.audience = 'public'"
+            . ' AND stream_remote_tag.hashtag IN (' . $hashtagPlaceholders . '))';
+
         $channels = [];
         foreach ($subscription->channels as $channel) {
             $channels[$channel] = match ($channel) {
@@ -120,6 +138,11 @@ final class PdoEventBroker implements EventBroker
                     . " AND stream_remote.audience = 'public')))",
                 'public:local' => "e.event_name IN ('status.created', 'status.updated', 'status.deleted') AND e.audience = 'public'"
                     . ' AND EXISTS (SELECT 1 FROM account local_actor WHERE local_actor.id = e.actor_id)',
+                'public:remote' => "e.event_name IN ('status.created', 'status.updated', 'status.deleted')"
+                    . " AND e.audience = 'followers' AND e.status_id IS NOT NULL"
+                    . ' AND EXISTS (SELECT 1 FROM social_remote_post stream_remote'
+                    . " WHERE stream_remote.object_id = e.status_id AND stream_remote.kind = 'post'"
+                    . " AND stream_remote.audience = 'public')",
                 'home' => "e.event_name IN ('status.created', 'status.updated', 'status.deleted') AND e.audience IN ('public', 'followers') AND recipient.account_id IS NOT NULL",
                 'list' => "e.event_name IN ('status.created', 'status.updated', 'status.deleted')"
                     . " AND (e.audience = 'public' OR (e.audience = 'followers' AND recipient.account_id IS NOT NULL))"
@@ -130,22 +153,8 @@ final class PdoEventBroker implements EventBroker
                 'user' => 'e.actor_id = :actor_user_id',
                 'user:notification' => "e.event_name = 'notification.created' AND recipient.account_id IS NOT NULL",
                 'direct' => "e.event_name IN ('status.created', 'status.updated', 'status.deleted') AND e.audience = 'direct' AND recipient.account_id IS NOT NULL",
-                'hashtag' => "e.event_name IN ('status.created', 'status.updated', 'status.deleted')"
-                    . ' AND e.status_id IS NOT NULL'
-                    . " AND ((e.audience = 'public' AND EXISTS (SELECT 1 FROM social_post_hashtag stream_hashtag"
-                    . ' WHERE stream_hashtag.post_id = e.status_id'
-                    . ' AND stream_hashtag.hashtag IN (' . implode(',', array_map(
-                        static fn (int $index): string => ':stream_hashtag_' . $index,
-                        array_keys($subscription->hashtags),
-                    )) . ')))'
-                    . " OR (e.audience = 'followers' AND EXISTS (SELECT 1 FROM social_remote_post stream_remote"
-                    . ' JOIN social_remote_post_tag stream_remote_tag ON stream_remote_tag.activity_id = stream_remote.activity_id'
-                    . " WHERE stream_remote.object_id = e.status_id AND stream_remote.kind = 'post'"
-                    . " AND stream_remote.audience = 'public'"
-                    . ' AND stream_remote_tag.hashtag IN (' . implode(',', array_map(
-                        static fn (int $index): string => ':stream_hashtag_' . $index,
-                        array_keys($subscription->hashtags),
-                    )) . '))))',
+                'hashtag' => '(' . $localHashtagFilter . ' OR ' . $remoteHashtagFilter . ')',
+                'hashtag:local' => $localHashtagFilter,
                 default => throw new InvalidArgumentException('This Mastodon stream channel is not available yet.'),
             };
         }

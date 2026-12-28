@@ -31,9 +31,16 @@ test.describe('feed rapid tab switching (#169)', () => {
 		});
 		expect(local.ok(), 'local post created').toBeTruthy();
 
-		// Hold every Following-feed response until the test releases it, so
-		// the reader can switch tabs while the request is still in flight —
-		// deterministic, unlike a fixed delay inside the route handler.
+		// Settle the initial Local feed before interception so startup requests
+		// from the signed-in navigation are not mistaken for Following loads.
+		await page.reload();
+		const feed = page.locator('.a-feed__list');
+		await page.getByRole('tab', { name: 'Local' }).click();
+		await expect(feed.getByText(`${marker}-local`)).toBeVisible({ timeout: 15_000 });
+
+		// Hold only the Following response until the reader switches back to
+		// Local; this leaves the stale-response race deterministic without
+		// trapping requests from the page's initial navigation.
 		let releaseFollowing: () => void = () => {};
 		const followingGate = new Promise<void>((resolve) => {
 			releaseFollowing = resolve;
@@ -51,12 +58,11 @@ test.describe('feed rapid tab switching (#169)', () => {
 			await route.continue();
 		});
 
-		await page.goto('/app');
 		await page.getByRole('tab', { name: 'Following' }).click();
+		await expect.poll(() => heldFollowing, { timeout: 15_000 }).toBeGreaterThan(0);
 		// Switch away before the held Following response lands.
 		await page.getByRole('tab', { name: 'Local' }).click();
 
-		const feed = page.locator('.a-feed__list');
 		await expect(feed.getByText(`${marker}-local`)).toBeVisible({ timeout: 15_000 });
 
 		// The held Following response(s) resolve now; each must be discarded
