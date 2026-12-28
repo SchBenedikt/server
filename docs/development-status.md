@@ -41,8 +41,8 @@ Updated: 2026-12-28
 
 - Server PR #512's `composer test`: 882 tests, 10,219 assertions, 6 skipped.
 - Server PR #513's `composer check`: 884 tests, 10,239 assertions, 6 skipped;
-  federation and user-journey smoke tests passed. Its GitHub test, SQLite and
-  PostgreSQL jobs all pass.
+  its local federation and user-journey smokes passed. The original hosted
+  #512 head enabled the federation-smoke skip and was not full delivery proof.
 - UI typecheck, 90 tests and production build passed. Build still reports six
   font URLs unresolved until runtime and an 814 kB main-chunk advisory.
 - Fresh SQLite E2E run: 66 passed, 5 skipped; the skipped set includes TLS-proxy
@@ -56,6 +56,11 @@ Updated: 2026-12-28
 - The production image passed `/readyz`, rejected an unauthenticated WebSocket
   upgrade, delivered an authenticated live event through Apache, and passed the
   user-journey smoke.
+- The unskipped two-instance federation smoke completed over public IPv6 with
+  signed Follow/Accept/Create, Reply/Delete, Like, Edit and Boost round trips.
+- Server PR #512 removes `ALOHASOCIAL_SMOKE_ALLOW_SKIP`. An explicit local
+  no-skip smoke passed over public IPv6; the hosted-runner rerun after this push
+  is pending.
 - No real third-party Mastodon client/peer or TLS-proxy journey was run locally;
   the Node WebSocket smoke is not evidence of full client interoperability.
 

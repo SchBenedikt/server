@@ -10,7 +10,7 @@ runs, and — just as important — what it does **not** yet prove.
 | Layer | Command / job | When it runs |
 | --- | --- | --- |
 | Unit + integration | `composer test` (`vendor/bin/phpunit`) | every PR and push to `main` (CI `test` job) |
-| Federation smoke | `composer smoke:federation` | inside `composer check` in CI; the delivery leg skips only when the runner has no globally routable address (`ALOHASOCIAL_SMOKE_ALLOW_SKIP`) |
+| Federation smoke | `composer smoke:federation` | inside `composer check` in CI; requires a globally routable runner address for signed HTTP delivery, and fails rather than reporting a skipped pass |
 | User-journey smoke | `composer smoke:user-journey` | CI `test` job on SQLite **and** on PostgreSQL (`ALOHASOCIAL_SMOKE_DB_DSN`) |
 | Browser journeys | `cd e2e && npm test` | CI `e2e` job, matrix `sqlite` × `postgres` |
 | Mobile journeys | `mobile` Playwright project (`mobile.spec.ts` + `mobile-journeys.spec.ts` at 390×844) | inside the browser journeys run above, both DB legs and the production-image leg |
