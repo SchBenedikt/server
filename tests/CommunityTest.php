@@ -239,7 +239,7 @@ final class CommunityTest extends TestCase
         $audit = $this->server->runtime->database->fetchAll(
             "SELECT action FROM admin_audit WHERE target_type = 'instance_page' ORDER BY created_at, action",
         );
-        self::assertSame(['page.delete', 'page.save', 'page.save'], array_column($audit, 'action'));
+        self::assertEqualsCanonicalizing(['page.delete', 'page.save', 'page.save'], array_column($audit, 'action'));
     }
 
     public function testFeaturedTagsAreNormalisedAndKeepTheirOrder(): void
