@@ -2,11 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # Real-peer interoperability: this server against a pinned Mastodon container,
-# read back from Mastodon's own API. It is a separate workflow from the
-# every-PR CI gate because it boots Postgres, Redis, Caddy, Mastodon web and
-# Mastodon Sidekiq and depends on third-party images whose startup this
-# repository does not control. Nightly, on demand and on pushes to main; a
-# failure prints both sides' logs.
+# read back from Mastodon's own API. It is separate from the fast every-PR CI
+# gate because it boots Postgres, Redis, Caddy, Mastodon web and Mastodon
+# Sidekiq. It runs on backend/federation PRs, nightly, on demand and on pushes
+# to main; a failure prints both sides' logs.
 
 name: Interop against Mastodon
 
@@ -14,6 +13,17 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '41 22 * * *'
+  pull_request:
+    paths:
+      - '.github/scripts/mastodon-hosts-first.rb'
+      - '.github/workflows/interop.yml'
+      - 'bin/mastodon-interop.php'
+      - 'bin/worker.php'
+      - 'composer.json'
+      - 'composer.lock'
+      - 'config/**'
+      - 'public/**'
+      - 'src/**'
   push:
     branches: [main]
 
@@ -28,6 +38,7 @@ jobs:
   mastodon:
     runs-on: ubuntu-latest
     name: Aloha Social ↔ Mastodon v4.3
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:16
@@ -53,7 +64,7 @@ jobs:
           - 6379:6379
 
     env:
-      MASTODON_VERSION: v4.3
+      MASTODON_VERSION: v4.3.23
       MASTODON_HOST: mastodon.test
       MASTODON_BASE_URL: https://mastodon.test
       ALOHA_HOST: aloha.test
