@@ -14,8 +14,8 @@ Updated: 2026-12-28
   `6791f22d`; it is not the merged `main` checkout.
 - Server PR [#512](https://github.com/SchBenedikt/server/pull/512) is open from
   `feat/comprehensive-ui-redesign`; it has not been merged or deployed.
-- The latest implementation checkpoint is `934271e` (`test: stabilize rapid
-  feed-switch journey`).
+- The latest PR-branch commit is `00d7545` (`test: ignore audit timestamp
+  ordering in page actions`), following merge commit `3affed8`.
 - Server PR [#513](https://github.com/SchBenedikt/server/pull/513) merged as
   `cfee8cbc`; `main` now includes the origin-partitioned Mastodon streams and
   locks Core `dev-main` to `e1aaccca`.
@@ -48,11 +48,11 @@ Updated: 2026-12-28
   font URLs unresolved until runtime and an 814 kB main-chunk advisory.
 - Fresh SQLite E2E run: 66 passed, 5 skipped; the skipped set includes TLS-proxy
   journeys. Responsive and accessibility checks passed.
-- The #512 PostgreSQL E2E failure exposed a tab-switch test race. Commit
-  `934271e` waits until the first Following request is held, switches back to
-  Local, and waits for that exact response. Its targeted test passes on a
-  freshly booted SQLite E2E server (`CI=1`, port 4193); a first local run on the
-  default port 4173 stalled before login completed and is not counted as a pass.
+- The #512 PostgreSQL E2E failure exposed a tab-switch test race. The integrated
+  test waits for the first Following request, switches back to Local, and awaits
+  that exact response; the targeted Playwright journey passes on the fresh
+  SQLite E2E server (`CI=1`, port 4193). Both SQLite and PostgreSQL E2E jobs
+  pass on GitHub run [#52268501333](https://github.com/SchBenedikt/server/actions/runs/52268501333).
 - Core PR #391 checks passed before merge: lint, boundaries, attribution, links,
   parity, PHPStan and 4,181 PHPUnit tests (65,084 assertions).
 - Core #134's hosted interop run [#50620028096](https://github.com/SchBenedikt/server/actions/runs/50620028096)
@@ -64,13 +64,13 @@ Updated: 2026-12-28
 - The unskipped two-instance federation smoke completed over public IPv6 with
   signed Follow/Accept/Create, Reply/Delete, Like, Edit and Boost round trips.
 - Server PR #512 removes `ALOHASOCIAL_SMOKE_ALLOW_SKIP`. The local no-skip
-  Federation and user-journey smokes passed over public IPv6. At `934271e`,
-  both hosted E2E jobs and Compose smoke pass, but the `test` job fails at
-  federation: the hosted runner has no globally routable local address, falls
-  back to `127.0.0.1`, and the production SSRF guard correctly rejects the
-  remote actor fetch (HTTP 422). The following user-journey smoke is not run
-  because the shell stops on the federation failure. Do not bypass the guard
-  or report a skipped federation smoke as full evidence.
+  Federation and user-journey smokes passed over public IPv6. On integrated
+  head `00d7545`, GitHub run #52268501333 passed backend tests plus coverage and
+  both E2E jobs, but failed in the federation smoke: the hosted runner has no
+  globally routable local address, falls back to `127.0.0.1`, and the production
+  SSRF guard correctly rejects remote actor resolution (HTTP 422). The following
+  user-journey smoke is not run because the shell stops on that failure. Do not
+  bypass the guard or report a skipped federation smoke as full evidence.
 - No real third-party Mastodon streaming client or TLS-proxy journey was run
   locally. The Core #134 peer-server run does not establish streaming-client
   parity or satisfy the broader production-image #198 journey.
