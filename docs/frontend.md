@@ -69,16 +69,22 @@ Accounts, sessions and CSRF are host-owned per
   likes/boosts, cross-network search and quote resolution (see the README).
   Local follower and following lists do not need a host extension: they use the
   core's `/api/mastodon/v1/accounts/{handle}/followers|following` routes.
-- **Shell and navigation.** The desktop shell is a three-column grid. Its left
-  sidebar holds the user's pinned primary entries (six by default), the composer
-  and a **More** popover for the library, moderation and instance pages, so it
-  fits without scrolling. A settings dialog can pin, reorder and reset the
-  primary entries; the choice is stored in `localStorage` under
-  `aloha.sidebar.v1`.
-  At 900 px and below the shell becomes one column: a sticky mobile header, the
-  timeline, a five-tab bottom bar and a **More** bottom sheet for the remaining
-  destinations. The composer becomes a floating button. `ui/src/style.css`
-  owns the breakpoints and touch-target sizes.
+- **Shell and navigation.** The desktop shell is a three-column grid with a
+  focused 720 px reading column; the left sidebar holds the user's pinned
+  primary entries (six by default), composer and **More** popover. The right
+  rail is context-sensitive and is omitted from the dedicated wide admin shell.
+  A settings dialog can pin, reorder and reset primary entries; the choice is
+  stored in `localStorage` under `aloha.sidebar.v1`. At 900 px and below the
+  shell becomes a dedicated mobile layout: sticky header, timeline, five-tab
+  bottom bar and a **More** bottom sheet. `ui/src/style.css` owns the legacy
+  breakpoints and touch targets; `ui/src/aloha.css` paints the final shell.
+- **Design system and current audit.** `ui/src/tokens.css` owns structural
+  spacing/type/motion/focus/layer tokens; `ui/src/aloha.css` is the final
+  palette/visual layer. Older CSS layers still carry component behavior and
+  should be retired only when their rules are migrated and covered by tests.
+  The staged signed-in UI audit, screenshot coverage and remaining work are in
+  [the UI audit](frontend-ui-audit.md) and
+  [the PR description](frontend-ui-redesign-pr.md).
 - **Media.** The composer accepts images, video and audio (up to ten
   attachments). `MediaGrid` renders video with native controls and a poster
   frame and audio with a native player; the lightbox does the same. The old
@@ -104,11 +110,14 @@ Accounts, sessions and CSRF are host-owned per
   (blocks, filters, scheduled posts). The Mastodon API is enabled by default in
   `HostConfig`; first-party sessions get the `['*']` scope, so no separate
   bearer token is issued for the UI.
-- **Administration.** `/admin` redirects to `/app#/admin`. The host app switches
-  to a dedicated admin shell when the mount page reports the admin role; the
-  sections call `/api/v1/host/admin/*`, and reporting uses
-  `/api/v1/host/reports`. These routes are intentionally outside the core
-  manifest because they depend on host-owned accounts, sessions and tables.
+- **Administration.** `/admin` serves the standalone host-owned admin console;
+  `/app#/admin` is also available inside the Vue client. Both use a dedicated
+  wide shell, and access checks remain server-side. The standalone console
+  shares `public/host.css` tokens with the rest of the site and layers
+  `public/admin/admin.css` for its tables and forms. Its sections call
+  `/api/v1/host/admin/*`, and reporting uses `/api/v1/host/reports`. These routes
+  are intentionally outside the core manifest because they depend on
+  host-owned accounts, sessions and tables.
 - **Composer extras.** The composer can attach up to ten images, videos or
   audio files, publish a poll or schedule a post. Polls use
   `POST /api/mastodon/v1/statuses` with the `poll` object; scheduling uses
@@ -117,7 +126,9 @@ Accounts, sessions and CSRF are host-owned per
 - **CSP.** The `/app` response uses
   `script-src 'self'`, `style-src 'self' 'unsafe-inline'`,
   `img-src 'self' data: https:` and `connect-src 'self'`, so the bundle and the
-  API must be served from the instance origin.
+  API must be served from the instance origin. PHP host pages load
+  `public/host.css` and use `style-src 'self'`; the standalone admin console
+  loads its two same-origin stylesheets under the same restriction.
 - **Static delivery.** A production web server serves `public/` directly. With
   `php -S ... public/index.php`, `public/index.php` returns `false` for an
   existing file under `public/`, so the built-in server serves the bundle.

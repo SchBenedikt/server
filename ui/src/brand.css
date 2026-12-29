@@ -264,7 +264,6 @@ body.app-shell {
 
 .a-btn {
 	border-color: var(--a-border);
-	border-radius: 12px;
 	background: var(--a-surface);
 	font-weight: 600;
 	letter-spacing: -0.005em;
@@ -386,98 +385,6 @@ body.app-shell {
 
 .a-page {
 	padding-top: 22px;
-}
-
-/* ----------------------------------------------------------------- welcome */
-
-.a-welcome {
-	margin-bottom: 18px;
-	padding: 28px;
-	border-color: transparent;
-	border-radius: 14px;
-	background: var(--a-deepsea);
-	color: var(--a-sand);
-}
-
-.a-welcome__glow {
-	display: none;
-	top: -58px;
-	right: -34px;
-	width: 270px;
-	height: 270px;
-	border-radius: 0;
-	background: url('/ui/brand/aloha-mark.svg') center / contain no-repeat;
-	filter: none;
-	opacity: 0.13;
-}
-
-.a-welcome__eyebrow {
-	color: var(--a-coral-on-dark);
-	font-size: 10.5px;
-	font-weight: 500;
-	letter-spacing: 0.14em;
-}
-
-.a-welcome h2 {
-	max-width: 460px;
-	color: var(--a-sand);
-	font-size: 36px;
-	font-weight: 500;
-	line-height: 1.04;
-	letter-spacing: -0.035em;
-}
-
-.a-welcome > p:not(.a-welcome__eyebrow) {
-	max-width: 510px;
-	color: color-mix(in srgb, var(--a-sand) 78%, transparent);
-	font-size: 14.5px;
-	line-height: 1.6;
-}
-
-.a-welcome__actions {
-	margin-top: 20px;
-}
-
-.a-welcome .a-btn--primary {
-	border-color: var(--a-primary);
-	background: var(--a-primary);
-	color: var(--a-primary-ink);
-}
-
-.a-welcome .a-btn--primary:hover {
-	border-color: var(--a-primary-strong);
-	background: var(--a-primary-strong);
-}
-
-.a-welcome .a-btn--ghost {
-	border-color: color-mix(in srgb, var(--a-sand) 42%, transparent);
-	background: transparent;
-	color: var(--a-sand);
-}
-
-.a-welcome .a-btn--ghost:hover {
-	border-color: var(--a-sand);
-	background: rgb(255 255 255 / 0.08);
-	color: var(--a-sand);
-}
-
-.a-welcome__stats {
-	border-top-color: rgb(251 244 234 / 0.18);
-}
-
-.a-welcome__stats dt {
-	color: color-mix(in srgb, var(--a-sand) 62%, transparent);
-	font-family: var(--a-font-mono);
-	font-size: 9px;
-	font-weight: 500;
-	letter-spacing: 0.14em;
-}
-
-.a-welcome__stats dd {
-	color: var(--a-sand);
-	font-family: var(--a-font-brand);
-	font-size: 22px;
-	font-weight: 500;
 }
 
 .a-inline-compose {

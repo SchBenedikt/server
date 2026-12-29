@@ -81,7 +81,7 @@ function submitSearch(): void {
 			</button>
 		</section>
 
-		<section class="a-rail__card">
+		<section v-if="!signedIn" class="a-rail__card">
 			<header class="a-rail__card-head">
 				<h2>{{ t('rail.instanceTitle') }}</h2>
 				<a href="#/about" class="a-rail__more" :aria-label="t('rail.instanceMore')">{{ t('common.more') }}</a>
@@ -115,7 +115,7 @@ function submitSearch(): void {
 			</a>
 		</section>
 
-		<section class="a-rail__card">
+		<section v-if="!signedIn" class="a-rail__card">
 			<header class="a-rail__card-head">
 				<h2>Kokua</h2>
 				<a href="#/kokua" class="a-rail__more">{{ t('common.open') }}</a>

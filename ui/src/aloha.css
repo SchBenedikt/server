@@ -7,8 +7,8 @@
  * Imported last in main.ts so it owns every visual decision. Nothing here
  * depends on the older stylesheets: they keep the DOM and behaviour, this
  * file paints the app from scratch in the logo palette — hibiscus coral,
- * warm sand and deep-sea ink. One accent (coral), one shape language
- * (10px controls, 16px cards, 20px panels), one type voice (Public Sans).
+ * warm sand and deep-sea ink. One accent (coral), a compact shape language
+ * for app controls and panels, and one type voice (Public Sans); the public landing is editorial.
  */
 
 /* ---------------------------------------------------------------- tokens */
@@ -63,13 +63,15 @@
 	--a-cover-overlay: rgb(22 50 58 / 0.18);
 	--a-dialog-backdrop: rgb(20 34 38 / 0.45);
 	--a-font-sans: 'Public Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-	--a-font-brand: 'Public Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+	--a-font-brand: 'Fredoka', 'Public Sans', system-ui, sans-serif;
 	--a-font-display: 'Public Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-	--a-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-	--a-radius-sm: 8px;
-	--a-radius-md: 10px;
-	--a-radius-lg: 16px;
+	--a-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+	--a-radius-sm: 4px;
+	--a-radius-md: 8px;
+	--a-radius-lg: 12px;
 	--a-radius-xl: 16px;
+	--a-radius-2xl: 20px;
+	--a-radius-pill: 999px;
 }
 
 :root[data-theme='dark'] {
@@ -188,25 +190,28 @@ body.app-shell,
 
 .aloha-root .a-shell {
 	display: grid;
-	grid-template-columns: 232px minmax(0, 640px) 300px;
+	grid-template-columns: minmax(224px, 250px) minmax(0, 720px) minmax(260px, 320px);
 	justify-content: center;
 	align-items: start;
 	gap: 24px;
-	width: min(1248px, calc(100% - 48px));
+	width: min(1440px, calc(100% - 48px));
 	min-height: 100dvh;
 	margin: 0 auto;
-	padding: 28px 0 72px;
+	padding: 0 0 56px;
 	background: transparent;
 }
 
+.aloha-root .a-shell--admin { grid-template-columns: minmax(224px, 250px) minmax(0, 1fr); }
+
 .aloha-root .a-main {
 	min-width: 0;
-	min-height: calc(100dvh - 56px);
-	overflow: clip;
-	border: 1px solid var(--a-border);
-	border-radius: var(--a-radius-xl);
+	min-height: 100dvh;
+	overflow: visible;
+	border: 0;
+	border-inline: 1px solid var(--a-border);
+	border-radius: 0;
 	background: var(--a-main);
-	box-shadow: var(--a-shadow);
+	box-shadow: none;
 }
 
 .aloha-root .a-main__inner {
@@ -229,15 +234,15 @@ body.app-shell,
 
 .aloha-root .a-sidebar {
 	position: sticky;
-	top: 28px;
-	z-index: 40;
+	top: 20px;
+	z-index: var(--z-sidebar);
 	display: flex;
 	flex-direction: column;
 	align-items: stretch;
 	gap: 2px;
 	width: 100%;
-	max-height: calc(100dvh - 56px);
-	padding: 4px 0 8px;
+	max-height: calc(100dvh - 40px);
+	padding: 20px 0 12px;
 	overflow: visible;
 }
 
@@ -249,7 +254,7 @@ body.app-shell,
 	height: auto;
 	margin: 0 0 18px;
 	padding: 4px 6px;
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 }
 
 .aloha-root .a-brand__mark {
@@ -265,9 +270,9 @@ body.app-shell,
 }
 
 .aloha-root .a-brand__copy strong {
-	font-family: var(--a-font-sans);
-	font-size: 16px;
-	font-weight: 650;
+	font-family: var(--a-font-brand);
+	font-size: 17px;
+	font-weight: 600;
 	letter-spacing: -0.015em;
 	color: var(--a-text-strong);
 }
@@ -292,11 +297,11 @@ body.app-shell,
 	gap: 11px;
 	width: 100%;
 	max-width: 100%;
-	height: 42px;
-	min-height: 42px;
+	height: 44px;
+	min-height: 44px;
 	padding: 0 12px;
 	border: 0;
-	border-radius: 10px;
+	border-radius: var(--a-radius-sm);
 	background: transparent;
 	color: var(--a-muted);
 	font-family: var(--a-font-sans);
@@ -381,7 +386,7 @@ body.app-shell,
 	margin: 14px 0 8px;
 	padding: 0 16px;
 	border: 1px solid var(--a-primary);
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 	background: var(--a-primary);
 	color: var(--a-primary-ink);
 	font-family: var(--a-font-sans);
@@ -458,7 +463,7 @@ body.app-shell,
 	margin-top: 12px;
 	padding: 12px;
 	border: 1px solid var(--a-border);
-	border-radius: 12px;
+	border-radius: var(--a-radius-lg);
 	background: var(--a-bg-soft);
 	color: var(--a-muted);
 	font-size: 12.5px;
@@ -486,7 +491,7 @@ body.app-shell,
 	width: 100%;
 	padding: 6px;
 	border: 1px solid transparent;
-	border-radius: 12px;
+	border-radius: var(--a-radius-lg);
 	background: transparent;
 }
 
@@ -537,7 +542,7 @@ body.app-shell,
 	gap: 9px;
 	padding: 9px 10px;
 	border: 0;
-	border-radius: 8px;
+	border-radius: var(--a-radius-md);
 	background: transparent;
 	color: var(--a-text);
 	font: inherit;
@@ -560,7 +565,7 @@ body.app-shell,
 	gap: 9px;
 	padding: 10px 12px;
 	border: 0;
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 	background: transparent;
 	color: var(--a-muted);
 	font-size: 13.5px;
@@ -575,6 +580,9 @@ body.app-shell,
 /* ------------------------------------------------------------ page header */
 
 .aloha-root .a-page-header {
+	position: sticky;
+	top: 0;
+	z-index: var(--z-header);
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -588,10 +596,10 @@ body.app-shell,
 
 .aloha-root .a-page-header__back {
 	flex: 0 0 auto;
-	width: 36px;
-	height: 36px;
+	width: 44px;
+	height: 44px;
 	margin-left: -6px;
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 }
 
 .aloha-root .a-page-header__copy {
@@ -671,12 +679,13 @@ body.app-shell,
 .aloha-root .a-profile__tabs {
 	display: flex;
 	flex-wrap: nowrap;
-	gap: 4px;
+	gap: 0;
 	margin: 12px 0;
-	padding: 4px;
-	border: 1px solid var(--a-border);
-	border-radius: 12px;
-	background: var(--a-bg-soft);
+	padding: 0;
+	border: 0;
+	border-bottom: 1px solid var(--a-border);
+	border-radius: 0;
+	background: transparent;
 	overflow-x: auto;
 	overscroll-behavior-x: contain;
 	scrollbar-width: none;
@@ -695,10 +704,10 @@ body.app-shell,
 	flex: 1 0 0;
 	gap: 6px;
 	min-width: 0;
-	min-height: 34px;
+	min-height: 44px;
 	padding: 0 10px;
 	border: 1px solid transparent;
-	border-radius: 8px;
+	border-radius: 0;
 	background: transparent;
 	color: var(--a-muted);
 	font-family: var(--a-font-sans);
@@ -709,7 +718,7 @@ body.app-shell,
 	text-align: center;
 	white-space: nowrap;
 	box-shadow: none;
-	transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+	transition: background var(--motion-standard) var(--motion-ease), color var(--motion-standard) var(--motion-ease), border-color var(--motion-standard) var(--motion-ease);
 }
 
 .aloha-root .a-tabs__item::before,
@@ -734,16 +743,15 @@ body.app-shell,
 .aloha-root .a-tabs__item--active:hover,
 .aloha-root .a-home .a-tabs__item--active,
 .aloha-root .a-home .a-tabs__item--active:hover {
-	border-color: var(--a-border);
-	background: var(--a-surface);
+	border-color: transparent;
+	border-bottom-color: var(--a-primary);
+	background: transparent;
 	color: var(--a-primary);
 	font-weight: 650;
-	box-shadow: 0 1px 2px rgba(45, 32, 22, 0.08);
+	box-shadow: none;
 }
 
-.aloha-root .a-profile__tabs .a-tabs__item--active {
-	box-shadow: 0 1px 2px rgba(45, 32, 22, 0.08);
-}
+.aloha-root .a-profile__tabs .a-tabs__item--active { box-shadow: none; }
 
 /* Stacked tab bars (media filters) read as one group. */
 .aloha-root .a-page > .a-tabs + .a-tabs {
@@ -757,10 +765,10 @@ body.app-shell,
 	align-items: center;
 	justify-content: center;
 	gap: 7px;
-	min-height: 38px;
+	min-height: 44px;
 	padding: 0 16px;
 	border: 1px solid var(--a-border-strong);
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 	background: var(--a-surface);
 	color: var(--a-text);
 	font-family: var(--a-font-sans);
@@ -770,7 +778,7 @@ body.app-shell,
 	letter-spacing: -0.005em;
 	text-decoration: none;
 	box-shadow: none;
-	transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+	transition: background var(--motion-standard) var(--motion-ease), border-color var(--motion-standard) var(--motion-ease), color var(--motion-standard) var(--motion-ease);
 }
 
 .aloha-root .a-btn:hover:not(:disabled) {
@@ -817,9 +825,9 @@ body.app-shell,
 }
 
 .aloha-root .a-btn--small {
-	min-height: 34px;
+	min-height: 40px;
 	padding: 0 13px;
-	border-radius: 10px;
+	border-radius: var(--a-radius-sm);
 	font-size: 13px;
 }
 
@@ -831,10 +839,10 @@ body.app-shell,
 .aloha-root .a-icon-btn {
 	display: grid;
 	place-items: center;
-	width: 36px;
-	height: 36px;
+	width: 44px;
+	height: 44px;
 	border: 0;
-	border-radius: 10px;
+	border-radius: var(--a-radius-sm);
 	background: transparent;
 	color: var(--a-muted);
 	transition: background 0.15s ease, color 0.15s ease;
@@ -855,10 +863,10 @@ body.app-shell,
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	min-height: 34px;
+	min-height: 44px;
 	padding: 0 14px;
 	border: 1px solid var(--a-primary);
-	border-radius: 10px;
+	border-radius: var(--a-radius-sm);
 	background: transparent;
 	color: var(--a-primary);
 	font-family: var(--a-font-sans);
@@ -891,8 +899,8 @@ body.app-shell,
 .aloha-root .a-tabs__item:focus-visible,
 .aloha-root .a-post__action:focus-visible,
 .aloha-root .a-follow:focus-visible {
-	outline: 2px solid var(--a-primary);
-	outline-offset: 2px;
+	outline: var(--focus-outline);
+	outline-offset: var(--focus-offset);
 }
 
 /* ----------------------------------------------------------------- forms */
@@ -914,7 +922,7 @@ body.app-shell,
 	min-height: 40px;
 	padding: 8px 12px;
 	border: 1px solid var(--a-border-strong);
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 	background: var(--a-surface);
 	color: var(--a-text);
 	font-family: var(--a-font-sans);
@@ -946,7 +954,7 @@ body.app-shell,
 .aloha-root select:focus {
 	border-color: var(--a-primary);
 	outline: none;
-	box-shadow: 0 0 0 3px var(--a-primary-soft);
+	box-shadow: var(--focus-ring);
 }
 
 .aloha-root input::placeholder,
@@ -989,7 +997,7 @@ body.app-shell,
 	gap: 7px;
 	padding: 10px 12px;
 	border: 1px solid color-mix(in srgb, var(--a-danger) 24%, transparent);
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 	background: var(--a-danger-soft);
 	color: var(--a-danger);
 	font-size: 13px;
@@ -1004,10 +1012,10 @@ body.app-shell,
 	min-height: 44px;
 	padding: 5px 5px 5px 14px;
 	border: 1px solid var(--a-border);
-	border-radius: 12px;
+	border-radius: var(--a-radius-md);
 	background: var(--a-surface);
 	color: var(--a-muted);
-	box-shadow: var(--a-shadow-soft);
+	box-shadow: none;
 }
 
 .aloha-root .a-rail-search {
@@ -1026,7 +1034,7 @@ body.app-shell,
 .aloha-root .a-rail-search:focus-within {
 	border-color: var(--a-primary);
 	background: var(--a-surface);
-	box-shadow: 0 0 0 3px var(--a-primary-soft);
+	box-shadow: var(--focus-ring);
 }
 
 .aloha-root .a-search:focus-within > .a-icon,
@@ -1059,9 +1067,9 @@ body.app-shell,
 .aloha-root .a-search .a-btn,
 .aloha-root .a-search .a-icon-btn {
 	flex: 0 0 auto;
-	min-height: 34px;
-	height: 34px;
-	border-radius: 10px;
+	min-height: 44px;
+	height: 44px;
+	border-radius: var(--a-radius-sm);
 }
 
 .aloha-root .a-search .a-btn {
@@ -1069,7 +1077,7 @@ body.app-shell,
 }
 
 .aloha-root .a-search .a-icon-btn {
-	width: 34px;
+	width: 44px;
 }
 
 .aloha-root .a-search-hint {
@@ -1101,12 +1109,12 @@ body.app-shell,
 
 .aloha-root .a-rail {
 	position: sticky;
-	top: 28px;
+	top: 20px;
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
-	max-height: calc(100dvh - 56px);
-	padding-top: 2px;
+	gap: 0;
+	max-height: calc(100dvh - 40px);
+	padding-top: 20px;
 	overflow-y: auto;
 	scrollbar-width: none;
 }
@@ -1116,15 +1124,12 @@ body.app-shell,
 }
 
 .aloha-root .a-rail__card {
-	padding: 16px;
-	border: 1px solid var(--a-border);
-	border-radius: var(--a-radius-lg);
-	background: var(--a-surface);
-	box-shadow: var(--a-shadow-soft);
-}
-
-.aloha-root .a-rail__card:hover {
-	box-shadow: var(--a-shadow-soft);
+	padding: 16px 0;
+	border: 0;
+	border-top: 1px solid var(--a-border);
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
 }
 
 .aloha-root .a-rail__card-head {
@@ -1217,7 +1222,7 @@ body.app-shell,
 	padding: 9px 8px;
 	margin-inline: -8px;
 	border: 0;
-	border-radius: 9px;
+	border-radius: var(--a-radius-sm);
 	background: transparent;
 }
 
@@ -1371,12 +1376,13 @@ body.app-shell,
 	gap: 12px;
 	width: 100%;
 	max-width: none;
-	min-height: 68px;
-	margin: 16px 0;
-	padding: 12px 14px;
-	border: 1px solid var(--a-border);
-	border-radius: var(--a-radius-lg);
-	background: var(--a-bg-soft);
+	min-height: 56px;
+	margin: 12px 0;
+	padding: 12px 0;
+	border: 0;
+	border-bottom: 1px solid var(--a-border);
+	border-radius: 0;
+	background: transparent;
 	box-shadow: none;
 	text-align: left;
 }
@@ -1410,46 +1416,20 @@ body.app-shell,
 
 .aloha-root .a-inline-compose__tools .a-btn {
 	margin-left: 4px;
-	min-height: 34px;
+	min-height: 44px;
 	padding: 0 14px;
 	font-size: 13.5px;
-}
-
-.aloha-root .a-welcome {
-	margin: 16px 0;
-	padding: 18px;
-	border: 1px solid color-mix(in srgb, var(--a-primary) 20%, var(--a-border));
-	border-radius: var(--a-radius-lg);
-	background: linear-gradient(180deg, var(--a-primary-soft), var(--a-surface) 75%);
-	box-shadow: none;
-}
-
-.aloha-root .a-welcome__eyebrow {
-	font-size: 12.5px;
-	font-weight: 600;
-	color: var(--a-primary);
-}
-
-.aloha-root .a-welcome h2 {
-	font-size: 20px;
-	font-weight: 650;
-	letter-spacing: -0.015em;
-}
-
-.aloha-root .a-welcome > p:not(.a-welcome__eyebrow) {
-	font-size: 14px;
-	line-height: 1.5;
-	color: var(--a-muted);
 }
 
 .aloha-root .a-onboarding {
 	display: grid;
 	gap: 10px;
 	margin: 14px 0;
-	padding: 18px;
-	border: 1px solid color-mix(in srgb, var(--a-primary) 20%, var(--a-border));
-	border-radius: var(--a-radius-lg);
-	background: linear-gradient(180deg, var(--a-primary-soft), var(--a-surface) 80%);
+	padding: 16px 0;
+	border: 0;
+	border-block: 1px solid var(--a-border);
+	border-radius: 0;
+	background: transparent;
 	box-shadow: none;
 }
 
@@ -1482,7 +1462,7 @@ body.app-shell,
 	display: flex;
 	align-items: center;
 	gap: 10px;
-	min-height: 38px;
+	min-height: 44px;
 	padding: 4px 0;
 }
 
@@ -1494,7 +1474,7 @@ body.app-shell,
 
 .aloha-root .a-onboarding__done {
 	padding: 3px 9px;
-	border-radius: 999px;
+	border-radius: var(--a-radius-sm);
 	background: var(--a-mint-soft);
 	color: var(--a-mint);
 	font-size: 12px;
@@ -1503,12 +1483,8 @@ body.app-shell,
 
 /* ------------------------------------------------------- panels & sections */
 
-.aloha-root .a-explore-section,
 .aloha-root .a-settings__section,
-.aloha-root .a-collection-card,
-.aloha-root .a-list-card,
 .aloha-root .a-import,
-.aloha-root .a-profile-edit,
 .aloha-root .a-panel {
 	margin: 0 0 12px;
 	padding: 18px;
@@ -1519,12 +1495,34 @@ body.app-shell,
 	transform: none;
 }
 
-.aloha-root .a-explore-section:hover,
+.aloha-root .a-collection-card,
+.aloha-root .a-list-card,
+.aloha-root .a-profile-edit,
+.aloha-root .a-panel {
+	margin: 0;
+	padding: 16px 0;
+	border: 0;
+	border-block: 1px solid var(--a-border);
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.aloha-root .a-explore-section {
+	margin: 0;
+	padding: 18px 0;
+	border: 0;
+	border-bottom: 1px solid var(--a-border);
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
 .aloha-root .a-settings__section:hover,
 .aloha-root .a-collection-card:hover,
 .aloha-root .a-list-card:hover {
 	border-color: var(--a-border-strong);
-	box-shadow: var(--a-shadow-soft);
+	box-shadow: none;
 	transform: none;
 }
 
@@ -1560,11 +1558,12 @@ body.app-shell,
 
 .aloha-root .a-settings__section {
 	margin: 0;
-	padding: 20px;
-	border: 1px solid var(--a-border);
-	border-radius: var(--a-radius-lg);
-	background: var(--a-surface);
-	box-shadow: var(--a-shadow-soft);
+	padding: 18px 0;
+	border: 0;
+	border-top: 1px solid var(--a-border);
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
 }
 
 .aloha-root .a-settings__section > h2 {
@@ -1648,7 +1647,7 @@ body.app-shell,
 	gap: 10px;
 	padding: 12px 14px;
 	border: 1px solid var(--a-border);
-	border-radius: 12px;
+	border-radius: var(--a-radius-lg);
 	background: var(--a-bg-soft);
 	cursor: pointer;
 	transition: border-color 0.15s ease, background 0.15s ease;
@@ -1684,8 +1683,8 @@ body.app-shell,
 
 .aloha-root .a-collection-card,
 .aloha-root .a-list-card {
-	padding: 16px;
-	background: var(--a-bg-soft);
+	padding: 16px 0;
+	background: transparent;
 }
 
 .aloha-root .a-tag-chip {
@@ -1693,10 +1692,10 @@ body.app-shell,
 	align-items: center;
 	justify-content: center;
 	gap: 6px;
-	min-height: 32px;
+	min-height: 44px;
 	padding: 5px 12px;
 	border: 1px solid var(--a-border);
-	border-radius: 999px;
+	border-radius: var(--a-radius-sm);
 	background: var(--a-surface);
 	color: var(--a-text);
 	font-size: 13px;
@@ -1730,10 +1729,11 @@ body.app-shell,
 	flex-direction: column;
 	align-items: center;
 	margin: 16px 0;
-	padding: 36px 22px;
-	border: 1px solid var(--a-border);
-	border-radius: var(--a-radius-lg);
-	background: var(--a-bg-soft);
+	padding: 36px 0;
+	border: 0;
+	border-block: 1px solid var(--a-border);
+	border-radius: 0;
+	background: transparent;
 	box-shadow: none;
 	text-align: center;
 }
@@ -1742,7 +1742,7 @@ body.app-shell,
 	width: 48px;
 	height: 48px;
 	margin-bottom: 10px;
-	border-radius: 14px;
+	border-radius: var(--a-radius-sm);
 }
 
 .aloha-root .a-empty__icon .a-icon {
@@ -1780,10 +1780,11 @@ body.app-shell,
 
 .aloha-root .a-error-panel,
 .aloha-root .a-login-panel {
-	padding: 18px;
-	border: 1px solid var(--a-border);
-	border-radius: var(--a-radius-lg);
-	background: var(--a-bg-soft);
+	padding: 18px 0;
+	border: 0;
+	border-block: 1px solid var(--a-border);
+	border-radius: 0;
+	background: transparent;
 	text-align: center;
 }
 
@@ -1869,7 +1870,7 @@ body.app-shell,
 	width: 30px;
 	height: 30px;
 	margin-top: -2px;
-	border-radius: 9px;
+	border-radius: var(--a-radius-sm);
 	font-size: 0;
 }
 
@@ -1899,7 +1900,7 @@ body.app-shell,
 	margin-top: 8px;
 	padding: 10px 12px;
 	border: 1px solid var(--a-border);
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 	background: var(--a-surface);
 	color: var(--a-text);
 	font-size: 14px;
@@ -1919,7 +1920,7 @@ body.app-shell,
 	margin-top: 8px;
 	padding: 4px 10px;
 	border: 1px solid transparent;
-	border-radius: 8px;
+	border-radius: var(--a-radius-sm);
 	background: var(--a-primary-soft);
 	color: var(--a-primary);
 	font-size: 12.5px;
@@ -1934,12 +1935,12 @@ body.app-shell,
 }
 
 .aloha-root .a-notification__body > .a-btn--ghost {
-	min-height: 28px;
+	min-height: 40px;
 	margin-top: 8px;
 	margin-left: 4px;
 	padding: 0 8px;
 	border: 0;
-	border-radius: 8px;
+	border-radius: var(--a-radius-sm);
 	background: transparent;
 	color: var(--a-muted);
 	font-size: 12.5px;
@@ -1969,7 +1970,7 @@ body.app-shell,
 .aloha-root .a-profile__cover {
 	height: 180px;
 	margin: 16px 0 0;
-	border-radius: var(--a-radius-lg);
+	border-radius: 0;
 	overflow: hidden;
 	background:
 		radial-gradient(70% 120% at 94% 10%, rgb(43 122 128 / 0.9) 0%, transparent 60%),
@@ -2022,7 +2023,7 @@ body.app-shell,
 .aloha-root .a-profile__actions .a-btn--small {
 	min-height: 36px;
 	padding: 0 14px;
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 	font-size: 13.5px;
 }
 
@@ -2075,9 +2076,9 @@ body.app-shell,
 	align-items: flex-start;
 	gap: 0;
 	padding: 7px 12px;
-	border: 1px solid var(--a-border);
-	border-radius: 10px;
-	background: var(--a-bg-soft);
+	border: 0;
+	border-radius: 0;
+	background: transparent;
 }
 
 .aloha-root .a-profile__stat dt {
@@ -2112,8 +2113,8 @@ body.app-shell,
 }
 
 .aloha-root .a-profile__stat-hit:focus-visible {
-	outline: 2px solid var(--a-primary);
-	outline-offset: 2px;
+	outline: var(--focus-outline);
+	outline-offset: var(--focus-offset);
 }
 
 .aloha-root .a-profile__note {
@@ -2129,7 +2130,7 @@ body.app-shell,
 	display: inline-flex;
 	align-items: center;
 	padding: 3px 10px;
-	border-radius: 999px;
+	border-radius: var(--a-radius-sm);
 	background: var(--a-primary-soft);
 	color: var(--a-primary);
 	font-size: 13px;
@@ -2172,11 +2173,25 @@ body.app-shell,
 .aloha-root .a-management-item:hover,
 .aloha-root .a-dm-row:hover {
 	background: var(--a-surface-hover);
-	border-radius: 9px;
+	border-radius: var(--a-radius-md);
+}
+
+.aloha-root .a-dm-thread__item {
+	display: flex;
+	justify-content: flex-start;
+}
+
+.aloha-root .a-dm-thread__item .a-post {
+	max-width: min(86%, 560px);
+	padding: 12px 14px;
+	border: 1px solid var(--a-border);
+	border-radius: var(--a-radius-lg);
+	background: var(--a-surface);
 }
 
 .aloha-root .a-dm-thread__item--mine .a-post,
 .aloha-root .a-dm-thread__item--mine .a-post:hover {
+	margin-left: auto;
 	background: var(--a-primary-soft);
 }
 
@@ -2250,7 +2265,7 @@ body.app-shell,
 
 .aloha-root .a-toast {
 	border: 1px solid var(--a-border);
-	border-radius: 12px;
+	border-radius: var(--a-radius-lg);
 	background: var(--a-surface);
 	color: var(--a-text);
 	box-shadow: var(--a-shadow);
@@ -2275,7 +2290,7 @@ body.app-shell,
 }
 
 .aloha-root .a-mobile-nav__item {
-	border-radius: 10px;
+	border-radius: var(--a-radius-sm);
 	color: var(--a-muted);
 }
 
@@ -2293,26 +2308,26 @@ body.app-shell,
 }
 
 .aloha-root .a-mobile-fab {
-	border-radius: 999px;
+	border-radius: var(--a-radius-sm);
 	background: var(--a-primary);
 	color: var(--a-primary-ink);
-	box-shadow: 0 6px 18px -8px rgba(190, 63, 42, 0.6);
+	box-shadow: none;
 }
 
 .aloha-root .a-mobile-fab:hover {
 	background: var(--a-primary-strong);
-	box-shadow: 0 6px 18px -8px rgba(190, 63, 42, 0.6);
+	box-shadow: none;
 	transform: none;
 }
 
 .aloha-root .a-mobile-sheet {
 	border: 1px solid var(--a-border);
-	border-radius: 16px 16px 0 0;
+	border-radius: var(--a-radius-sm) var(--a-radius-sm) 0 0;
 	background: var(--a-surface);
 }
 
 .aloha-root .a-mobile-sheet__item {
-	border-radius: 12px;
+	border-radius: var(--a-radius-sm);
 	color: var(--a-text);
 }
 
@@ -2328,8 +2343,8 @@ body.app-shell,
 .aloha-root button:focus-visible,
 .aloha-root summary:focus-visible,
 .aloha-root [role='button']:focus-visible {
-	outline: 2px solid var(--a-primary);
-	outline-offset: 2px;
+	outline: var(--focus-outline);
+	outline-offset: var(--focus-offset);
 }
 
 /* Native selects share one quiet chevron across WebKit, Gecko and Blink. */
@@ -2344,24 +2359,24 @@ body.app-shell,
 	background-size: 14px;
 }
 
-/* Search fields: concentric radii (12 outer, 8 inner buttons). */
+/* Search fields: compact corners and full-size controls. */
 .aloha-root .a-search {
 	padding: 5px 5px 5px 14px;
-	border-radius: 12px;
+	border-radius: var(--a-radius-md);
 }
 
 .aloha-root .a-rail-search {
 	min-height: 44px;
 	padding: 0 14px;
-	border-radius: 12px;
+	border-radius: var(--a-radius-md);
 }
 
 .aloha-root .a-search .a-btn,
 .aloha-root .a-search .a-icon-btn {
 	flex: 0 0 auto;
-	min-height: 34px;
-	height: 34px;
-	border-radius: 8px;
+	min-height: 44px;
+	height: 44px;
+	border-radius: var(--a-radius-sm);
 }
 
 .aloha-root .a-search .a-btn {
@@ -2369,7 +2384,7 @@ body.app-shell,
 }
 
 .aloha-root .a-search .a-icon-btn {
-	width: 34px;
+	width: 44px;
 }
 
 .aloha-root .a-rail-search input {
@@ -2379,7 +2394,7 @@ body.app-shell,
 
 /* Inline composer */
 .aloha-root .a-inline-compose {
-	transition: border-color 0.15s ease, background 0.15s ease;
+	transition: border-color var(--motion-standard) var(--motion-ease), background var(--motion-standard) var(--motion-ease);
 }
 
 .aloha-root .a-inline-compose__placeholder {
@@ -2435,7 +2450,7 @@ body.app-shell,
 	padding: 22px 20px;
 }
 
-/* Post detail: one reading card, then one replies card. */
+/* Post detail: one open reading surface followed by replies. */
 .aloha-root .a-post--detail {
 	padding: 20px 20px 14px;
 	border-bottom: 0;
@@ -2482,7 +2497,7 @@ body.app-shell,
 	margin: 4px 0 12px;
 	padding: 10px 12px;
 	border: 1px solid var(--a-border);
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 	background: var(--a-surface);
 	color: var(--a-muted);
 	font-size: 13.5px;
@@ -2543,7 +2558,7 @@ body.app-shell,
 .aloha-root .a-composer__tools-row--icons .a-icon-btn {
 	width: 36px;
 	height: 36px;
-	border-radius: 9px;
+	border-radius: var(--a-radius-sm);
 }
 
 .aloha-root .a-composer__tools-row--icons .a-icon-btn:hover:not(:disabled),
@@ -2560,7 +2575,7 @@ body.app-shell,
 	margin: 0;
 	padding: 0 4px 0 10px;
 	border: 1px solid var(--a-border);
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 	background: var(--a-bg-soft);
 	color: var(--a-muted);
 	font-size: 12.5px;
@@ -2583,7 +2598,7 @@ body.app-shell,
 	max-width: 132px;
 	padding: 0 22px 0 2px;
 	border: 0;
-	border-radius: 8px;
+	border-radius: var(--a-radius-sm);
 	background-color: transparent;
 	background-position: right 4px center;
 	background-size: 13px;
@@ -2659,7 +2674,7 @@ body.app-shell,
 	margin: 0;
 	padding: 10px 12px;
 	border: 1px solid var(--a-border);
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 	background: var(--a-bg-soft);
 	font-size: 13px;
 }
@@ -2667,7 +2682,7 @@ body.app-shell,
 .aloha-root .a-settings__bluesky-status {
 	padding: 12px;
 	border: 1px solid var(--a-border);
-	border-radius: 12px;
+	border-radius: var(--a-radius-lg);
 	background: var(--a-bg-soft);
 }
 
@@ -2714,7 +2729,7 @@ body.app-shell,
 .aloha-root .a-dm-dismiss {
 	width: 32px;
 	height: 32px;
-	border-radius: 9px;
+	border-radius: var(--a-radius-sm);
 }
 
 /* About page */
@@ -2786,7 +2801,7 @@ body.app-shell,
 	gap: 4px;
 	padding: 4px;
 	border: 1px solid var(--a-border);
-	border-radius: 12px;
+	border-radius: var(--a-radius-lg);
 	background: var(--a-bg-soft);
 }
 
@@ -2798,7 +2813,7 @@ body.app-shell,
 	min-height: 34px;
 	padding: 0 12px;
 	border: 1px solid transparent;
-	border-radius: 8px;
+	border-radius: var(--a-radius-sm);
 	background: transparent;
 	color: var(--a-muted);
 	font-size: 13px;
@@ -2934,7 +2949,7 @@ body > .a-modal-overlay textarea {
 	min-height: 40px;
 	padding: 8px 12px;
 	border: 1px solid var(--a-border-strong);
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 	background: var(--a-surface);
 	color: var(--a-text);
 	font-family: var(--a-font-sans);
@@ -2980,7 +2995,7 @@ body > .a-modal-overlay .a-btn {
 	min-height: 38px;
 	padding: 0 16px;
 	border: 1px solid var(--a-border-strong);
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 	background: var(--a-surface);
 	color: var(--a-text);
 	font-family: var(--a-font-sans);
@@ -3039,7 +3054,7 @@ body > .a-modal-overlay .a-icon-btn {
 	width: 36px;
 	height: 36px;
 	border: 0;
-	border-radius: 10px;
+	border-radius: var(--a-radius-sm);
 	background: transparent;
 	color: var(--a-muted);
 }
@@ -3055,7 +3070,7 @@ body > .a-modal-overlay .a-form-error {
 	gap: 7px;
 	padding: 10px 12px;
 	border: 1px solid color-mix(in srgb, var(--a-danger) 24%, transparent);
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 	background: var(--a-danger-soft);
 	color: var(--a-danger);
 	font-size: 13px;
@@ -3211,9 +3226,10 @@ body > .a-modal-overlay textarea:focus-visible {
 
 @media (max-width: 1100px) {
 	.aloha-root .a-shell {
-		grid-template-columns: 76px minmax(0, 720px);
-		width: min(824px, calc(100% - 32px));
+		grid-template-columns: 76px minmax(0, 1fr);
+		width: min(940px, calc(100% - 32px));
 	}
+	.aloha-root .a-shell--admin { grid-template-columns: 76px minmax(0, 1fr); }
 
 	.aloha-root .a-rail {
 		display: none;
@@ -3274,8 +3290,8 @@ body > .a-modal-overlay textarea:focus-visible {
 	}
 
 	.aloha-root .a-page-header__actions .a-icon-btn {
-		width: 38px;
-		height: 38px;
+		width: 44px;
+		height: 44px;
 	}
 
 	/* Mobile navigation: icons with labels and a pill for the active tab. */
@@ -3316,12 +3332,12 @@ body > .a-modal-overlay textarea:focus-visible {
 		place-items: center;
 		width: 40px;
 		height: 28px;
-		border-radius: 10px;
-		transition: background 0.15s ease;
+		border-radius: var(--a-radius-sm);
+		transition: background var(--motion-standard) var(--motion-ease);
 	}
 
 	.aloha-root .a-mobile-nav__item--active .a-mobile-nav__icon {
-		background: var(--a-primary-soft);
+		background: transparent;
 	}
 
 	.aloha-root .a-mobile-nav__icon .a-icon {
@@ -3359,24 +3375,19 @@ body > .a-modal-overlay textarea:focus-visible {
 		padding: 14px 16px;
 	}
 
-	.aloha-root .a-explore-section,
-	.aloha-root .a-settings__section,
 	.aloha-root .a-welcome,
-	.aloha-root .a-collection-card,
-	.aloha-root .a-list-card,
 	.aloha-root .a-kokua-card,
 	.aloha-root .a-about-hero,
 	.aloha-root .a-about-grid > .a-rail__card,
-	.aloha-root .a-empty,
 	.aloha-root .a-replies,
 	.aloha-root .a-engagement,
 	.aloha-root .a-remote-detail {
 		padding: 16px;
-		border-radius: 16px;
+		border-radius: var(--a-radius-md);
 	}
 
 	.aloha-root .a-empty {
-		padding: 32px 18px;
+		padding: 32px 0;
 	}
 
 	.aloha-root .a-tabs {
@@ -3397,7 +3408,7 @@ body > .a-modal-overlay textarea:focus-visible {
 	.aloha-root .a-profile__cover {
 		height: 150px;
 		margin-top: 12px;
-		border-radius: 16px;
+		border-radius: var(--a-radius-xl);
 	}
 
 	.aloha-root .a-profile__body {
@@ -3652,7 +3663,7 @@ body > .a-modal-overlay textarea:focus-visible {
 	margin-bottom: 12px;
 	padding: 11px 13px;
 	border: 1px solid color-mix(in srgb, var(--a-amber) 28%, transparent);
-	border-radius: 12px;
+	border-radius: var(--a-radius-lg);
 	background: var(--a-amber-soft);
 	color: var(--a-text);
 	font-size: 13px;
@@ -3674,7 +3685,7 @@ body > .a-modal-overlay textarea:focus-visible {
 	gap: 14px;
 	padding: 16px;
 	border: 1px solid var(--a-border);
-	border-radius: 14px;
+	border-radius: var(--a-radius-lg);
 	background: var(--a-bg-soft);
 }
 
@@ -3694,7 +3705,7 @@ body > .a-modal-overlay textarea:focus-visible {
 	flex: none;
 	width: 36px;
 	height: 36px;
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 	background: var(--a-primary-soft);
 	color: var(--a-primary);
 }
@@ -3720,7 +3731,7 @@ body > .a-modal-overlay textarea:focus-visible {
 	gap: 10px;
 	padding: 12px;
 	border: 1px solid var(--a-border);
-	border-radius: 12px;
+	border-radius: var(--a-radius-lg);
 	background: var(--a-surface);
 }
 
@@ -3816,7 +3827,7 @@ body > .a-modal-overlay textarea:focus-visible {
 	gap: 10px;
 	padding: 12px;
 	border: 1px solid var(--a-border);
-	border-radius: 12px;
+	border-radius: var(--a-radius-lg);
 	background: var(--a-surface);
 }
 
@@ -3865,7 +3876,7 @@ body > .a-modal-overlay textarea:focus-visible {
 	gap: 10px;
 	padding: 9px 11px;
 	border: 1px solid var(--a-border);
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 	background: var(--a-bg-soft);
 }
 
@@ -3900,7 +3911,7 @@ body > .a-modal-overlay textarea:focus-visible {
 	gap: 8px;
 	padding: 10px 11px;
 	border: 1px solid var(--a-border);
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 	font-size: 13px;
 }
 
@@ -3942,7 +3953,7 @@ body > .a-modal-overlay textarea:focus-visible {
 
 .aloha-root .a-atproto__details {
 	border: 1px solid var(--a-border);
-	border-radius: 12px;
+	border-radius: var(--a-radius-lg);
 	background: var(--a-surface);
 }
 
@@ -3983,7 +3994,7 @@ body > .a-modal-overlay textarea:focus-visible {
 	gap: 8px;
 	padding: 12px;
 	border: 1px solid var(--a-border);
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 	background: var(--a-bg-soft);
 }
 
@@ -4002,7 +4013,7 @@ body > .a-modal-overlay textarea:focus-visible {
 .aloha-root .a-atproto__warn {
 	margin: 0;
 	padding: 9px 11px;
-	border-radius: 9px;
+	border-radius: var(--a-radius-sm);
 	background: var(--a-danger-soft);
 	color: var(--a-danger);
 	font-size: 12.5px;
@@ -4036,7 +4047,7 @@ body > .a-modal-overlay textarea:focus-visible {
 	margin: 0;
 	padding: 11px 12px;
 	border: 1px solid var(--a-border);
-	border-radius: 11px;
+	border-radius: var(--a-radius-lg);
 	background: var(--a-surface);
 	cursor: pointer;
 	transition: border-color 0.15s ease, background 0.15s ease;
@@ -4098,7 +4109,7 @@ body > .a-modal-overlay textarea:focus-visible {
 
 .aloha-root .a-settings__field input {
 	border: 1px solid var(--a-border-strong);
-	border-radius: 10px;
+	border-radius: var(--a-radius-md);
 	background: var(--a-surface);
 }
 
@@ -4156,7 +4167,7 @@ body > .a-modal-overlay textarea:focus-visible {
 	margin: 0;
 	padding: 11px 12px;
 	border: 1px solid var(--a-border);
-	border-radius: 11px;
+	border-radius: var(--a-radius-lg);
 	background: var(--a-bg-soft);
 	color: var(--a-text);
 	cursor: pointer;

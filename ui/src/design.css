@@ -1468,7 +1468,6 @@ body.app-shell {
 	min-height: 38px;
 	padding: 8px 15px;
 	border: 1px solid var(--a-border-strong);
-	border-radius: 10px;
 	background: var(--a-surface);
 	color: var(--a-text);
 	font-family: var(--a-font-sans);
@@ -1771,7 +1770,7 @@ body.app-shell {
 	.a-mobile-head {
 		position: sticky;
 		top: 0;
-		z-index: 90;
+		z-index: var(--z-mobile-header);
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -1981,7 +1980,7 @@ body.app-shell {
 		right: 0;
 		bottom: 0;
 		left: 0;
-		z-index: 95;
+		z-index: var(--z-mobile-nav);
 		display: grid;
 		grid-template-columns: repeat(5, 1fr);
 		align-items: center;

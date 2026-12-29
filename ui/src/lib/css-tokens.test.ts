@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
  * Pins the stylesheet architecture decision: aloha.css is the single
- * palette source, tokens.css carries geometry only, every text/background
+ * palette source, tokens.css carries structural tokens, every text/background
  * token pair meets WCAG AA contrast (>= 4.5:1 for normal text), and the
  * total CSS line budget only ever shrinks as legacy layers are retired
  * component by component.
@@ -112,12 +112,42 @@ describe('aloha.css palette', () => {
 	});
 });
 
+describe('aloha.css corner radii', () => {
+	const light = rootBlock(read('aloha.css'), /:root,\s*:root\[data-theme='light'\]/);
+
+	it('uses a shared, increasing scale from controls to large surfaces', () => {
+		const radii = ['--a-radius-sm', '--a-radius-md', '--a-radius-lg', '--a-radius-xl', '--a-radius-2xl', '--a-radius-pill']
+			.map((token) => Number.parseFloat(light.get(token) ?? ''));
+
+		expect(radii).toEqual([4, 8, 12, 16, 20, 999]);
+		expect(radii.every((radius, index) => index === 0 || radius > radii[index - 1])).toBe(true);
+	});
+});
+
 describe('stylesheet layering', () => {
-	it('keeps the palette in aloha.css alone (tokens.css is geometry only)', () => {
+	it('keeps the palette in aloha.css alone (tokens.css has no color palette)', () => {
 		const tokens = read('tokens.css');
 		expect(tokens).not.toMatch(/--a-(bg|main|surface|text|primary|accent|border)\w*\s*:\s*#[0-9a-f]{3,8}/i);
 		expect(tokens).toContain('--space-4:');
 		expect(tokens).toContain('--a-post-gutter:');
+	});
+
+	it('defines shared spacing, motion, focus, and layer tokens', () => {
+		const tokens = read('tokens.css');
+		for (const token of [
+			'--space-1: 4px;',
+			'--space-8: 48px;',
+			'--z-sidebar: 40;',
+			'--z-mobile-header: 90;',
+			'--z-mobile-nav: 95;',
+			'--motion-fast: 120ms;',
+			'--motion-standard: 180ms;',
+			'--focus-ring:',
+			'--focus-outline:',
+			'--focus-offset: 2px;',
+		]) {
+			expect(tokens).toContain(token);
+		}
 	});
 
 	it('keeps total CSS within the shrinking budget (ratchet down as layers retire)', () => {

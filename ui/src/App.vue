@@ -145,6 +145,8 @@ const currentView = computed(() => {
 	}
 });
 
+const isAdminRoute = computed(() => route.value.name === 'admin');
+
 const viewKey = computed(() => {
 	const current = route.value;
 	switch (current.name) {
@@ -209,14 +211,16 @@ async function bootstrap(): Promise<void> {
 			// The host data is enough to show the signed-in identity.
 		}
 
-		setSession(user, profile, adminSession, moderatorSession);
 		try {
 			const preferences = await getApi().preferences();
 			appState.preferences = preferences;
 			applyDensity(preferences.ui_density);
 		} catch {
-			// Density is cosmetic; a failed lookup keeps the default.
+			// Feed preferences and density keep their defaults if lookup fails.
 		}
+		// The feed mounts as soon as the session is ready; hydrate preferences
+		// first so its initial request honors persisted timeline choices.
+		setSession(user, profile, adminSession, moderatorSession);
 		await refreshUnread();
 	} catch {
 		setSession(null);
@@ -281,11 +285,11 @@ watch(() => appState.instance?.name, (name) => {
 		<span class="a-boot__spinner" />
 	</div>
 
-	<div v-else class="a-app">
+	<div v-else class="a-app" :class="{ 'a-app--guest': appState.session.user === null }">
 		<div v-if="offline" class="a-offline" role="status">
 			{{ t('chrome.offline') }}
 		</div>
-		<div class="a-shell">
+		<div class="a-shell" :class="{ 'a-shell--guest': appState.session.user === null, 'a-shell--admin': isAdminRoute }">
 			<div class="a-shell__ambient" aria-hidden="true">
 			<span class="a-shell__glow a-shell__glow--one" />
 			<span class="a-shell__glow a-shell__glow--two" />
@@ -296,11 +300,15 @@ watch(() => appState.instance?.name, (name) => {
 				<span class="a-brand__mark" aria-hidden="true"><img :src="'/ui/brand/aloha-mark.svg'" alt="" /></span>
 				<span class="a-brand__copy">
 					<strong>{{ appState.instance?.name ?? 'Aloha Social' }}</strong>
-					<small>{{ t('common.openAndFederated') }}</small>
+					<small>{{ t(appState.instance?.federation ? 'common.openAndFederated' : 'common.independentInstance') }}</small>
 				</span>
 			</a>
 			<div class="a-mobile-head__actions">
-				<a class="a-icon-btn" href="#/search" :aria-label="t('nav.search')" :title="t('nav.search')">
+				<a v-if="appState.session.user === null" class="a-guest-nav-link" href="#/explore">
+					<AppIcon name="globe" :size="17" />
+					<span>{{ t('nav.explore') }}</span>
+				</a>
+				<a v-else class="a-icon-btn" href="#/search" :aria-label="t('nav.search')" :title="t('nav.search')">
 					<AppIcon name="search" :size="19" />
 				</a>
 				<button type="button" class="a-icon-btn" :aria-label="t('common.toggleTheme')" :title="t('common.toggleTheme')" @click="toggleTheme">
@@ -323,11 +331,11 @@ watch(() => appState.instance?.name, (name) => {
 			</div>
 		</main>
 
-			<RightRail />
+			<RightRail v-if="!isAdminRoute" />
 		</div>
 	</div>
 
-	<MobileNav v-if="appState.session.ready" />
+	<MobileNav v-if="appState.session.ready && appState.session.user !== null" />
 	<ComposerModal />
 	<Lightbox />
 	<ToastHost />

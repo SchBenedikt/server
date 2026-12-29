@@ -975,7 +975,7 @@ final class AdminTest extends TestCase
         $home = $server->send('GET', '/', ['cookies' => $cookies]);
         self::assertSame(200, $home->status);
         self::assertStringContainsString('/admin', $home->body);
-        self::assertStringContainsString('Open admin interface', $home->body);
+        self::assertStringContainsString('Administration', $home->body);
 
         $app = $server->send('GET', '/app', ['cookies' => $cookies]);
         self::assertSame(200, $app->status);

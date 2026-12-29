@@ -2,13 +2,10 @@
  * SPDX-FileCopyrightText: 2026 Aloha Social contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * Geometry tokens: spacing scale, type scale, z-index stack and the
- * sticky header heights. This file deliberately does NOT define the
- * color palette, fonts, radii or shadows any more — aloha.css (imported
- * last in main.ts) is the single source for every visual token, and a
- * second :root palette here only shadowed it by source order. The
- * `css-tokens` test pins that split: palette hex values live in
- * aloha.css alone, geometry lives here.
+ * Structural tokens: spacing/type scales, z-index stack, motion and focus.
+ * The palette, fonts, radii and shadows live in aloha.css, which is imported
+ * after this file to provide the final visual layer. `css-tokens` tests keep
+ * the color palette in one place and the stylesheet budget from growing.
  */
 
 /* Post gutter is the one geometry-adjacent token only this file carries;
@@ -34,19 +31,29 @@
 	--space-4: 16px;
 	--space-5: 24px;
 	--space-6: 32px;
+	--space-7: 40px;
+	--space-8: 48px;
 	--text-xs: 12px;
 	--text-sm: 13px;
 	--text-base: 15px;
 	--text-lg: 17px;
 	--text-xl: 20px;
 	--text-2xl: 25px;
-	/* Sticky/fixed stacks: page header 30 over sticky tabs 20,
-	   modal sheets 120, toasts 150. Mobile head/nav (90/95) and the
-	   sidebar (40) still carry legacy literals until they migrate. */
+	/* Layer order: tabs 20, page header 30, sidebar 40, mobile head 90,
+	   mobile nav 95, dialogs 120 and toasts 150. */
 	--z-header: 30;
 	--z-nav: 20;
+	--z-sidebar: 40;
+	--z-mobile-header: 90;
+	--z-mobile-nav: 95;
 	--z-modal: 120;
 	--z-toast: 150;
+	--motion-fast: 120ms;
+	--motion-standard: 180ms;
+	--motion-ease: cubic-bezier(0.2, 0, 0, 1);
+	--focus-ring: 0 0 0 3px var(--a-primary-soft);
+	--focus-outline: 2px solid var(--a-primary);
+	--focus-offset: 2px;
 	--header-h: 58px;
 	--page-header-h: 64px;
 	--page-pad: 16px;

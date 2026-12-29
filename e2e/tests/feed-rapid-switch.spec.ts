@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 
 const PASSWORD = 'e2e-smoke-password';
 
@@ -30,52 +30,39 @@ test.describe('feed rapid tab switching (#169)', () => {
 			data: { content: `${marker}-local`, visibility: 'public' },
 		});
 		expect(local.ok(), 'local post created').toBeTruthy();
-
-		// Settle the initial Local feed before interception so startup requests
-		// from the signed-in navigation are not mistaken for Following loads.
 		await page.reload();
 		const feed = page.locator('.a-feed__list');
 		await page.getByRole('tab', { name: 'Local' }).click();
 		await expect(feed.getByText(`${marker}-local`)).toBeVisible({ timeout: 15_000 });
 
-		// Hold only the Following response until the reader switches back to
-		// Local; this leaves the stale-response race deterministic without
-		// trapping requests from the page's initial navigation.
+		// Hold the first Following-feed response until the reader switches tabs;
+		// later pagination requests must not replace the response under test.
 		let releaseFollowing: () => void = () => {};
 		const followingGate = new Promise<void>((resolve) => {
 			releaseFollowing = resolve;
 		});
-		let heldFollowing = 0;
-		let homeResponses = 0;
-		page.on('response', (response) => {
-			if (response.url().includes('/api/v1/timelines/home')) {
-				homeResponses += 1;
-			}
-		});
+		let followingRequest: Request | null = null;
 		await page.route('**/api/v1/timelines/home**', async (route) => {
-			heldFollowing += 1;
-			await followingGate;
+			if (followingRequest === null) {
+				followingRequest = route.request();
+				await followingGate;
+			}
 			await route.continue();
 		});
 
 		await page.getByRole('tab', { name: 'Following' }).click();
-		await expect.poll(() => heldFollowing, { timeout: 15_000 }).toBeGreaterThan(0);
-		// Switch away before the held Following response lands.
+		await expect.poll(() => followingRequest !== null, { timeout: 15_000 }).toBe(true);
+		// Switch away only after the Following request is actually held.
 		await page.getByRole('tab', { name: 'Local' }).click();
 
 		await expect(feed.getByText(`${marker}-local`)).toBeVisible({ timeout: 15_000 });
 
-		// The held Following response(s) resolve now; each must be discarded
-		// instead of replacing the Local feed with Following content. Wait
-		// until every held request has reached the page, then let the app's
-		// render settle before asserting — no fixed delay.
-		const held = heldFollowing;
-		expect(held, 'a Following request was held in flight').toBeGreaterThan(0);
-		const responsesBefore = homeResponses;
+		const followingResponse = page.waitForResponse(
+			(response) => followingRequest !== null && response.request() === followingRequest,
+			{ timeout: 15_000 },
+		);
 		releaseFollowing();
-		await expect
-			.poll(() => homeResponses - responsesBefore, { timeout: 15_000 })
-			.toBe(held);
+		await followingResponse;
 		await page.evaluate(
 			() => new Promise<void>((resolve) => {
 				requestAnimationFrame(() => requestAnimationFrame(() => resolve()));

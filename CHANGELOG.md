@@ -80,8 +80,28 @@ entry below. `tests/VersionTest.php` fails when those three drift apart.
   tags it learned. The feed loads further pages while scrolling instead of
   waiting for a button.
 
+### Changed
+
+- **Authenticated UI refresh (staged):** the signed-in desktop shell now has a
+  wider reading column and a dedicated full-width admin layout. Explore,
+  settings and administration surfaces use more open, divider-led layouts;
+  admin section navigation wraps instead of clipping. The public guest page
+  and existing host/API contracts are unchanged. See the
+  [frontend audit](docs/frontend-ui-audit.md) for scope and remaining work.
+- **Visual regression coverage:** Playwright now captures the app route catalog
+  and all twelve admin sections in light and dark themes, plus responsive
+  viewport baselines. Existing snapshots were refreshed; new routes are
+  after-state references without a before-image counterpart.
+
 ### Fixed
 
+- **First feed request honors saved preferences:** the Vue session is marked
+  ready only after account preferences load, so the initial Following request
+  carries the grouped-conversation setting. A browser regression test asserts
+  the preference and request query.
+- **Unread-feed text contrast:** the unread separator now uses the stronger
+  brand color instead of the lighter coral primary for readable text on its
+  surface.
 - **SQLite write concurrency on app load:** the core pin moves to `c01c4b84`, where SQLite transactions take the write lock with `BEGIN IMMEDIATE` and feed markers upsert atomically. The first app load no longer answers 500 from `PUT /api/v1/markers/{feed}` when the rate limiter commits a parallel request while the marker transaction reads and writes.
 - **Remote reply inbox preflight:** replying to a remote post now resolves the parent author's inbox live instead of trusting a stored follow row that can go stale; a failed or unsafe lookup refuses the reply with `remote_reply_unreachable` and stores nothing. Covered by `RemoteReplyTest` (stale stored inbox ignored, unresolvable inbox refused).
 - **AT Protocol host moderation and labelers:** the instance moderation policy now reaches AT Protocol authors and labelers through a host adapter (`HostAtprotoModerationPolicy`), including domain blocks for `did:web` identities. The AT Protocol migration, labeler and search routes are exercised end-to-end in `AtprotoHostRoutesTest`, including viewer label preferences hiding search results.

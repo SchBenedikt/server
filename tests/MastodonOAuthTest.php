@@ -38,6 +38,11 @@ final class MastodonOAuthTest extends TestCase
         $page = $server->send('GET', '/oauth/authorize', ['query' => $authorizeQuery, 'cookies' => $session['cookies']]);
         self::assertSame(200, $page->status);
         self::assertStringContainsString('Authorize Test client?', $page->body);
+        self::assertStringContainsString('<link rel="stylesheet" href="/host.css">', $page->body);
+        self::assertStringContainsString('https://client.example/callback', $page->body);
+        self::assertStringContainsString('<code>read</code>', $page->body);
+        self::assertStringContainsString("style-src 'self'", (string) $page->header('Content-Security-Policy'));
+        self::assertStringNotContainsString('unsafe-inline', (string) $page->header('Content-Security-Policy'));
         $post = $server->form('/oauth/authorize', $authorizeQuery + [
             '_csrf' => $session['csrf'],
             'decision' => 'approve',

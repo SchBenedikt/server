@@ -39,8 +39,21 @@ test.describe('feed infinite scroll (#169)', () => {
 		const firstPageCount = await cards.count();
 		expect(firstPageCount).toBeGreaterThanOrEqual(20);
 
-		// Scroll to the bottom so the sentinel pulls the next page.
-		await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+		// Scroll the actual feed sentinel into view so this remains reliable
+		// whether the app shell or the document owns the scroll container.
+		const sentinel = page.locator('.a-feed__sentinel');
+		await expect(sentinel).toBeVisible({ timeout: 15_000 });
+		const continuationResponse = page.waitForResponse((response) => {
+			const url = new URL(response.url());
+			return url.pathname === '/api/v1/timelines/public'
+				&& url.searchParams.has('before')
+				&& url.searchParams.has('before_id');
+		}, { timeout: 15_000 });
+		await sentinel.scrollIntoViewIfNeeded();
+		const nextPage = await continuationResponse;
+		expect(nextPage.ok(), `continuation request returned ${nextPage.status()}`).toBe(true);
+		const continuation = await nextPage.json() as { posts?: unknown[] };
+		expect(continuation.posts?.length ?? 0).toBeGreaterThan(0);
 		await expect
 			.poll(async () => cards.count(), { timeout: 15_000 })
 			.toBeGreaterThan(firstPageCount);

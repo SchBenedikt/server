@@ -11,6 +11,7 @@ import TimelineSkeleton from './TimelineSkeleton.vue';
 import { t } from '../lib/i18n';
 import { onFeedResync } from '../lib/events';
 import { useFeedImpressions } from '../lib/feed-signals';
+import { withoutFeaturedPosts } from '../lib/guest-feed';
 import { useTimeline, type FeedKind } from '../lib/timelines';
 import type { TimelineItem } from '../lib/types';
 
@@ -22,9 +23,11 @@ const props = withDefaults(defineProps<{
 	emptyTitle?: string;
 	emptyText?: string;
 	cards?: boolean;
+	excludePostIds?: string[];
 }>(), {
 	tag: '',
 	cards: false,
+	excludePostIds: () => [],
 	emptyIcon: 'sparkles',
 	emptyTitle: 'Nothing here yet',
 	emptyText: 'As soon as someone posts, it appears here.',
@@ -34,6 +37,7 @@ const timeline = useTimeline(
 	() => ({ kind: props.kind, tag: props.tag, media: props.media }),
 	{ reload: refreshWithAnchor },
 );
+const visiblePosts = computed(() => withoutFeaturedPosts(timeline.posts.value, props.excludePostIds));
 
 const section = ref<HTMLElement | null>(null);
 const sentinel = ref<HTMLElement | null>(null);
@@ -55,12 +59,13 @@ interface FeedRow {
 const feedRows = computed<FeedRow[]>(() => {
 	const rows: FeedRow[] = [];
 	const unread = timeline.unreadCount.value;
+	const posts = visiblePosts.value;
 	// When every loaded post is unread the boundary sits above the whole
 	// list; an inline index can never reach that position.
-	if (unread > 0 && unread >= timeline.posts.value.length) {
+	if (unread > 0 && unread >= posts.length) {
 		rows.push({ key: 'unread:top', divider: true });
 	}
-	timeline.posts.value.forEach((post, index) => {
+	posts.forEach((post, index) => {
 		if (unread > 0 && index === unread) {
 			rows.push({ key: `unread:${post.id}`, divider: true });
 		}
@@ -231,7 +236,7 @@ defineExpose({
 		</div>
 
 		<TransitionGroup
-			v-else-if="timeline.posts.value.length > 0"
+			v-else-if="visiblePosts.length > 0"
 			name="a-post-in"
 			tag="ol"
 			class="a-feed__list"
@@ -299,11 +304,11 @@ defineExpose({
 			@click="timeline.loadMore"
 		>
 			<AppIcon v-if="timeline.loadingMore.value" name="refresh" :size="16" class="a-spin" />
-			{{ timeline.loadingMore.value ? t('common.loading') : t(timeline.posts.value.length === 0 ? 'feed.continue' : 'feed.more') }}
+			{{ timeline.loadingMore.value ? t('common.loading') : t(visiblePosts.length === 0 ? 'feed.continue' : 'feed.more') }}
 		</button>
 
 		<p
-			v-else-if="timeline.loaded.value && timeline.posts.value.length > 0 && !timeline.hasMore.value"
+			v-else-if="timeline.loaded.value && visiblePosts.length > 0 && !timeline.hasMore.value"
 			class="a-feed__end"
 		>
 			{{ t('feed.caughtUp') }}

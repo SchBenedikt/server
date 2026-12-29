@@ -77,6 +77,11 @@ services:
   stream:
     <<: *app-service
     command: ["php", "bin/mastodon-stream.php"]
+    # Apache reaches the daemon over the private Compose network; the port
+    # remains unpublished on the host.
+    environment:
+      <<: *app-environment
+      ALOHASOCIAL_MASTODON_STREAM_HOST: 0.0.0.0
     depends_on:
       app:
         condition: service_healthy
